@@ -1,10 +1,19 @@
+# Built from the repository root (see deploy/docker-compose.yml) so the admin dashboard can be included.
+FROM node:22-bookworm-slim AS admin
+WORKDIR /admin
+RUN corepack enable
+COPY admin/package.json admin/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY admin ./
+RUN pnpm build
+
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml prisma.config.ts tsconfig.json ./
-COPY prisma ./prisma
+COPY server/package.json server/pnpm-lock.yaml server/prisma.config.ts server/tsconfig.json ./
+COPY server/prisma ./prisma
 RUN pnpm install --frozen-lockfile
-COPY src ./src
+COPY server/src ./src
 RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim
@@ -13,8 +22,9 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
-COPY package.json prisma.config.ts ./
-COPY media ./media
+COPY --from=admin /admin/out ./admin
+COPY server/package.json server/prisma.config.ts ./
+COPY server/media ./media
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD node -e "fetch('http://127.0.0.1:3000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
