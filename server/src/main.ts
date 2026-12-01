@@ -7,8 +7,9 @@ async function bootstrap() {
   if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('JWT_SECRET is required in production');
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('v1');
-  app.use(helmet());
-  app.enableCors({ origin: (process.env.CORS_ORIGINS ?? '*').split(',') });
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  const origins = (process.env.CORS_ORIGINS ?? '*').split(',').map((o) => o.trim()).filter(Boolean);
+  app.enableCors({ origin: origins.includes('*') ? '*' : origins });
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0');
 }

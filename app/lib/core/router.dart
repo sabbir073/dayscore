@@ -1,0 +1,139 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../screens/auth.dart';
+import '../screens/companion.dart';
+import '../screens/faith.dart';
+import '../screens/finance.dart';
+import '../screens/home.dart';
+import '../screens/life.dart';
+import '../screens/me.dart';
+import '../screens/onboarding.dart';
+import '../screens/programs.dart';
+import '../screens/shell.dart';
+import '../screens/tasks.dart';
+import '../ui/kit.dart';
+import 'state.dart';
+
+final _root = GlobalKey<NavigatorState>();
+final _shell = GlobalKey<NavigatorState>();
+
+/// Which bottom tab is lit for a given page.
+int tabFor(String loc) {
+  bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
+  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep'])) return 1;
+  if (p(['/companion'])) return 2;
+  if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide'])) return 3;
+  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon'])) return 4;
+  return 0;
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final tick = ValueNotifier(0);
+  ref.listen(authProvider, (_, _) => tick.value++);
+  ref.onDispose(tick.dispose);
+
+  GoRoute tab(String path, Widget Function(GoRouterState s) b) => GoRoute(path: path, pageBuilder: (c, s) => NoTransitionPage(key: s.pageKey, child: b(s)));
+  GoRoute inner(String path, Widget Function(GoRouterState s) b) => GoRoute(path: path, builder: (c, s) => b(s));
+  GoRoute full(String path, Widget Function(GoRouterState s) b) => GoRoute(path: path, parentNavigatorKey: _root, builder: (c, s) => b(s));
+  String? q(GoRouterState s, String k) => s.uri.queryParameters[k];
+
+  return GoRouter(
+    navigatorKey: _root, initialLocation: '/splash', refreshListenable: tick,
+    errorBuilder: (c, s) => Scaffold(body: SafeArea(child: StateView(icon: LucideIcons.compass, title: t('Page not found', 'পাতাটি পাওয়া যায়নি'), body: t('This page may have moved.', 'পাতাটি হয়তো সরানো হয়েছে।'), action: t('Back to home', 'হোমে ফিরুন'), onAction: () => c.go('/home')))),
+    redirect: (context, state) {
+      final a = ref.read(authProvider);
+      final loc = state.matchedLocation;
+      const open = ['/welcome', '/signin', '/signup', '/forgot', '/verify'];
+      if (!a.ready) return loc == '/splash' ? null : '/splash';
+      if (!a.signedIn) return open.contains(loc) ? null : '/welcome';
+      if (!a.onboarded) return loc == '/onboarding' ? null : '/onboarding';
+      if (loc == '/splash' || loc == '/onboarding' || open.contains(loc)) return '/home';
+      return null;
+    },
+    routes: [
+      full('/splash', (_) => const SplashScreen()),
+      full('/welcome', (_) => const WelcomeScreen()),
+      full('/signin', (_) => const SignInScreen()),
+      full('/signup', (_) => const SignUpScreen()),
+      full('/forgot', (_) => const ForgotScreen()),
+      full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '')),
+      full('/onboarding', (_) => const OnboardingScreen()),
+      ShellRoute(
+        navigatorKey: _shell,
+        builder: (c, s, child) => AppShell(location: s.uri.path, child: child),
+        routes: [
+          tab('/home', (_) => const HomeScreen()),
+          tab('/programs', (_) => const ProgramsScreen()),
+          tab('/companion', (_) => const CompanionScreen()),
+          tab('/faith', (_) => const FaithScreen()),
+          tab('/me', (_) => const MeScreen()),
+          // Home area
+          inner('/score', (_) => const ScoreScreen()),
+          inner('/history', (_) => const HistoryScreen()),
+          inner('/close-day', (_) => const CloseDayScreen()),
+          inner('/inbox', (_) => const InboxScreen()),
+          inner('/habit/:id', (s) => HabitScreen(id: s.pathParameters['id']!)),
+          inner('/review', (_) => const ReviewScreen()),
+          inner('/mind', (_) => const MindScreen()),
+          inner('/mind/history', (_) => const MoodHistoryScreen()),
+          inner('/mind/support', (_) => const SupportScreen()),
+          inner('/lesson', (_) => const LessonScreen()),
+          // Programs area
+          inner('/programs/:id', (s) => ProgramDetailScreen(id: s.pathParameters['id']!)),
+          inner('/fitness', (_) => const FitnessScreen()),
+          inner('/workouts', (_) => const WorkoutsScreen()),
+          inner('/food', (_) => const FoodScreen()),
+          inner('/water', (_) => const WaterScreen()),
+          inner('/meal-plan', (_) => const MealPlanScreen()),
+          inner('/study', (_) => const StudyScreen()),
+          inner('/sleep', (_) => const SleepScreen()),
+          // Faith area
+          inner('/qibla', (_) => const QiblaScreen()),
+          inner('/duas', (_) => const DuasScreen()),
+          inner('/prayer-settings', (_) => const PrayerSettingsScreen()),
+          inner('/verse', (_) => const VerseScreen()),
+          inner('/reflection', (_) => const ReflectionScreen()),
+          inner('/guide/:id', (s) => GuideScreen(id: s.pathParameters['id']!)),
+          // Me area
+          inner('/finance', (_) => const FinanceScreen()),
+          inner('/finance/transactions', (_) => const TransactionsScreen()),
+          inner('/finance/budget', (_) => const BudgetScreen()),
+          inner('/finance/bills', (_) => const BillsScreen()),
+          inner('/finance/savings', (_) => const SavingsScreen()),
+          inner('/finance/reports', (_) => const ReportsScreen()),
+          inner('/finance/report', (s) => ReportDetailScreen(month: q(s, 'month'))),
+          inner('/settings', (_) => const SettingsScreen()),
+          inner('/notification-settings', (_) => const NotificationSettingsScreen()),
+          inner('/achievements', (_) => const AchievementsScreen()),
+          inner('/goals', (_) => const GoalsScreen()),
+          inner('/dates', (_) => const DatesScreen()),
+          inner('/devices', (_) => const DevicesScreen()),
+          inner('/data', (_) => const DataScreen()),
+          inner('/help', (_) => const HelpScreen()),
+          inner('/notes', (_) => const NotesScreen()),
+          inner('/todos', (s) => TodosScreen(tab: int.tryParse(q(s, 'tab') ?? '') ?? 0)),
+          inner('/soon', (s) => ComingSoonScreen(what: q(s, 'what'))),
+        ],
+      ),
+      // Full-screen pages (no tab bar): forms, wizards, timers.
+      full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
+      full('/survey', (_) => const SurveyScreen()),
+      full('/note', (s) => NoteEditScreen(id: q(s, 'id'))),
+      full('/program-wizard', (s) => ProgramWizardScreen(programId: q(s, 'id'))),
+      full('/fitness/session', (_) => const SessionPlayerScreen()),
+      full('/exercise/:slug', (s) => ExerciseScreen(slug: s.pathParameters['slug']!)),
+      full('/food/add', (s) => AddMealScreen(slot: q(s, 'slot'), date: q(s, 'date'))),
+      full('/study/timer', (s) => StudyTimerScreen(subject: q(s, 'subject') ?? '', minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),
+      full('/finance/bill', (s) => BillEditScreen(id: q(s, 'id'))),
+      full('/finance/budget-setup', (_) => const BudgetSetupScreen()),
+      full('/finance/shopping', (_) => const ShoppingScreen()),
+      full('/finance/market', (_) => const MarketScreen()),
+      full('/premium', (_) => const PremiumScreen()),
+      full('/checkout', (s) => CheckoutScreen(plan: q(s, 'plan') ?? 'PREMIUM_YEARLY')),
+      full('/profile', (_) => const EditProfileScreen()),
+      full('/companion/limit', (_) => const ChatLimitScreen()),
+    ],
+  );
+});

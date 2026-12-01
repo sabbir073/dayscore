@@ -1,0 +1,176 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'i18n.dart';
+
+final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
+final apiProvider = Provider<Api>((ref) => Api(ref.watch(prefsProvider)));
+
+// ---- Language and theme ------------------------------------------------------------------------------------------
+
+class Settings {
+  const Settings(this.locale, this.mode);
+  final String locale;
+  final ThemeMode mode;
+}
+
+class SettingsCtl extends Notifier<Settings> {
+  @override
+  Settings build() {
+    final p = ref.watch(prefsProvider);
+    final s = Settings(p.getString('locale') ?? 'bn', ThemeMode.values[p.getInt('theme') ?? 0]);
+    Lang.code = s.locale;
+    return s;
+  }
+
+  void setLocale(String code, {bool sync = true}) {
+    Lang.code = code;
+    ref.read(prefsProvider).setString('locale', code);
+    state = Settings(code, state.mode);
+    if (sync && ref.read(authProvider).signedIn) ref.read(apiProvider).patch('/me', {'locale': code}).ignore();
+  }
+
+  void setMode(ThemeMode m) {
+    ref.read(prefsProvider).setInt('theme', m.index);
+    state = Settings(state.locale, m);
+  }
+}
+
+final settingsProvider = NotifierProvider<SettingsCtl, Settings>(SettingsCtl.new);
+
+// ---- Sign-in ------------------------------------------------------------------------------------------------------
+
+class Auth {
+  const Auth({this.ready = false, this.user, this.onboarded = false, this.guestStep = 0});
+  final bool ready;
+  final Map<String, dynamic>? user;
+  final bool onboarded;
+  final int guestStep;
+  bool get signedIn => user != null;
+  String get name => (user?['nickname'] ?? user?['name'] ?? '').toString();
+  String get firstName => name.split(' ').first;
+  bool get premium => user?['plan'] == 'PREMIUM';
+}
+
+class AuthCtl extends Notifier<Auth> {
+  Api get _api => ref.read(apiProvider);
+
+  @override
+  Auth build() {
+    ref.read(apiProvider).onSignedOut = () => state = const Auth(ready: true);
+    return const Auth();
+  }
+
+  /// Runs once at start: picks up the saved session, if there is one.
+  Future<void> start() async {
+    await _api.restore();
+    if (!_api.hasSession) {
+      state = const Auth(ready: true);
+      return;
+    }
+    try {
+      final me = (await _api.get('/me') as Map).cast<String, dynamic>();
+      _signedIn(me, me['profile']?['onboardingDone'] == true);
+    } catch (_) {
+      state = const Auth(ready: true);
+    }
+  }
+
+  void _signedIn(Map<String, dynamic> user, bool onboarded) {
+    final loc = user['locale'];
+    final prefs = ref.read(prefsProvider);
+    if (loc is String && prefs.getString('locale') == null) ref.read(settingsProvider.notifier).setLocale(loc, sync: false);
+    state = Auth(ready: true, user: user, onboarded: onboarded);
+    _api.flush();
+  }
+
+  Map<String, String> get _device => {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name, 'deviceName': kIsWeb ? 'Web browser' : switch (defaultTargetPlatform) { TargetPlatform.android => 'Android phone', TargetPlatform.iOS => 'iPhone', _ => 'This device' }};
+
+  Future<void> signIn(String email, String password) async {
+    final r = await _api.send('POST', '/auth/login', {'email': email.trim(), 'password': password, ..._device}, false, false) as Map;
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+    await refreshMe();
+  }
+
+  Future<void> signUp(String name, String email, String password) async {
+    final r = await _api.send('POST', '/auth/register', {'name': name.trim(), 'email': email.trim(), 'password': password, 'locale': Lang.code, ..._device}, false, false) as Map;
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), false);
+  }
+
+  Future<void> refreshMe() async {
+    final me = (await _api.get('/me') as Map).cast<String, dynamic>();
+    state = Auth(ready: true, user: me, onboarded: me['profile']?['onboardingDone'] == true);
+  }
+
+  Map<String, dynamic>? _afterOnboarding;
+
+  /// Saves the first-run answers. The app still shows the last first-run page until [completeOnboarding].
+  Future<void> saveOnboarding(Map<String, dynamic> answers, Map<String, dynamic> settings) async {
+    _afterOnboarding = (await _api.post('/me/onboarding', answers) as Map).cast<String, dynamic>();
+    await _api.patch('/me', {'profile': {'settings': settings}});
+  }
+
+  Future<void> completeOnboarding(Map<String, dynamic> settings) async {
+    try {
+      _afterOnboarding = (await _api.patch('/me', {'profile': {'settings': settings}}) as Map).cast<String, dynamic>();
+    } catch (_) {}
+    state = Auth(ready: true, user: _afterOnboarding ?? state.user, onboarded: true);
+  }
+
+  Map<String, dynamic> get settings => ((state.user?['profile']?['settings'] as Map?) ?? const {}).cast<String, dynamic>();
+
+  /// Saves one or more personal settings (kept on the server so they follow the user to a new phone).
+  Future<void> saveSettings(Map<String, dynamic> change) async {
+    final next = {...settings, ...change};
+    final user = {...?state.user, 'profile': {...?(state.user?['profile'] as Map?), 'settings': next}};
+    state = Auth(ready: true, user: user, onboarded: state.onboarded);
+    try {
+      await _api.patch('/me', {'profile': {'settings': next}});
+    } catch (_) {}
+  }
+
+  Future<void> saveProfile(Map<String, dynamic> body) async {
+    final me = (await _api.patch('/me', body) as Map).cast<String, dynamic>();
+    state = Auth(ready: true, user: me, onboarded: state.onboarded);
+  }
+
+  Future<void> signOut() async {
+    try {
+      await _api.post('/auth/logout');
+    } catch (_) {}
+    await _api.setTokens(null, null);
+    final p = ref.read(prefsProvider);
+    for (final k in p.getKeys().where((k) => k.startsWith('c:')).toList()) {
+      await p.remove(k);
+    }
+    state = const Auth(ready: true);
+  }
+}
+
+final authProvider = NotifierProvider<AuthCtl, Auth>(AuthCtl.new);
+
+// ---- Data ---------------------------------------------------------------------------------------------------------
+
+/// One read of the backend, by path. Screens watch it; after a change they call `ref.invalidate(getProvider(path))`.
+final getProvider = FutureProvider.autoDispose.family<dynamic, String>((ref, path) => ref.watch(apiProvider).get(path));
+
+/// Public app settings from the backend: texts, limits, feature flags, plans and pick lists.
+final configProvider = FutureProvider<Map<String, dynamic>>((ref) async => (await ref.watch(apiProvider).get('/config', auth: false) as Map).cast<String, dynamic>());
+
+extension RefX on WidgetRef {
+  Api get api => read(apiProvider);
+  void reload(List<String> paths) {
+    for (final p in paths) {
+      invalidate(getProvider(p));
+    }
+  }
+
+  Map<String, dynamic> get settings => watch(authProvider.select((a) => (a.user?['profile']?['settings'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{}));
+  Future<void> setSetting(String key, Object? value) => read(authProvider.notifier).saveSettings({key: value});
+  bool flag(String key) => watch(configProvider).value?['flags']?[key] == true;
+}

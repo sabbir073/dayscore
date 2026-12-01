@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
-import { DATE_RE, L, Public, Uid, addDays, dow, dstr, l, need, pick, toDate, todayStr } from './common';
+import { DATE_RE, L, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
 import { DayService, DayTask } from './days';
 import { Db } from './db';
 
@@ -91,6 +91,32 @@ export class CoreController {
   }
   @Get('tasks/templates') templates() {
     return this.db.taskTemplate.findMany({ where: { isPublished: true }, orderBy: { sortOrder: 'asc' } });
+  }
+  /** One habit over time: current and best streak, the last 30 days and the last 7 days. */
+  @Get('tasks/:id/stats') async taskStats(@Uid() uid: string, @Param('id') id: string) {
+    const task = await this.db.userTask.findFirst({ where: { id, userId: uid } });
+    if (!task) throw new NotFoundException('Task not found');
+    const { today } = await this.days.ctx(uid);
+    const from = addDays(today, -89);
+    const logs = await this.db.taskLog.findMany({ where: { userTaskId: id, date: { gte: toDate(from), lte: toDate(today) } } });
+    const byDate = new Map(logs.map((x) => [dstr(x.date), x.status as string]));
+    const start = dstr(task.startDate);
+    const days: { date: string; status: string | null }[] = [];
+    for (let d = from; d <= today; d = addDays(d, 1)) {
+      const planned = d >= start && ruleMatches(task.rrule, start, d);
+      days.push({ date: d, status: byDate.get(d) ?? (planned ? 'PENDING' : null) });
+    }
+    let run = 0, best = 0;
+    for (const d of days) {
+      if (d.status === 'DONE') { run++; best = Math.max(best, run); }
+      else if (d.status === 'PENDING' && d.date !== today) run = 0;
+    }
+    const last30 = days.slice(-30).filter((d) => d.status === 'DONE' || d.status === 'PENDING');
+    return {
+      task, streak: run, best,
+      monthPercent: last30.length ? Math.round((last30.filter((d) => d.status === 'DONE').length / last30.length) * 100) : 0,
+      week: days.slice(-7),
+    };
   }
   @Post('tasks') async addTask(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'title');
