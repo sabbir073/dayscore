@@ -1,0 +1,280 @@
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { DATE_RE, L, Public, Uid, addDays, dow, dstr, l, need, pick, toDate, todayStr } from './common';
+import { DayService, DayTask } from './days';
+import { Db } from './db';
+
+export const bn = (v: number | string) => String(v).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+const fill = (t: L, vars: Record<string, string>): L => {
+  const f = (s: string) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+  return { en: f(t.en), bn: f(t.bn) };
+};
+const GROUP: Record<string, 'MORNING' | 'AFTERNOON' | 'EVENING'> = { MORNING: 'MORNING', ANY: 'MORNING', MIDDAY: 'AFTERNOON', AFTERNOON: 'AFTERNOON', EVENING: 'EVENING', NIGHT: 'EVENING' };
+
+@Controller()
+export class CoreController {
+  constructor(private db: Db, private days: DayService) {}
+
+  /** Everything the app shows that is not user data: texts, theme, limits, flags, plans and pick lists. */
+  @Public() @Get('config') async config() {
+    const [cfg, flags, plans, religions, professions, help, achievements, categories] = await Promise.all([
+      this.db.appConfig.findMany(), this.db.featureFlag.findMany(), this.db.planDef.findMany(),
+      this.db.religion.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.profession.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.db.helpResource.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.achievement.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.db.finCategory.findMany({ where: { userId: null }, orderBy: { sortOrder: 'asc' } }),
+    ]);
+    return {
+      ...Object.fromEntries(cfg.map((c) => [c.key, c.value])),
+      flags: Object.fromEntries(flags.map((f) => [f.key, f.enabled])),
+      plans, religions, professions, help, achievements, finCategories: categories,
+    };
+  }
+
+  @Get('me') async me(@Uid() uid: string) {
+    const { user, profile } = await this.days.ctx(uid);
+    const { passwordHash: _p, profile: _pr, ...u } = user;
+    return { ...u, profile };
+  }
+
+  @Patch('me') async patchMe(@Uid() uid: string, @Body() b: Record<string, any>) {
+    const u = pick(b, ['name', 'nickname', 'avatarUrl', 'locale', 'phone']);
+    const p = pick(b.profile, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'goals', 'timezone', 'city', 'settings']);
+    if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
+    if (Object.keys(p).length) await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p }, update: p });
+    return this.me(uid);
+  }
+
+  @Delete('me') async deleteMe(@Uid() uid: string) {
+    const deleteAfter = new Date(Date.now() + 30 * 86_400_000);
+    await this.db.user.update({ where: { id: uid }, data: { deleteAfter } });
+    await this.db.session.updateMany({ where: { userId: uid }, data: { revokedAt: new Date() } });
+    return { ok: true, deleteAfter };
+  }
+
+  @Get('me/export') async export(@Uid() uid: string) {
+    const w = { where: { userId: uid } };
+    const [me, tasks, logs, days, notes, todos, goals, tx, moods] = await Promise.all([
+      this.me(uid), this.db.userTask.findMany(w), this.db.taskLog.findMany(w), this.db.daySummary.findMany(w), this.db.note.findMany(w),
+      this.db.todo.findMany(w), this.db.goal.findMany(w), this.db.transaction.findMany(w), this.db.moodLog.findMany(w),
+    ]);
+    return { exportedAt: new Date(), me, tasks, logs, days, notes, todos, goals, transactions: tx, moods };
+  }
+
+  @Get('onboarding/starter') async starter(@Query('religion') religion?: string, @Query('profession') profession?: string) {
+    const rows = await this.db.taskTemplate.findMany({ where: { isPublished: true }, orderBy: { sortOrder: 'asc' } });
+    const fits = (t: (typeof rows)[number]) => (!t.religionCode || t.religionCode === religion) && (!t.professionCode || t.professionCode === profession);
+    return rows.filter(fits).map((t) => ({ ...t, preselected: t.isCore || (!!t.religionCode && t.religionCode === religion) }));
+  }
+
+  @Post('me/onboarding') async onboarding(@Uid() uid: string, @Body() b: Record<string, any>) {
+    const p = pick(b, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'goals']);
+    const u = pick(b, ['name', 'nickname', 'locale', 'avatarUrl']);
+    if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
+    await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p, onboardingDone: true }, update: { ...p, onboardingDone: true } });
+    const ids: string[] = Array.isArray(b.templateIds) ? b.templateIds : [];
+    if (ids.length && (await this.db.userTask.count({ where: { userId: uid } })) === 0) {
+      const { today } = await this.days.ctx(uid);
+      const templates = await this.db.taskTemplate.findMany({ where: { id: { in: ids } } });
+      await this.db.userTask.createMany({
+        data: templates.map((t) => ({
+          userId: uid, templateId: t.id, title: t.title as object, category: t.category, timeOfDay: t.timeOfDay, time: t.time,
+          weight: t.defaultWeight, icon: t.icon, startDate: toDate(today),
+        })),
+      });
+    }
+    return this.me(uid);
+  }
+
+  // ---- Tasks and days -------------------------------------------------------------------------------------------
+
+  @Get('tasks') tasks(@Uid() uid: string) {
+    return this.db.userTask.findMany({ where: { userId: uid, active: true }, orderBy: { time: 'asc' } });
+  }
+  @Get('tasks/templates') templates() {
+    return this.db.taskTemplate.findMany({ where: { isPublished: true }, orderBy: { sortOrder: 'asc' } });
+  }
+  @Post('tasks') async addTask(@Uid() uid: string, @Body() b: Record<string, any>) {
+    need(b, 'title');
+    const { today } = await this.days.ctx(uid);
+    const title = typeof b.title === 'string' ? { en: b.title, bn: b.title } : b.title;
+    const row = await this.db.userTask.create({
+      data: {
+        userId: uid, title, category: b.category ?? 'CUSTOM', timeOfDay: b.timeOfDay ?? 'ANY', time: b.time ?? null,
+        weight: Math.min(10, Math.max(1, Number(b.weight ?? 5))), icon: b.icon ?? 'check', rrule: b.rrule ?? 'FREQ=DAILY',
+        startDate: toDate(b.startDate ?? today),
+      },
+    });
+    await this.days.recompute(uid, today);
+    return row;
+  }
+  @Patch('tasks/:id') async patchTask(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+    const d = pick(b, ['title', 'category', 'timeOfDay', 'time', 'weight', 'icon', 'rrule', 'active']);
+    if (typeof d.title === 'string') d.title = { en: d.title, bn: d.title };
+    const r = await this.db.userTask.updateMany({ where: { id, userId: uid }, data: d });
+    if (!r.count) throw new NotFoundException('Task not found');
+    return this.db.userTask.findUnique({ where: { id } });
+  }
+  @Delete('tasks/:id') async removeTask(@Uid() uid: string, @Param('id') id: string) {
+    await this.db.userTask.updateMany({ where: { id, userId: uid }, data: { active: false } });
+    return { ok: true };
+  }
+  /** Tick, rest, move or undo a task. Safe to send again: the phone replays these after being offline. */
+  @Post('tasks/:id/log') async log(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+    const { today } = await this.days.ctx(uid);
+    const date = b?.date ?? today;
+    if (!DATE_RE.test(date) || date > addDays(today, 1)) throw new BadRequestException('Bad date');
+    const status = ['DONE', 'RESTED', 'MOVED', 'PENDING'].includes(b?.status) ? b.status : 'DONE';
+    const out = await this.days.log(uid, id, date, status);
+    if (status === 'MOVED') {
+      const t = await this.db.userTask.findUnique({ where: { id } });
+      if (t) await this.db.todo.create({ data: { userId: uid, title: (t.title as L).en, dueDate: toDate(addDays(date, 1)), countsToScore: true } });
+    }
+    return out;
+  }
+
+  @Get('days') async history(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
+    const { today } = await this.days.ctx(uid);
+    const end = to ?? today;
+    return { days: await this.days.range(uid, from ?? addDays(end, -29), end), ...(await this.days.stats(uid, today)) };
+  }
+  @Get('days/:date') async day(@Uid() uid: string, @Param('date') date: string) {
+    const tasks = await this.days.tasks(uid, date);
+    const sum = await this.db.daySummary.findUnique({ where: { userId_date: { userId: uid, date: toDate(date) } } });
+    return { date, tasks, ...DayService.score(tasks), closed: sum?.closed ?? false, feel: sum?.feel ?? null, note: sum?.note ?? null };
+  }
+  @Post('days/:date/close') async close(@Uid() uid: string, @Param('date') date: string, @Body() b: Record<string, any>) {
+    await this.days.recompute(uid, date);
+    const row = await this.db.daySummary.update({
+      where: { userId_date: { userId: uid, date: toDate(date) } }, data: { closed: true, feel: b?.feel ?? null, note: b?.note ?? null },
+    });
+    return { ...row, date };
+  }
+
+  // ---- Home -----------------------------------------------------------------------------------------------------
+
+  @Get('home') async home(@Uid() uid: string) {
+    const { user, profile, today } = await this.days.ctx(uid);
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: profile.timezone, hour: '2-digit', hour12: false }).format(new Date()));
+    const nowHm = new Intl.DateTimeFormat('en-GB', { timeZone: profile.timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    const weekStart = addDays(today, -((dow(today) + 1) % 7)); // weeks start on Saturday
+    const [tasks, stats, week, water, study, spent, mood, enrollment, unread, summary, weather, survey] = await Promise.all([
+      this.days.tasks(uid, today), this.days.stats(uid, today), this.days.range(uid, weekStart, addDays(weekStart, 6)),
+      this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date: toDate(today) } } }),
+      this.db.studySession.aggregate({ where: { userId: uid, date: toDate(today) }, _sum: { minutes: true } }),
+      this.db.transaction.aggregate({ where: { userId: uid, date: toDate(today), type: 'EXPENSE' }, _sum: { amount: true } }),
+      this.db.moodLog.findFirst({ where: { userId: uid, date: toDate(today) }, orderBy: { createdAt: 'desc' } }),
+      this.db.programEnrollment.findFirst({ where: { userId: uid, status: 'ACTIVE' }, orderBy: { createdAt: 'desc' } }),
+      this.db.notification.count({ where: { userId: uid, readAt: null } }),
+      this.db.daySummary.findUnique({ where: { userId_date: { userId: uid, date: toDate(today) } } }),
+      this.db.appConfig.findUnique({ where: { key: 'weather' } }),
+      this.db.surveyAnswer.count({ where: { userId: uid } }),
+    ]);
+    const score = DayService.score(tasks);
+    const pending = tasks.filter((t) => t.status === 'PENDING');
+    const nextUp = pending.find((t) => (t.time ?? '99:99') >= nowHm) ?? pending[0] ?? null;
+    const groups: Record<string, DayTask[]> = { MORNING: [], AFTERNOON: [], EVENING: [] };
+    for (const t of tasks) groups[GROUP[t.timeOfDay] ?? 'MORNING'].push(t);
+    const faith = tasks.filter((t) => t.category === 'FAITH');
+    const faithDone = faith.filter((t) => t.status === 'DONE').length;
+    const dayNo = enrollment ? Math.max(1, Math.round((toDate(today).getTime() - enrollment.startDate.getTime()) / 86_400_000) + 1) : 0;
+    const taka = Number(spent._sum.amount ?? 0);
+    const mins = study._sum.minutes ?? 0;
+    const glasses = water?.glasses ?? 0; const goal = water?.goal ?? 8;
+    const byDate = new Map(week.map((r) => [r.date, r]));
+    return {
+      date: today, name: user.nickname || user.name.split(' ')[0], partOfDay: hour < 12 ? 'MORNING' : hour < 17 ? 'AFTERNOON' : hour < 20 ? 'EVENING' : 'NIGHT',
+      ...score, closed: summary?.closed ?? false, ...stats, unread,
+      weather: weather?.value ?? null,
+      week: Array.from({ length: 7 }, (_, i) => { const d = addDays(weekStart, i); return { date: d, score: d <= today ? byDate.get(d)?.score ?? (d === today ? score.score : null) : null, today: d === today }; }),
+      nextUp, companion: await this.pickMessage(uid, hour < 17 ? 'MORNING' : 'NIGHT', user.name, score.score, stats.streak, nextUp, profile.religionCode),
+      groups,
+      tiles: [
+        { key: 'FAITH', route: '/faith', image: 'mosque', sub: l(`${faithDone} of ${faith.length} done`, `${bn(faith.length)}টির মধ্যে ${bn(faithDone)}টি`) },
+        { key: 'FITNESS', route: '/fitness', image: 'art-plank', sub: enrollment ? l(`Day ${dayNo} · ${enrollment.minutes} min`, `দিন ${bn(dayNo)} · ${bn(enrollment.minutes)} মিনিট`) : l('Start a program', 'একটি প্রোগ্রাম শুরু করুন') },
+        { key: 'FOOD', route: '/food', image: 'riceveg', sub: l(`${glasses} of ${goal} glasses`, `${bn(goal)} গ্লাসের ${bn(glasses)}টি`) },
+        { key: 'STUDY', route: '/study', image: 'art-study', sub: l(`${mins} min today`, `আজ ${bn(mins)} মিনিট`) },
+        { key: 'MONEY', route: '/finance', image: 'money', sub: l(`৳ ${taka.toLocaleString('en-US')} spent`, `৳ ${bn(taka.toLocaleString('en-US'))} খরচ`) },
+        { key: 'MIND', route: '/mind', image: 'art-calm', sub: mood ? l('Checked in today', 'আজ জানানো হয়েছে') : l('Check in', 'মন কেমন?') },
+      ],
+      survey: { day: Math.min(14, survey + 1), total: 14, done: survey >= 14 },
+    };
+  }
+
+  async pickMessage(uid: string, moment: string, name: string, score: number, streak: number, next: DayTask | null, religion: string | null) {
+    const rows = await this.db.messageTemplate.findMany({ where: { moment, isActive: true, OR: [{ religionCode: null }, { religionCode: religion ?? '-' }] } });
+    if (!rows.length) return null;
+    // Stable for the day: the same message is shown each time Home opens on that date.
+    const seed = [...`${uid}${todayStr()}${moment}`].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const pool = rows.flatMap((r) => Array(Math.max(1, r.weight)).fill(r));
+    const m = pool[seed % pool.length];
+    const nextTitle = (next?.title ?? { en: '', bn: '' }) as L;
+    const first = name.split(' ')[0];
+    return {
+      id: m.id, moment, tone: m.tone,
+      body: { en: fill(m.body as L, { name: first, score: String(score), streak: String(streak), nextTask: nextTitle.en }).en, bn: fill(m.body as L, { name: first, score: bn(score), streak: bn(streak), nextTask: nextTitle.bn }).bn },
+    };
+  }
+
+  // ---- Inbox, achievements, lessons, survey ---------------------------------------------------------------------
+
+  @Get('notifications') notifications(@Uid() uid: string) {
+    return this.db.notification.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 60 });
+  }
+  @Post('notifications/read') async read(@Uid() uid: string, @Body() b: Record<string, any>) {
+    await this.db.notification.updateMany({ where: { userId: uid, readAt: null, ...(b?.id ? { id: b.id } : {}) }, data: { readAt: new Date() } });
+    return { ok: true };
+  }
+
+  @Get('achievements') async achievements(@Uid() uid: string) {
+    const [all, mine] = await Promise.all([this.db.achievement.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.userAchievement.findMany({ where: { userId: uid } })]);
+    const got = new Map(mine.map((m) => [m.code, m.earnedAt]));
+    return all.map((a) => ({ ...a, earned: got.has(a.code), earnedAt: got.get(a.code) ?? null }));
+  }
+
+  @Get('lessons/today') async lesson(@Uid() uid: string) {
+    const all = await this.db.dailyLesson.findMany({ where: { status: 'PUBLISHED' }, orderBy: { day: 'asc' } });
+    if (!all.length) return null;
+    const { today } = await this.days.ctx(uid);
+    const idx = Math.floor(toDate(today).getTime() / 86_400_000) % all.length;
+    const done = await this.db.lessonDone.findUnique({ where: { userId_lessonId: { userId: uid, lessonId: all[idx].id } } });
+    return { ...all[idx], done: !!done };
+  }
+  @Post('lessons/:id/done') async lessonDone(@Uid() uid: string, @Param('id') id: string) {
+    await this.db.lessonDone.upsert({ where: { userId_lessonId: { userId: uid, lessonId: id } }, create: { userId: uid, lessonId: id }, update: {} });
+    return { ok: true, points: 5 };
+  }
+
+  @Get('survey/today') async survey(@Uid() uid: string) {
+    const answered = await this.db.surveyAnswer.findMany({ where: { userId: uid } });
+    const q = await this.db.surveyQuestion.findFirst({ where: { id: { notIn: answered.map((a) => a.questionId) } }, orderBy: { day: 'asc' } });
+    return { day: Math.min(14, answered.length + 1), total: 14, done: !q, question: q };
+  }
+  @Post('survey/:id') async answer(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+    need(b, 'value');
+    await this.db.surveyAnswer.upsert({ where: { userId_questionId: { userId: uid, questionId: id } }, create: { userId: uid, questionId: id, value: b.value }, update: { value: b.value } });
+    const n = await this.db.surveyAnswer.count({ where: { userId: uid } });
+    await this.db.profile.update({ where: { userId: uid }, data: { surveyDay: Math.min(14, n + 1) } });
+    return this.survey(uid);
+  }
+
+  /** Friday review (or the review day of the user's tradition): the last 7 days in one page. */
+  @Get('review/weekly') async review(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const from = addDays(today, -6);
+    const [days, logs, moods, spent, stats] = await Promise.all([
+      this.days.range(uid, from, today),
+      this.db.taskLog.findMany({ where: { userId: uid, status: 'DONE', date: { gte: toDate(from), lte: toDate(today) } }, include: { task: true } }),
+      this.db.moodLog.findMany({ where: { userId: uid, date: { gte: toDate(from), lte: toDate(today) } } }),
+      this.db.transaction.aggregate({ where: { userId: uid, type: 'EXPENSE', date: { gte: toDate(from), lte: toDate(today) } }, _sum: { amount: true } }),
+      this.days.stats(uid, today),
+    ]);
+    const byCat: Record<string, number> = {};
+    for (const x of logs) byCat[x.task.category] = (byCat[x.task.category] ?? 0) + 1;
+    const best = [...days].sort((a, b) => b.score - a.score)[0] ?? null;
+    return {
+      from, to: today, days, avgScore: days.length ? Math.round(days.reduce((s, d) => s + d.score, 0) / days.length) : 0,
+      tasksDone: logs.length, byCategory: byCat, bestDay: best, avgMood: moods.length ? Number((moods.reduce((s, m) => s + m.mood, 0) / moods.length).toFixed(1)) : null,
+      spent: spent._sum.amount ?? 0, ...stats,
+    };
+  }
+}
+export { dstr };

@@ -1,0 +1,48 @@
+# DayScore on the shared VPS. Lives in /opt/dayscore and never touches /opt/gamesyap.
+# Only the API joins GamesYap's network, under the unique name "dayscore-api", so GamesYap's Caddy can route to it.
+name: dayscore
+
+services:
+  dayscore-api:
+    build: ../server
+    image: dayscore/api:latest
+    container_name: dayscore-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:5100:3000"
+    depends_on:
+      dayscore-db:
+        condition: service_healthy
+    networks: [internal, gamesyap]
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  dayscore-db:
+    image: postgres:17-alpine
+    container_name: dayscore-db
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - dayscore-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dayscore -d dayscore"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+volumes:
+  dayscore-db:
+
+networks:
+  internal:
+  gamesyap:
+    external: true
+    name: gamesyap_default

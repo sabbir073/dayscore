@@ -1,0 +1,216 @@
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { L, Uid, addDays, dstr, l, need, pick, toDate } from './common';
+import { DayService } from './days';
+import { Db } from './db';
+
+const BYDAY = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
+
+@Controller()
+export class LifeController {
+  constructor(private db: Db, private days: DayService) {}
+
+  // ---- Programs -------------------------------------------------------------------------------------------------
+
+  @Get('programs') async programs(@Uid() uid: string, @Query('category') category?: string) {
+    const [rows, mine] = await Promise.all([
+      this.db.program.findMany({ where: { status: 'PUBLISHED', ...(category ? { category: category as any } : {}) }, orderBy: { sortOrder: 'asc' } }),
+      this.db.programEnrollment.findMany({ where: { userId: uid, status: { in: ['ACTIVE', 'PAUSED'] } } }),
+    ]);
+    const { today } = await this.days.ctx(uid);
+    const by = new Map(mine.map((m) => [m.programId, m]));
+    return rows.map((p) => ({ ...p, enrollment: by.has(p.id) ? this.progress(by.get(p.id)!, p.durationDays, today) : null }));
+  }
+  private progress(e: { id: string; startDate: Date; status: string; minutes: number; days: unknown; time: string }, duration: number, today: string) {
+    const day = Math.min(duration, Math.max(1, Math.round((toDate(today).getTime() - e.startDate.getTime()) / 86_400_000) + 1));
+    return { id: e.id, status: e.status, day, of: duration, percent: Math.round((day / duration) * 100), minutes: e.minutes, days: e.days, time: e.time, startDate: dstr(e.startDate) };
+  }
+  @Get('programs/:id') async program(@Uid() uid: string, @Param('id') id: string) {
+    const p = await this.db.program.findFirst({ where: { OR: [{ id }, { slug: id }] }, include: { steps: { orderBy: [{ week: 'asc' }, { sortOrder: 'asc' }] } } });
+    if (!p) throw new NotFoundException('Program not found');
+    const e = await this.db.programEnrollment.findFirst({ where: { userId: uid, programId: p.id, status: { in: ['ACTIVE', 'PAUSED'] } } });
+    const { today } = await this.days.ctx(uid);
+    return { ...p, enrollment: e ? this.progress(e, p.durationDays, today) : null };
+  }
+  /** Step 4 of the wizard: starts the program and puts its session into the user's day on the chosen weekdays. */
+  @Post('programs/:id/enroll') async enroll(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+    const p = await this.db.program.findFirst({ where: { OR: [{ id }, { slug: id }] } });
+    if (!p) throw new NotFoundException('Program not found');
+    const { today } = await this.days.ctx(uid);
+    const days: string[] = (Array.isArray(b.days) && b.days.length ? b.days : BYDAY.slice(0, 5)).filter((d: string) => BYDAY.includes(d));
+    const start = b.startDate ?? today;
+    await this.db.programEnrollment.updateMany({ where: { userId: uid, programId: p.id, status: 'ACTIVE' }, data: { status: 'ENDED' } });
+    const e = await this.db.programEnrollment.create({
+      data: { userId: uid, programId: p.id, startDate: toDate(start), days, minutes: Number(b.minutes ?? p.minutes), timeOfDay: b.timeOfDay ?? 'MORNING', time: b.time ?? '06:30', answers: b.answers ?? {} },
+    });
+    await this.db.userTask.create({
+      data: {
+        userId: uid, title: p.title as object, category: p.category, timeOfDay: e.timeOfDay as any, time: e.time, weight: 8, icon: 'flame',
+        rrule: `FREQ=WEEKLY;BYDAY=${days.join(',')}`, enrollmentId: e.id, startDate: toDate(start),
+      },
+    });
+    await this.days.recompute(uid, today);
+    return this.progress(e, p.durationDays, today);
+  }
+  @Patch('enrollments/:id') async enrollment(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+    const status = ['ACTIVE', 'PAUSED', 'ENDED'].includes(b?.status) ? b.status : 'ACTIVE';
+    const r = await this.db.programEnrollment.updateMany({ where: { id, userId: uid }, data: { status } });
+    if (!r.count) throw new NotFoundException('Not found');
+    await this.db.userTask.updateMany({ where: { userId: uid, enrollmentId: id }, data: { active: status === 'ACTIVE' } });
+    return { ok: true, status };
+  }
+
+  @Get('exercises') exercises() { return this.db.exercise.findMany({ orderBy: { sortOrder: 'asc' } }); }
+  @Get('exercises/:slug') async exercise(@Param('slug') slug: string) {
+    const e = await this.db.exercise.findFirst({ where: { OR: [{ slug }, { id: slug }] } });
+    if (!e) throw new NotFoundException('Exercise not found');
+    return e;
+  }
+
+  // ---- Faith ----------------------------------------------------------------------------------------------------
+
+  /** Prayer times are worked out on the phone (they must work offline); the server sends the content and settings. */
+  @Get('faith/today') async faith(@Uid() uid: string) {
+    const { profile, today } = await this.days.ctx(uid);
+    const code = profile.religionCode && profile.religionCode !== 'NONE' ? profile.religionCode : 'OTHER';
+    const dayIdx = Math.floor(toDate(today).getTime() / 86_400_000);
+    const of = async (types: string[], religion = code) =>
+      this.db.faithContent.findMany({ where: { religionCode: religion, type: { in: types as any }, status: 'PUBLISHED' }, orderBy: { sortOrder: 'asc' } });
+    let daily = await of(['VERSE', 'HADITH', 'REFLECTION']);
+    if (!daily.length) daily = await of(['REFLECTION'], 'OTHER');
+    const [guides, practice, religion] = await Promise.all([of(['PRAYER_GUIDE']), of(['READING', 'LESSON']), this.db.religion.findUnique({ where: { code } })]);
+    const tasks = (await this.days.tasks(uid, today)).filter((t) => t.category === 'FAITH');
+    return {
+      religionCode: code, religion, layout: code === 'ISLAM' ? 'PRAYER_TIMES' : 'REFLECTION',
+      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: profile.city, lat: 23.8103, lng: 90.4125 },
+      daily: daily.length ? daily[dayIdx % daily.length] : null, guides, practice, tasks,
+    };
+  }
+  @Get('faith/content') async faithContent(@Uid() uid: string, @Query('type') type?: string, @Query('category') category?: string) {
+    const { profile } = await this.days.ctx(uid);
+    const code = profile.religionCode && profile.religionCode !== 'NONE' ? profile.religionCode : 'OTHER';
+    return this.db.faithContent.findMany({
+      where: { religionCode: code, status: 'PUBLISHED', ...(type ? { type: type as any } : {}), ...(category ? { category } : {}) }, orderBy: { sortOrder: 'asc' },
+    });
+  }
+  @Get('faith/content/:id') async faithItem(@Param('id') id: string) {
+    const c = await this.db.faithContent.findUnique({ where: { id } });
+    if (!c || c.status !== 'PUBLISHED') throw new NotFoundException('Not found');
+    return c;
+  }
+
+  // ---- Water, sleep, mind ---------------------------------------------------------------------------------------
+
+  @Get('water') async water(@Uid() uid: string, @Query('date') date?: string) {
+    const { today } = await this.days.ctx(uid);
+    const d = date ?? today;
+    const [row, week] = await Promise.all([
+      this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date: toDate(d) } } }),
+      this.db.waterLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(d, -6)), lte: toDate(d) } }, orderBy: { date: 'asc' } }),
+    ]);
+    return { date: d, glasses: row?.glasses ?? 0, goal: row?.goal ?? 8, week: week.map((w) => ({ date: dstr(w.date), glasses: w.glasses, goal: w.goal })) };
+  }
+  @Put('water') async setWater(@Uid() uid: string, @Body() b: Record<string, any>) {
+    const { today } = await this.days.ctx(uid);
+    const date = toDate(b?.date ?? today);
+    const data = pick(b, ['glasses', 'goal']) as { glasses?: number; goal?: number };
+    if (data.glasses !== undefined) data.glasses = Math.max(0, Math.min(30, Number(data.glasses)));
+    await this.db.waterLog.upsert({ where: { userId_date: { userId: uid, date } }, create: { userId: uid, date, ...data }, update: data });
+    return this.water(uid, dstr(date));
+  }
+
+  @Get('sleep') async sleep(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const rows = await this.db.sleepLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -6)), lte: toDate(today) } }, orderBy: { date: 'asc' } });
+    const avg = rows.length ? Number((rows.reduce((s, r) => s + r.hours, 0) / rows.length).toFixed(1)) : 0;
+    return { avgHours: avg, nights: rows.map((r) => ({ ...r, userId: undefined, date: dstr(r.date) })) };
+  }
+  @Put('sleep') async setSleep(@Uid() uid: string, @Body() b: Record<string, any>) {
+    need(b, 'bedTime', 'wakeTime');
+    const { today } = await this.days.ctx(uid);
+    const date = toDate(b.date ?? today);
+    const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const hours = Number((((mins(b.wakeTime) - mins(b.bedTime) + 1440) % 1440) / 60).toFixed(1));
+    const data = { bedTime: b.bedTime, wakeTime: b.wakeTime, hours, quality: Number(b.quality ?? 3) };
+    await this.db.sleepLog.upsert({ where: { userId_date: { userId: uid, date } }, create: { userId: uid, date, ...data }, update: data });
+    return this.sleep(uid);
+  }
+
+  /** Mood check-in. Never a diagnosis: three low days in a week only surfaces the gentle help card. */
+  @Get('mind') async mind(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const rows = await this.db.moodLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -29)), lte: toDate(today) } }, orderBy: { date: 'asc' } });
+    const last7 = rows.filter((r) => dstr(r.date) >= addDays(today, -6));
+    const low = new Set(last7.filter((r) => r.mood <= 2).map((r) => dstr(r.date))).size;
+    return {
+      today: rows.filter((r) => dstr(r.date) === today).pop() ?? null, showSupport: low >= 3,
+      history: rows.map((r) => ({ id: r.id, date: dstr(r.date), mood: r.mood, note: r.note })),
+      help: low >= 3 ? await this.db.helpResource.findMany({ orderBy: { sortOrder: 'asc' } }) : [],
+    };
+  }
+
+  // ---- Companion chat -------------------------------------------------------------------------------------------
+
+  private async usage(uid: string) {
+    const { user, today, profile } = await this.days.ctx(uid);
+    const limits = ((await this.db.appConfig.findUnique({ where: { key: 'limits' } }))?.value ?? {}) as Record<string, number>;
+    const limit = user.plan === 'PREMIUM' ? limits.aiPremium ?? 100 : limits.aiFree ?? 10;
+    const used = await this.db.aiMessage.count({ where: { userId: uid, role: 'user', createdAt: { gte: new Date(`${today}T00:00:00+06:00`) } } });
+    return { used, limit, left: Math.max(0, limit - used), plan: user.plan, user, today, profile };
+  }
+  @Get('companion') async companion(@Uid() uid: string) {
+    const [u, messages] = await Promise.all([this.usage(uid), this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 40 })]);
+    return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: messages.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })) };
+  }
+
+  /** Streams the reply as server-sent events: `data: {"delta": "..."}` chunks, then `data: {"done": true, ...}`. */
+  @Post('companion/chat') async chat(@Uid() uid: string, @Body() b: Record<string, any>, @Res() res: Response) {
+    const text = String(b?.text ?? '').trim().slice(0, 2000);
+    if (!text) throw new BadRequestException('Write a message first');
+    const u = await this.usage(uid);
+    if (u.left <= 0) { res.status(429).json({ limitReached: true, used: u.used, limit: u.limit, plan: u.plan }); return; }
+    await this.db.aiMessage.create({ data: { userId: uid, role: 'user', content: text } });
+    const tasks = await this.days.tasks(uid, u.today);
+    const reply = localReply(text, u.user.locale === 'en' ? 'en' : 'bn', u.user.name.split(' ')[0], tasks.filter((t) => t.status === 'PENDING').map((t) => t.title as L), DayService.score(tasks).score);
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    for (const word of reply.split(/(?<=\s)/)) {
+      res.write(`data: ${JSON.stringify({ delta: word })}\n\n`);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    const saved = await this.db.aiMessage.create({ data: { userId: uid, role: 'assistant', content: reply } });
+    res.write(`data: ${JSON.stringify({ done: true, id: saved.id, left: u.left - 1, limit: u.limit })}\n\n`);
+    res.end();
+  }
+}
+
+/**
+ * Built-in reply writer used until an AI provider key is configured (AI_PROVIDER env). It only uses the user's own
+ * plan for the day and fixed supportive wording, so it can never invent scripture or medical advice.
+ */
+export function localReply(text: string, lang: 'en' | 'bn', name: string, pending: L[], score: number): string {
+  const t = text.toLowerCase();
+  const next = pending[0]?.[lang];
+  const has = (...w: string[]) => w.some((x) => t.includes(x));
+  const say = (en: string, b: string) => (lang === 'en' ? en : b);
+  if (has('sad', 'tired', 'stress', 'anxious', 'lonely', 'মন খারাপ', 'ক্লান্ত', 'চিন্তা', 'একা'))
+    return say(
+      `I hear you, ${name}. Hard days happen to everyone, and you still showed up. Try two slow minutes of breathing, then pick the smallest thing on your list. If the heavy feeling stays for many days, talking to someone you trust really helps.`,
+      `বুঝতে পারছি, ${name}। কঠিন দিন সবারই আসে, তবু আপনি চেষ্টা করছেন। দুই মিনিট ধীরে শ্বাস নিন, তারপর তালিকার সবচেয়ে ছোট কাজটি বেছে নিন। মন খারাপ অনেক দিন থাকলে বিশ্বাসী কারও সঙ্গে কথা বললে সত্যিই উপকার হয়।`,
+    );
+  if (has('plan', 'today', 'next', 'what should', 'আজ', 'পরিকল্পনা', 'এখন কী'))
+    return next
+      ? say(`You are at ${score} today, ${name}. ${pending.length} left. I would start with “${next}”. It is small, and finishing it makes the next one easier.`, `${name}, আজ আপনার স্কোর ${score}। বাকি আছে ${pending.length}টি কাজ। “${next}” দিয়ে শুরু করুন। ছোট কাজ, শেষ হলে পরেরটি সহজ লাগবে।`)
+      : say(`Everything for today is done, ${name}. Rest well. You earned it.`, `${name}, আজকের সব কাজ শেষ। ভালো করে বিশ্রাম নিন, এটা আপনার প্রাপ্য।`);
+  if (has('money', 'save', 'budget', 'টাকা', 'সঞ্চয়', 'বাজেট'))
+    return say(`A simple way to save: note every expense for one week without judging it. Then pick one category to trim by a little. Your Money page shows where it goes.`, `সঞ্চয়ের সহজ উপায়: এক সপ্তাহ প্রতিটি খরচ লিখে রাখুন, নিজেকে দোষ না দিয়ে। তারপর একটি খাত থেকে সামান্য কমান। টাকা কোথায় যাচ্ছে তা হিসাব পাতায় দেখা যাবে।`);
+  if (has('sleep', 'ঘুম'))
+    return say(`For better sleep, keep the same bedtime for a week and put the phone away 30 minutes before. Small and steady works best.`, `ভালো ঘুমের জন্য এক সপ্তাহ একই সময়ে শুতে যান এবং তার ৩০ মিনিট আগে ফোন দূরে রাখুন। ছোট কিন্তু নিয়মিত চেষ্টাই সবচেয়ে কাজের।`);
+  return say(
+    `Thank you for telling me, ${name}. ${next ? `One small step now: “${next}”.` : 'Your list is clear for today.'} I am here whenever you want to plan, reflect, or just talk.`,
+    `বলার জন্য ধন্যবাদ, ${name}। ${next ? `এখন একটি ছোট পদক্ষেপ: “${next}”।` : 'আজকের তালিকা শেষ।'} পরিকল্পনা, ভাবনা বা শুধু কথা বলার জন্য আমি সবসময় আছি।`,
+  );
+}
+export { l };
