@@ -26,7 +26,7 @@ Map<String, dynamic> _withTicks(Map task, Map<String, String> ticks) => {...task
   return (score: d + p == 0 ? 0 : (d * 100 / (d + p)).round(), done: dn, total: tn);
 }
 
-/// Saves a tick. The screen changes at once; offline ticks are queued and sent later.
+/// Saves a tick. The screen changes at once and goes back if the server cannot be reached (online-only).
 Future<void> logTask(WidgetRef ref, String id, String status, {String? date}) async {
   final ticks = ref.read(ticksProvider.notifier), waiting = ref.read(waitingProvider.notifier);
   ticks.set(id, status);
@@ -102,7 +102,9 @@ class _Home extends ConsumerWidget {
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(longDate(date), (ty) => ty.caption, color: ds.text2),
         Tx('$hello, $name', (ty) => ty.titleM, max: 1),
+        if (h['identity'] != null) Tx('“${h['identity']}”', (ty) => ty.caption.copyWith(fontStyle: FontStyle.italic), color: ds.brand, max: 1),
       ])),
+      CircleBtn(LucideIcons.search, onTap: () => context.push('/search')), gap8,
       CircleBtn(LucideIcons.bell, dot: (h['unread'] ?? 0) > 0, onTap: () => context.push('/inbox')), gap8,
       InkWell(customBorder: const CircleBorder(), onTap: () => context.go('/me'), child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle),
           child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleS, color: Colors.white))),
@@ -190,12 +192,40 @@ class _Home extends ConsumerWidget {
       RowTile(t('Weekly review', 'সাপ্তাহিক পর্যালোচনা'), icon: LucideIcons.chartColumn, toneIndex: 1, sub: t('Your last seven days on one page', 'গত সাত দিন এক পাতায়'), chev: true, onTap: () => context.push('/review')),
     ]));
 
-    Future<void> refresh() => ref.refresh(getProvider('/home').future);
+    final easy = h['easyMode'] == true;
+    final circles = (h['circles'] as List?) ?? const [];
+    final banners = <Widget>[
+      if (h['sick'] == true) Box(color: ds.infoSoft, shadow: false, onTap: () => context.push('/me/health/plan'), child: Row(children: [
+        const Icon(LucideIcons.thermometer, color: Ds.info), gap12,
+        Expanded(child: Tx(t('Feeling unwell: exercise is paused and today is gentle. Get well soon.', 'শরীর খারাপ: ব্যায়াম বন্ধ, আজকের দিন হালকা। দ্রুত সুস্থ হোন।'), (ty) => ty.bodyM)),
+      ])),
+      if (h['recoveryUntil'] != null) Box(color: ds.successSoft, shadow: false, onTap: () => context.push('/me/coach'), child: Row(children: [
+        const Icon(LucideIcons.leaf, color: Ds.success), gap12,
+        Expanded(child: Tx(t('Recovery mode until ${shortDate(parseDay(h['recoveryUntil'])!)}: just your top 3 tasks count.', '${shortDate(parseDay(h['recoveryUntil'])!)} পর্যন্ত রিকভারি মোড: শুধু সেরা ৩টি কাজ গোনা হবে।'), (ty) => ty.bodyM)),
+      ])),
+      if (h['ramadan'] != null) Box(color: ds.primarySoft, shadow: false, onTap: () => context.push('/festivals'), child: Row(children: [
+        Icon(LucideIcons.moonStar, color: ds.brand), gap12,
+        Expanded(child: Tx(t('Ramadan Mubarak · day ${h['ramadan']['day']}. Your day follows the Ramadan schedule.', 'রমজান মোবারক · ${n(h['ramadan']['day'])}তম দিন। আপনার দিন রমজানের সময়সূচিতে চলছে।'), (ty) => ty.bodyM)),
+      ])),
+      const ReengageCard(),
+    ];
+    final circleRow = circles.isEmpty ? null : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+      for (final c in circles) Padding(padding: const EdgeInsets.only(right: 8), child: Pill('${c['emoji'] ?? '🌱'} ${c['name']}', onTap: () => context.push('/circles/${c['id']}'))),
+      Pill(t('Leaderboard', 'লিডারবোর্ড'), icon: LucideIcons.trophy, onTap: () => context.push('/leaderboard')),
+    ]));
+
+    Future<void> refresh() { ref.reload(['/reengage']); return ref.refresh(getProvider('/home').future); }
+    if (easy && !wide) {
+      return MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.15)), child: Screen(onRefresh: refresh, top: header, children: [
+        ...banners, scoreCard, ?nextCard, tasks,
+        Btn(t('Turn off Easy Mode', 'সহজ মোড বন্ধ করুন'), kind: BtnKind.text, onTap: () => context.push('/areas')),
+      ]));
+    }
     if (wide) {
       return Screen(onRefresh: refresh, top: header, children: [
         const Img('art-home', h: 170, radius: 24),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(children: [scoreCard, gap16, moodRow, gap16, weekRow, gap16, ?nextCard, if (nextCard != null) gap16, ?msgCard])),
+          Expanded(child: Column(children: [for (final b in banners) Padding(padding: const EdgeInsets.only(bottom: 16), child: b), scoreCard, gap16, ?circleRow, if (circleRow != null) gap16, moodRow, gap16, weekRow, gap16, ?nextCard, if (nextCard != null) gap16, ?msgCard])),
           gap16,
           Expanded(child: tasks),
         ]),
@@ -203,7 +233,7 @@ class _Home extends ConsumerWidget {
       ]);
     }
     return Screen(onRefresh: refresh, top: header, children: [
-      const Img('art-home', h: 130, radius: 24), scoreCard, moodRow, weekRow, ?nextCard, ?msgCard, tasks, areas, ?surveyCard, lessonCard,
+      const Img('art-home', h: 130, radius: 24), ...banners, scoreCard, ?circleRow, moodRow, weekRow, ?nextCard, ?msgCard, tasks, areas, ?surveyCard, lessonCard,
     ]);
   }
 }
@@ -476,4 +506,22 @@ class _SurveyState extends ConsumerState<SurveyScreen> {
               child: Row(children: [Expanded(child: Tx(lx(o), (ty) => ty.titleS.copyWith(fontSize: 16))), if (pick == i) Icon(LucideIcons.check, size: 20, color: ds.brand)])),
         ]);
       });
+}
+
+
+/// Shown on Home after a few quiet days: one kind message at most once a day, with an offer of recovery mode.
+class ReengageCard extends ConsumerWidget {
+  const ReengageCard({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load('/reengage', (r) {
+        final ds = context.ds;
+        if (r['message'] == null) return const SizedBox.shrink();
+        return Box(color: ds.warningSoft, shadow: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Tx(lx(r['message']), (ty) => ty.bodyM), gap12,
+          if (r['offerRecovery'] == true) Btn(t('Start small: recovery mode', 'ছোট করে শুরু: রিকভারি মোড'), kind: BtnKind.secondary, onTap: () async {
+            await ref.api.post('/recovery/start');
+            ref.reload(['/home', '/motivation']);
+          }),
+        ]));
+      }, bare: true);
 }

@@ -21,8 +21,8 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
-/// Talks to the DayScore backend. Keeps the sign-in fresh, remembers the last answer of every read so screens still
-/// open without internet, and keeps task ticks made offline in a queue that is sent again later.
+/// Talks to the DayScore backend. Keeps the sign-in fresh and remembers the last answer of every read so screens still
+/// open for a moment without internet. The app is online-only for changes (Phase 2 PRD 20.12): nothing is queued.
 class Api {
   Api(this.prefs) {
     dio = Dio(BaseOptions(
@@ -44,6 +44,12 @@ class Api {
   void Function()? onSignedOut;
 
   bool get hasSession => _refresh != null;
+
+  /// A fresh access token, for links the phone opens itself (for example the money CSV download).
+  Future<String?> token() async {
+    if (_access == null) await refreshNow();
+    return _access;
+  }
 
   Future<void> restore() async {
     try {
@@ -132,10 +138,6 @@ class Api {
       return data;
     } on DioException catch (e) {
       offline.value = true;
-      if (queue) {
-        _queue = [..._queue, jsonEncode({'m': method, 'p': path, 'b': body})];
-        return {'queued': true};
-      }
       throw ApiError(e.message ?? 'No connection', offline: true);
     }
   }

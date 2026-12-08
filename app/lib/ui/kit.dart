@@ -619,7 +619,7 @@ class Load extends ConsumerWidget {
       final body = StateView(
         icon: off ? LucideIcons.wifiOff : LucideIcons.cloudAlert,
         title: off ? t('You are offline', 'আপনি অফলাইনে আছেন') : t('Something went wrong', 'কিছু একটা ঠিক হয়নি'),
-        body: off ? t('Check your internet and try again. Your saved ticks are safe.', 'ইন্টারনেট দেখে আবার চেষ্টা করুন। আপনার টিক দেওয়া কাজগুলো নিরাপদ আছে।') : t('It is not you, it is us. Please try again in a moment.', 'ভুলটা আমাদের। একটু পরে আবার চেষ্টা করুন।'),
+        body: off ? t('DayScore needs the internet. Check your connection and try again.', 'DayScore চালাতে ইন্টারনেট লাগে। সংযোগ দেখে আবার চেষ্টা করুন।') : t('It is not you, it is us. Please try again in a moment.', 'ভুলটা আমাদের। একটু পরে আবার চেষ্টা করুন।'),
         action: t('Try again', 'আবার চেষ্টা করুন'), onAction: () => ref.invalidate(getProvider(path)),
       );
       return bare ? body : Scaffold(backgroundColor: context.ds.canvas, body: SafeArea(child: body));
