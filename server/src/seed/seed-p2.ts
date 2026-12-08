@@ -107,7 +107,7 @@ export async function phase2Demo(db: any, userId: string) {
     for (const b of blocks) {
       const hh = String(Math.floor(b.startMin / 60)).padStart(2, '0');
       const mm = String(b.startMin % 60).padStart(2, '0');
-      tasks.push(await db.userTask.create({ data: { userId: uid, title: b.title, category: b.type === 'EXERCISE' || b.type === 'STEPS' ? 'FITNESS' : b.type === 'WATER' ? 'FOOD' : 'SLEEP', time: `${hh}:${mm}`, weight: b.weight, icon: b.icon, areaId: b.type === 'WAKE' ? 'HEALTH' : 'FITNESS', circleId: circle.id, planBlockId: b.id, routineId: b.routineId, startDate: toDate(start) } }));
+      tasks.push(await db.userTask.create({ data: { userId: uid, title: b.title, timeOfDay: b.startMin < 720 ? 'MORNING' : b.startMin < 1020 ? 'AFTERNOON' : 'EVENING', category: b.type === 'EXERCISE' || b.type === 'STEPS' ? 'FITNESS' : b.type === 'WATER' ? 'FOOD' : 'SLEEP', time: `${hh}:${mm}`, weight: b.weight, icon: b.icon, areaId: b.type === 'WAKE' ? 'HEALTH' : 'FITNESS', circleId: circle.id, planBlockId: b.id, routineId: b.routineId, startDate: toDate(start) } }));
     }
     if (uid === userId) continue; // the demo keeps its own history from the Phase 1 seed
     const base = [{ title: l('Fajr prayer', 'ফজরের নামাজ'), category: 'FAITH', w: 10, icon: 'moon', area: 'FAITH' }, { title: l('Read 20 minutes', '২০ মিনিট পড়া'), category: 'STUDY', w: 6, icon: 'book', area: 'WORK' }];
@@ -115,7 +115,7 @@ export async function phase2Demo(db: any, userId: string) {
     const skill = 0.55 + rnd() * 0.35;
     for (let i = 13; i >= 0; i--) {
       const date = addDays(today, -i);
-      for (const t of tasks) if (rnd() < skill && i > 0) await db.taskLog.create({ data: { userId: uid, userTaskId: t.id, date: toDate(date), status: 'DONE', points: t.weight } });
+      for (const t of tasks) if (rnd() < (i > 0 ? skill : skill / 2)) await db.taskLog.create({ data: { userId: uid, userTaskId: t.id, date: toDate(date), status: 'DONE', points: t.weight } });
       await days.recompute(uid, date);
     }
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, BookOpen, CalendarDays, Check, Flame, Home, LayoutGrid, LogOut, Moon, Plus, Search, Settings, Sparkles, Trash2, User, Wallet, X } from 'lucide-react';
+import { Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Session, api, getSession, signIn, signOut } from '@/lib/api';
 
@@ -21,6 +21,14 @@ const PAGES: Page[] = [
   { key: 'programs', label: ['Programs', 'প্রোগ্রাম'], icon: LayoutGrid, content: 'programs', sub: ['Multi-day plans users can join.', 'ব্যবহারকারীরা যে পরিকল্পনায় যোগ দেন।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'faith', label: ['Faith content', 'ধর্মীয় কনটেন্ট'], icon: Moon, content: 'faith', sub: ['Duas, verses and reminders, by religion. Every item needs a reference.', 'দোয়া, আয়াত ও স্মরণ। প্রতিটির সূত্র লাগবে।'], filter: { field: 'religionCode', values: ['ISLAM', 'HINDUISM', 'BUDDHISM', 'CHRISTIANITY', 'OTHER'] } },
   { key: 'messages', label: ['Companion messages', 'সঙ্গীর বার্তা'], icon: Sparkles, content: 'messages', sub: ['Short notes shown on the Home screen.', 'হোম স্ক্রিনে দেখানো ছোট বার্তা।'], filter: { field: 'moment', values: ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'LOW_SCORE'] } },
+  { key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
+  { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
+  { key: 'activities', label: ['Activity library', 'অ্যাক্টিভিটি'], icon: Flame, content: 'activities', sub: ['Single moves, breaths and prayer steps used by routines.', 'রুটিনে ব্যবহৃত একক নড়াচড়া, শ্বাস ও নামাজের ধাপ।'], filter: { field: 'kind', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
+  { key: 'foods', label: ['Food library', 'খাবারের তালিকা'], icon: Apple, content: 'foods', sub: ['Bangladeshi foods with nutrition per 100 g and condition tags.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি ও রোগভিত্তিক ট্যাগ।'], filter: { field: 'group', values: ['GRAIN', 'PULSE', 'VEGETABLE', 'LEAFY', 'FRUIT', 'FISH', 'MEAT', 'EGG_DAIRY', 'DISH', 'SNACK', 'SWEET', 'DRINK'] } },
+  { key: 'conditions', label: ['Health rules', 'স্বাস্থ্য নিয়ম'], icon: HeartPulse, content: 'conditions', sub: ['What the app changes for each condition. Must be approved by a medical reviewer.', 'প্রতিটি রোগে অ্যাপ কী বদলায়। চিকিৎসা-যাচাইকারীর অনুমোদন লাগবে।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
+  { key: 'duas', label: ['Dua book', 'দোয়ার বই'], icon: Moon, content: 'duas', sub: ['Duas with Arabic, meaning and a reference.', 'আরবি, অর্থ ও সূত্রসহ দোয়া।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
+  { key: 'circle-templates', label: ['Circle plans', 'সার্কেল প্ল্যান'], icon: UsersIcon, content: 'circle-templates', sub: ['Ready plans people pick when they start a circle.', 'সার্কেল শুরুর সময় বাছাইয়ের তৈরি প্ল্যান।'] },
+  { key: 'personas', label: ['Life templates', 'জীবনের টেমপ্লেট'], icon: LayoutGrid, content: 'personas', sub: ['Starter days for homemakers, students, office workers and more.', 'গৃহিণী, শিক্ষার্থী, অফিসকর্মী ও অন্যদের শুরুর দিন।'] },
   { key: 'fin-categories', label: ['Finance', 'হিসাব'], icon: Wallet, content: 'fin-categories', sub: ['Spending and income categories.', 'খরচ ও আয়ের খাত।'] },
   { key: 'plans', label: ['Plans and billing', 'প্ল্যান ও বিলিং'], icon: Flame, content: 'plans', sub: ['Premium plans and prices. Store billing is not connected yet.', 'প্রিমিয়াম প্ল্যান ও মূল্য। স্টোর বিলিং এখনো যুক্ত নয়।'] },
   { key: 'broadcasts', label: ['Broadcasts', 'ব্রডকাস্ট'], icon: Bell, content: 'broadcasts', sub: ['Messages for groups of users. Phone notifications are not connected yet.', 'ব্যবহারকারীদের জন্য বার্তা। ফোন নোটিফিকেশন এখনো যুক্ত নয়।'] },
@@ -31,6 +39,10 @@ const MORE: [string, [string, string]][] = [
   ['config', ['App settings', 'অ্যাপ সেটিংস']], ['flags', ['Features', 'ফিচার']], ['religions', ['Religions', 'ধর্ম']], ['professions', ['Professions', 'পেশা']],
   ['exercises', ['Exercises', 'ব্যায়াম']], ['program-steps', ['Program steps', 'প্রোগ্রামের ধাপ']], ['lessons', ['Daily lessons', 'দৈনিক পাঠ']], ['survey', ['Survey', 'জরিপ']],
   ['achievements', ['Badges', 'ব্যাজ']], ['help', ['Help lines', 'সহায়তা']],
+  ['routine-steps', ['Routine steps', 'রুটিনের ধাপ']], ['gym', ['Gym exercises', 'জিমের ব্যায়াম']], ['dishes', ['Dishes', 'রান্না']], ['ayahs', ['Quran ayahs', 'কুরআনের আয়াত']],
+  ['reading-plans', ['Reading plans', 'পড়ার পরিকল্পনা']], ['festivals', ['Festivals', 'উৎসব']], ['articles', ['Self-care articles', 'নিজের যত্নের লেখা']], ['quotes', ['Quotes', 'উক্তি']],
+  ['areas', ['Life areas', 'জীবনের দিক']], ['routine-templates', ['Daily routines', 'দৈনিক রুটিন']], ['list-templates', ['Lists and chores', 'তালিকা ও কাজ']], ['bazar-staples', ['Bazar staples', 'বাজারের জিনিস']],
+  ['milestones', ['Milestone rules', 'মাইলস্টোন নিয়ম']], ['share-templates', ['Share cards', 'শেয়ার কার্ড']],
 ];
 
 // ---- Small pieces ---------------------------------------------------------------------------------------------------
@@ -120,10 +132,63 @@ function Overview({ go }: { go: (k: string) => void }) {
           <div className="note ok"><b>{t('System', 'সিস্টেম')}: {sys.data ? nice(sys.data.api.status.toLowerCase()) : '…'}</b><span className="sub">{sys.data ? `${t('Database', 'ডেটাবেস')} ${sys.data.database.size} · ${sys.data.database.ms} ms` : ''}</span></div>
         </div>
       </div>
+      <Overview2 go={go} />
       <div className="card" style={{ marginTop: 16 }}>
         <div className="row spread"><h2>{t('Newest users', 'নতুন ব্যবহারকারী')}</h2><button className="btn soft sm" onClick={() => go('users')}>{t('View all', 'সব দেখুন')}</button></div>
         <div className="tablewrap"><table><thead><tr><th>{t('Name', 'নাম')}</th><th>{t('Plan', 'প্ল্যান')}</th><th>{t('Joined', 'যোগদান')}</th></tr></thead>
           <tbody>{o.recent.map((u: any) => (<tr key={u.id}><td>{u.name}</td><td><StatusPill v={u.plan} /></td><td>{when(u.createdAt)}</td></tr>))}</tbody></table></div>
+      </div>
+    </>
+  );
+}
+
+function Overview2({ go }: { go: (k: string) => void }) {
+  const { data: o } = useLoad<any>('/admin/overview2');
+  if (!o) return null;
+  return (
+    <>
+      <div className="grid g4" style={{ marginTop: 16 }}>
+        <div className="card stat"><span className="sub">{t('Active circles', 'সক্রিয় সার্কেল')}</span><b>{o.circles}</b><span className="pill">{o.members} {t('members', 'সদস্য')}</span></div>
+        <div className="card stat"><span className="sub">{t('Guided sessions', 'গাইডেড সেশন')}</span><b>{o.sessions}</b><span className="pill ok">{o.sessionsToday} {t('today', 'আজ')}</span></div>
+        <div className="card stat"><span className="sub">{t('Invites', 'আমন্ত্রণ')}</span><b>{o.referrals}</b><span className="pill info">{o.referralsQualified} {t('stayed 3 days', '৩ দিন ছিলেন')}</span></div>
+        <div className="card stat"><span className="sub">{t('Share cards', 'শেয়ার কার্ড')}</span><b>{o.shareCards}</b><span className="pill">{o.linkOpens} {t('link opens', 'লিংক খোলা')}</span></div>
+      </div>
+      <div className="grid g2" style={{ marginTop: 16 }}>
+        <div className="card"><h2>{t('Most played routines', 'সবচেয়ে বেশি চালানো রুটিন')}</h2>
+          {o.topRoutines.length === 0 && <div className="sub">{t('No sessions yet.', 'এখনো কোনো সেশন নেই।')}</div>}
+          {o.topRoutines.map((r: any, i: number) => (<div key={i} className="row spread" style={{ padding: '6px 0' }}><span>{lx(r.title)}</span><b>{r.count}</b></div>))}
+        </div>
+        <div className="card"><h2>{t('Phase 2 checks', 'ফেজ ২ যাচাই')}</h2>
+          <div className="note warn"><b>{o.reviewQueue} {t('health rules not approved', 'স্বাস্থ্য নিয়ম অনুমোদিত নয়')}</b><span className="sub">{t('Shown to users as general guidance until a doctor approves them', 'ডাক্তার অনুমোদন না দেওয়া পর্যন্ত সাধারণ পরামর্শ হিসেবে দেখানো হয়')}</span><button className="btn soft sm" style={{ marginTop: 8 }} onClick={() => go('review')}>{t('Open review queue', 'যাচাইয়ের সারি খুলুন')}</button></div>
+          <div className="note info"><b>{o.friendships} {t('friendships', 'বন্ধুত্ব')}</b><span className="sub">{o.adsToday} {t('ads shown today (ads are off unless the flag is on)', 'আজ দেখানো বিজ্ঞাপন (ফ্ল্যাগ চালু না থাকলে বন্ধ)')}</span></div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---- Review queue (medical and faith reviewers) -----------------------------------------------------------------------
+const QUEUE_NAMES: Record<string, [string, string]> = { conditions: ['Health rules', 'স্বাস্থ্য নিয়ম'], foods: ['Foods', 'খাবার'], activities: ['Activities', 'অ্যাক্টিভিটি'], prayers: ['Prayer steps', 'নামাজের ধাপ'], duas: ['Duas', 'দোয়া'], articles: ['Articles', 'লেখা'] };
+function Review({ toast }: { toast: (s: string) => void }) {
+  const { data, error, reload } = useLoad<Record<string, any[]>>('/admin/review');
+  const [tab, setTab] = useState('conditions');
+  const rows = data?.[tab] ?? [];
+  const idOf = (r: any) => (tab === 'activities' || tab === 'prayers' ? r.slug : r.id);
+  const approve = async (r: any) => {
+    if (!confirm(t('Approve this item as reviewed? Your name is recorded.', 'যাচাই করা হয়েছে বলে অনুমোদন দেবেন? আপনার নাম রাখা হবে।'))) return;
+    try { await api(`/admin/review/${tab}/${encodeURIComponent(idOf(r))}/approve`, 'POST', {}); toast(t('Approved', 'অনুমোদিত')); reload(); } catch (e: any) { toast(e.message); }
+  };
+  return (
+    <>
+      <Header title={t('Review queue', 'যাচাইয়ের সারি')} sub={t('Health and faith content waiting for a qualified reviewer. Approving publishes it with your name.', 'যোগ্য যাচাইকারীর অপেক্ষায় স্বাস্থ্য ও ধর্মীয় কনটেন্ট। অনুমোদনে আপনার নামসহ প্রকাশ হয়।')} />
+      <div className="chips">{Object.keys(QUEUE_NAMES).filter((k) => !data || k in data).map((k) => (<button key={k} className={`chip ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{t(QUEUE_NAMES[k][0], QUEUE_NAMES[k][1])} · {data?.[k]?.length ?? 0}</button>))}</div>
+      <div className="card">
+        {error && <div className="err">{error}</div>}
+        {data && rows.length === 0 && <div className="sub">{t('All reviewed.', 'সব যাচাই হয়েছে।')}</div>}
+        {rows.length > 0 && (<div className="tablewrap"><table><thead><tr><th>{t('Item', 'আইটেম')}</th><th>{t('Status', 'অবস্থা')}</th><th>{t('Sources', 'সূত্র')}</th><th /></tr></thead>
+          <tbody>{rows.map((r) => (<tr key={idOf(r)}><td><b>{lx(r.title ?? r.name)}</b><div className="sub">{idOf(r)}</div></td><td>{r.status ? <StatusPill v={r.status} /> : <span className="sub">—</span>}</td>
+            <td className="sub">{Array.isArray(r.sources) ? r.sources.map((x: any) => x.name ?? x).join(', ') : r.reference ?? '—'}</td>
+            <td><button className="btn sm" onClick={() => approve(r)}><Check size={15} /> {t('Approve', 'অনুমোদন')}</button></td></tr>))}</tbody></table></div>)}
       </div>
     </>
   );
@@ -343,6 +408,7 @@ export default function Admin() {
         {p.key === 'overview' && <Overview go={go} />}
         {p.key === 'users' && <Users me={session.user} toast={toast} />}
         {p.content && <Content name={p.content} title={t(p.label[0], p.label[1])} sub={p.sub && t(p.sub[0], p.sub[1])} filter={p.filter} toast={toast} />}
+        {p.key === 'review' && <Review toast={toast} />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}
       </main>

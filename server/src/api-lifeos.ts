@@ -287,9 +287,9 @@ export class LifeOsController {
     ]);
     const g = (kind: string, rows: any[], title: (r: any) => unknown, link: (r: any) => string) => ({ kind, items: rows.slice(0, 5).map((r) => ({ id: r.id ?? r.slug, title: title(r), link: link(r) })) });
     return { q: s, groups: [
-      g('TASK', tasks.filter((r) => hit(r.title)), (r) => r.title, () => '/today'), g('NOTE', notes, (r) => r.title, () => '/life/notes'), g('TODO', todos, (r) => r.title, () => '/life/todos'),
+      g('TASK', tasks.filter((r) => hit(r.title)), (r) => r.title, () => '/home'), g('NOTE', notes, (r) => r.title, () => '/notes'), g('TODO', todos, (r) => r.title, () => '/todos'),
       g('PERSON', people, (r) => r.name, () => '/people'), g('FOOD', foods.filter((r) => hit(r.name, r.id, r.synonyms.join(' '))), (r) => r.name, (r) => `/food/item/${r.id}`),
-      g('ROUTINE', routines.filter((r) => hit(r.title, r.slug)), (r) => r.title, (r) => `/play/${r.slug}`), g('DUA', duas.filter((r) => hit(r.title, r.situation)), (r) => r.title, () => '/faith/duas'),
+      g('ROUTINE', routines.filter((r) => hit(r.title, r.slug)), (r) => r.title, (r) => `/play/${r.slug}`), g('DUA', duas.filter((r) => hit(r.title, r.situation)), (r) => r.title, () => '/dua-book'),
       g('ARTICLE', articles.filter((r) => hit(r.title)), (r) => r.title, (r) => `/articles/${r.id}`),
     ].filter((x) => x.items.length) };
   }

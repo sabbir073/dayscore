@@ -271,7 +271,7 @@ export class SocialController {
         }
         if (b.type === 'WATER' && (set.has('CKD') || set.has('HEART_FAILURE'))) adjusted = { note: { en: 'Follow your doctor’s water limit instead.', bn: 'এর বদলে ডাক্তারের দেওয়া পানির সীমা মানুন।' } };
         const data = {
-          title: b.title as object, category: (CAT[b.type] ?? 'CUSTOM') as any, areaId: AREA[b.type] ?? 'HOME', time: hhmm(b.startMin), weight: b.weight, icon: b.icon, routineId,
+          title: b.title as object, category: (CAT[b.type] ?? 'CUSTOM') as any, areaId: AREA[b.type] ?? 'HOME', time: hhmm(b.startMin), timeOfDay: (b.startMin < 720 ? 'MORNING' : b.startMin < 1020 ? 'AFTERNOON' : 'EVENING') as any, weight: b.weight, icon: b.icon, routineId,
           adjusted: adjusted ?? undefined, rrule: b.weekdays.length ? `FREQ=WEEKLY;BYDAY=${b.weekdays.join(',')}` : 'FREQ=DAILY', active: true,
         };
         const ex = existing.find((t) => t.planBlockId === b.id);

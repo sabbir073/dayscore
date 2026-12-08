@@ -222,6 +222,24 @@ export class CoreController {
         { key: 'MIND', route: '/mind', image: 'art-calm', sub: mood ? l('Checked in today', 'আজ জানানো হয়েছে') : l('Check in', 'মন কেমন?') },
       ],
       survey: { day: Math.min(14, survey + 1), total: 14, done: survey >= 14 },
+      ...(await this.phase2(uid, today, user)),
+    };
+  }
+
+  /** Phase 2 bits for Home: identity line, circles, Ramadan banner, recovery mode and the day's safety level. */
+  private async phase2(uid: string, today: string, user: { recoveryUntil: Date | null; easyMode: boolean; coachStyle: string }) {
+    const [identity, circles, ramadan, decision, hp] = await Promise.all([
+      this.db.identityStatement.findFirst({ where: { userId: uid }, orderBy: { order: 'asc' } }),
+      this.db.circleMember.findMany({ where: { userId: uid, status: 'ACTIVE' }, include: { circle: { select: { id: true, name: true, emoji: true } } } }),
+      this.db.festival.findFirst({ where: { mode: 'RAMADAN', kind: 'SEASON', date: { lte: toDate(today) }, endDate: { gte: toDate(today) } } }),
+      this.db.planDecision.findUnique({ where: { userId_date: { userId: uid, date: toDate(today) } } }),
+      this.db.healthProfile.findUnique({ where: { userId: uid }, select: { sick: true } }),
+    ]);
+    return {
+      identity: identity?.text ?? null, circles: circles.map((c) => c.circle), easyMode: user.easyMode, coachStyle: user.coachStyle,
+      ramadan: ramadan ? { day: Math.round((toDate(today).getTime() - ramadan.date.getTime()) / 86_400_000) + 1 } : null,
+      recoveryUntil: user.recoveryUntil && dstr(user.recoveryUntil) >= today ? dstr(user.recoveryUntil) : null,
+      safety: decision?.safetyLevel ?? null, sick: hp?.sick ?? false,
     };
   }
 
