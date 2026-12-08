@@ -5,6 +5,7 @@ import { DayService } from '../days';
 import { DATABASE_URL } from '../db';
 import { PrismaClient } from '../generated/prisma/client';
 import * as c from './content';
+import { inviteCode, phase2Content, phase2Demo } from './seed-p2';
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DATABASE_URL }) });
 const any = db as any;
@@ -113,6 +114,7 @@ async function demoData(userId: string) {
 
 async function main() {
   await content();
+  await phase2Content(db);
   // Test accounts are only created when their passwords are supplied through the environment.
   const adminPass = process.env.ADMIN_PASSWORD;
   const demoPass = process.env.DEMO_PASSWORD;
@@ -120,6 +122,8 @@ async function main() {
   await account(process.env.ADMIN_EMAIL ?? 'admin@dayscore.app', 'DayScore Admin', adminPass, 'SUPER_ADMIN', 'PREMIUM');
   const demo = await account(process.env.DEMO_EMAIL ?? 'demo@dayscore.app', 'Rafi Ahmed', demoPass, 'USER');
   if (demo.fresh) await demoData(demo.user.id);
+  await phase2Demo(db, demo.user.id);
+  for (const u of await db.user.findMany({ where: { inviteCode: null }, select: { id: true } })) await db.user.update({ where: { id: u.id }, data: { inviteCode: inviteCode() } }).catch(() => undefined);
   console.log(`Seed finished. Content upserted; demo user ${demo.fresh ? 'created with history' : 'already present'}.`);
 }
 
