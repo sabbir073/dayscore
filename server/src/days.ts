@@ -5,6 +5,7 @@ import { Db } from './db';
 export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
   status: 'PENDING' | 'DONE' | 'RESTED' | 'MOVED'; points: number; enrollmentId: string | null;
+  areaId?: string | null; circleId?: string | null; routineId?: string | null; adjusted?: unknown;
 };
 
 const STREAK_BADGES: [number, string][] = [[3, 'STREAK_3'], [7, 'STREAK_7'], [30, 'STREAK_30']];
@@ -34,6 +35,7 @@ export class DayService {
         return {
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
           status: log?.status ?? 'PENDING', points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, adjusted: t.adjusted,
         };
       });
   }

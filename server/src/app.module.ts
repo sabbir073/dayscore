@@ -7,6 +7,15 @@ import { AdminController } from './admin';
 import { CoreController } from './api-core';
 import { LifeController } from './api-life';
 import { MoneyController } from './api-money';
+import { MoneyController2 } from './api-money2';
+import { SocialController } from './api-social';
+import { GuidedController } from './api-guided';
+import { HealthController2 } from './api-health';
+import { FaithController2 } from './api-faith2';
+import { LifeOsController } from './api-lifeos';
+import { ShareController } from './share';
+import { ReviewController } from './review';
+import { P2 } from './p2';
 import { AuthController, AuthService } from './auth';
 import { AuthGuard } from './common';
 import { DayService } from './days';
@@ -19,7 +28,7 @@ import { ResourceController } from './resources';
     JwtModule.register({ secret: process.env.JWT_SECRET ?? randomBytes(32).toString('hex'), signOptions: { expiresIn: '15m' } }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 240 }]),
   ],
-  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController, ResourceController, AdminController],
-  providers: [Db, AuthService, DayService, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }],
+  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController2, MoneyController, SocialController, GuidedController, HealthController2, FaithController2, LifeOsController, ShareController, ReviewController, ResourceController, AdminController],
+  providers: [Db, AuthService, DayService, P2, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

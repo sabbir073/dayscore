@@ -32,7 +32,7 @@ export class MoneyController {
     for (const t of tx) {
       const p = this.poisha(t.amount);
       if (t.type === 'INCOME') income += p;
-      else { expense += p; byCat.set(t.categoryId ?? '-', (byCat.get(t.categoryId ?? '-') ?? 0) + p); }
+      else if (t.type === 'EXPENSE') { expense += p; byCat.set(t.categoryId ?? '-', (byCat.get(t.categoryId ?? '-') ?? 0) + p); }
     }
     const lines = ((budget?.lines ?? []) as { categoryId: string; amount: string | number }[]).map((x) => {
       const planned = this.poisha(x.amount); const spent = byCat.get(x.categoryId) ?? 0;

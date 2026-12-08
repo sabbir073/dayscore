@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto';
 import { addDays, l, toDate, todayStr } from '../common';
 import { DayService } from '../days';
 import { activities } from './p2/activities';
-import { conditionRules, duas, festivals, gymExercises, readingPlans, surahs, ayahs } from './p2/health-faith';
+import { conditionRules, conditions, duas, festivals, gymExercises, readingPlans, safetySheet, surahs, ayahs } from './p2/health-faith';
 import { dishes, foods } from './p2/foods';
 import * as life from './p2/life';
 import { programs2, routines } from './p2/routines';
@@ -25,7 +25,7 @@ export const config2: Record<string, unknown> = {
   ads: { maxPerDay: 3, firstDays: 7, rewardedMax: 2, placements: ['HOME_BANNER', 'PROGRESS_NATIVE', 'REWARDED_STREAK'] },
   nutrition: { kcalFloorWomen: 1200, kcalFloorMen: 1500, maxDeficit: 500 },
   zakat: { nisabGoldGram: 87.48, nisabSilverGram: 612.36, goldPricePerGram: 14000, silverPricePerGram: 170, rate: 0.025 },
-  savingsPresets: life.savingsPresets, occasionPresets: life.occasionPresets, routineQuiz: life.routineQuiz, identitySuggestions: life.identitySuggestions.map(([area, en, bn]) => ({ area, text: l(en, bn) })),
+  conditions, safety: safetySheet, savingsPresets: life.savingsPresets, occasionPresets: life.occasionPresets, routineQuiz: life.routineQuiz, identitySuggestions: life.identitySuggestions.map(([area, en, bn]) => ({ area, text: l(en, bn) })),
 };
 
 async function put(db: any, model: string, key: string, rows: Record<string, any>[]) {

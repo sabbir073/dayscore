@@ -1,0 +1,223 @@
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { Uid, addDays, dstr, need, toDate } from './common';
+import { DayService } from './days';
+import { Db } from './db';
+import { P2, fill } from './p2';
+
+const SESSION_BADGES: [number, string][] = [[1, 'SESSION_1'], [10, 'SESSION_10'], [50, 'SESSION_50']];
+const LEARN = ['salah-fajr-learn', 'salah-dhuhr-learn', 'salah-asr-learn', 'salah-maghrib-learn', 'salah-isha-learn'];
+
+@Controller()
+export class GuidedController {
+  constructor(private db: Db, private days: DayService, private p2: P2) {}
+
+  // ---- Library (Part 4, 13.1) ---------------------------------------------------------------------------------------------
+  @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
+    return this.db.activityItem.findMany({
+      where: { status: 'PUBLISHED', ...(kind ? { kind } : {}), ...(area ? { bodyAreas: { has: area } } : {}), ...(q ? { OR: [{ slug: { contains: q.toLowerCase() } }, { name: { path: ['en'], string_contains: q } }, { name: { path: ['bn'], string_contains: q } }] } : {}) },
+      orderBy: [{ kind: 'asc' }, { difficulty: 'asc' }], take: 300,
+    });
+  }
+  @Get('activities/:slug') async activity(@Param('slug') slug: string) {
+    const a = await this.db.activityItem.findUnique({ where: { slug } });
+    if (!a) throw new NotFoundException('Not found');
+    return a;
+  }
+
+  @Get('routines') async routines(@Uid() uid: string, @Query('type') type?: string, @Query('religion') religion?: string) {
+    const rows = await this.db.guidedRoutine.findMany({ where: { status: 'PUBLISHED', ...(type ? { type } : {}), ...(religion ? { religionCode: religion } : {}) }, include: { steps: { select: { itemSlug: true } } }, orderBy: { sortOrder: 'asc' } });
+    const { set } = await this.p2.conditions(uid);
+    const items = new Map((await this.db.activityItem.findMany({ select: { slug: true, contraindications: true } })).map((i) => [i.slug, i.contraindications]));
+    return rows.map(({ steps, ...r }) => {
+      const all = new Set([...r.contraindications, ...steps.flatMap((s) => items.get(s.itemSlug) ?? [])]);
+      const hits = [...all].filter((c) => set.has(c));
+      return { ...r, steps: steps.length, safety: hits.length ? { level: hits.some((h) => ['HEART_DISEASE', 'PREGNANCY', 'STROKE_HISTORY', 'POST_SURGERY'].includes(h)) ? 'RED' : 'AMBER', reasons: hits } : { level: 'GREEN', reasons: [] } };
+    });
+  }
+
+  /** How hard the next session is: +10% after "too easy", -10% after "too hard" (last 5 sessions), kept between 60% and 150%. */
+  private async factor(uid: string, routineId: string) {
+    const last = await this.db.activitySession.findMany({ where: { userId: uid, routineId, feedback: { not: null } }, orderBy: { startedAt: 'desc' }, take: 5 });
+    const f = last.reduce((s, x) => s + (x.feedback === 'TOO_EASY' ? 0.1 : x.feedback === 'TOO_HARD' ? -0.1 : 0), 1);
+    return Math.min(1.5, Math.max(0.6, Math.round(f * 10) / 10));
+  }
+
+  /** One routine ready for the player: steps with their items, the personal dose and a safety check. */
+  @Get('routines/:slug') async routine(@Uid() uid: string, @Param('slug') slug: string) {
+    const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug }, { id: slug }] }, include: { steps: { orderBy: { order: 'asc' } } } });
+    if (!r) throw new NotFoundException('Routine not found');
+    const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
+    const k = r.type === 'PRAYER' ? 1 : await this.factor(uid, r.id);
+    const scale = (v: number | null) => (v == null ? null : Math.max(1, Math.round(v * k)));
+    const safety = await this.p2.routineSafety(uid, r);
+    const swap = safety.level === 'RED' ? await this.db.guidedRoutine.findUnique({ where: { slug: r.type === 'PRAYER' ? 'sick-prayer' : 'recovery-gentle' }, select: { slug: true, title: true, durationMin: true } }) : null;
+    const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
+    return {
+      ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null,
+      steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null })),
+    };
+  }
+
+  /** Which routine an enrolled Phase 2 program plays today (or a rest day). Uses the Ramadan variant during Ramadan. */
+  @Get('enrollments/:id/session') async enrollmentSession(@Uid() uid: string, @Param('id') id: string) {
+    const e = await this.db.programEnrollment.findFirst({ where: { id, userId: uid } });
+    if (!e) throw new NotFoundException('Not found');
+    const base = await this.db.program.findUniqueOrThrow({ where: { id: e.programId } });
+    const today = await this.p2.today(uid);
+    const day = Math.max(0, Math.round((toDate(today).getTime() - e.startDate.getTime()) / 86_400_000));
+    let program = base;
+    const ramadan = await this.db.festival.findFirst({ where: { mode: 'RAMADAN', kind: 'SEASON', date: { lte: toDate(today) }, endDate: { gte: toDate(today) } } });
+    if (ramadan) program = (await this.db.program.findFirst({ where: { variantOf: program.id } })) ?? program;
+    const schedule = (program.schedule ?? []) as (string | null)[];
+    return { day: day + 1, of: program.durationDays, routine: schedule.length ? schedule[day % schedule.length] : null, rest: schedule.length > 0 && !schedule[day % schedule.length], ramadan: !!ramadan, programId: program.id };
+  }
+
+  // ---- Sessions (Part 4.4, 4.6) ---------------------------------------------------------------------------------------------
+  @Post('sessions') async start(@Uid() uid: string, @Body() b: { routine: string; userTaskId?: string }) {
+    need(b, 'routine');
+    const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug: b.routine }, { id: b.routine }] }, include: { steps: true } });
+    if (!r) throw new NotFoundException('Routine not found');
+    const today = await this.p2.today(uid);
+    return this.db.activitySession.create({ data: { userId: uid, routineId: r.id, userTaskId: b.userTaskId ?? null, date: toDate(today), stepsTotal: r.steps.length } });
+  }
+
+  @Post('sessions/:id/finish') async finish(@Uid() uid: string, @Param('id') id: string, @Body() b: { stepsDone?: number; skipped?: string[]; feedback?: string; minutes?: number }) {
+    const s = await this.db.activitySession.findFirst({ where: { id, userId: uid } });
+    if (!s) throw new NotFoundException('Session not found');
+    const r = await this.db.guidedRoutine.findUniqueOrThrow({ where: { id: s.routineId } });
+    const minutes = Math.max(1, Math.round(b.minutes ?? (Date.now() - s.startedAt.getTime()) / 60_000));
+    const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
+    const met = r.type === 'EXERCISE' ? 5 : r.type === 'STRETCH' ? 2.5 : null;
+    const feedback = ['TOO_EASY', 'JUST_RIGHT', 'TOO_HARD'].includes(b.feedback ?? '') ? b.feedback! : null;
+    const done = Math.min(s.stepsTotal, Math.max(0, Number(b.stepsDone ?? s.stepsTotal)));
+    await this.db.activitySession.update({ where: { id }, data: { endedAt: new Date(), stepsDone: done, skipped: b.skipped ?? [], feedback, minutes, caloriesEst: met && hp?.weightKg ? Math.round((met * 3.5 * hp.weightKg / 200) * minutes) : null } });
+    let score = null;
+    // A session counts for its task when at least half the steps were done.
+    if (s.userTaskId && done * 2 >= s.stepsTotal) score = await this.days.log(uid, s.userTaskId, dstr(s.date), 'DONE');
+    const count = await this.db.activitySession.count({ where: { userId: uid, endedAt: { not: null } } });
+    const codes = SESSION_BADGES.filter(([n]) => count >= n).map(([, c]) => c);
+    if (r.slug === 'wudu-learn') codes.push('WUDU_LEARNED');
+    if (LEARN.includes(r.slug)) {
+      const learned = await this.db.activitySession.findMany({ where: { userId: uid, endedAt: { not: null } }, select: { routineId: true }, distinct: ['routineId'] });
+      const ids = new Set((await this.db.guidedRoutine.findMany({ where: { slug: { in: LEARN } }, select: { id: true } })).map((x) => x.id));
+      if (learned.filter((x) => ids.has(x.routineId)).length >= 5) codes.push('PRAYER_LEARNED');
+    }
+    const earned = await this.p2.award(uid, codes);
+    return { ok: true, minutes, score, earned, message: await this.p2.coach(uid, 'SESSION_END') };
+  }
+
+  @Get('sessions') async sessions(@Uid() uid: string, @Query('days') n = '30') {
+    const today = await this.p2.today(uid);
+    const rows = await this.db.activitySession.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -Number(n))) }, endedAt: { not: null } }, orderBy: { startedAt: 'desc' }, take: 200 });
+    const rs = new Map((await this.db.guidedRoutine.findMany({ where: { id: { in: rows.map((r) => r.routineId) } }, select: { id: true, slug: true, title: true, type: true } })).map((r) => [r.id, r]));
+    return rows.map((r) => ({ ...r, date: dstr(r.date), routine: rs.get(r.routineId) }));
+  }
+
+  // ---- Fitness v2 (Part 13) ---------------------------------------------------------------------------------------------------
+  @Get('fitness') async fitness(@Uid() uid: string) {
+    const today = await this.p2.today(uid);
+    const from = addDays(today, -13);
+    const [steps, runs, gym, vitals, sessions] = await Promise.all([
+      this.db.stepDay.findMany({ where: { userId: uid, date: { gte: toDate(from) } }, orderBy: { date: 'asc' } }),
+      this.db.runSession.findMany({ where: { userId: uid }, orderBy: { startedAt: 'desc' }, take: 10 }),
+      this.db.gymLog.findMany({ where: { userId: uid }, orderBy: { date: 'desc' }, take: 20 }),
+      this.db.vitalLog.findMany({ where: { userId: uid }, orderBy: { date: 'desc' }, take: 30 }),
+      this.db.activitySession.count({ where: { userId: uid, endedAt: { not: null }, date: { gte: toDate(addDays(today, -6)) } } }),
+    ]);
+    const ex = new Map((await this.db.gymExercise.findMany({ where: { id: { in: gym.map((g) => g.exerciseId) } } })).map((e) => [e.id, e]));
+    return {
+      today: steps.find((s) => dstr(s.date) === today) ?? { steps: 0, goal: 6000 }, steps: steps.map((s) => ({ ...s, date: dstr(s.date) })), sessionsWeek: sessions,
+      runs: runs.map((r) => ({ ...r, date: dstr(r.date) })), gym: gym.map((g) => ({ ...g, date: dstr(g.date), exercise: ex.get(g.exerciseId) })), vitals: vitals.map((v) => ({ ...v, date: dstr(v.date) })),
+    };
+  }
+
+  /** Steps come from the phone's pedometer (or typed in). The highest number of the day wins. */
+  @Post('steps') async steps(@Uid() uid: string, @Body() b: { date?: string; steps: number; source?: string; goal?: number }) {
+    const date = b.date ?? (await this.p2.today(uid));
+    const steps = Math.max(0, Math.min(100_000, Math.round(Number(b.steps))));
+    const key = { userId_date: { userId: uid, date: toDate(date) } };
+    const old = await this.db.stepDay.findUnique({ where: key });
+    const row = await this.db.stepDay.upsert({ where: key, create: { userId: uid, date: toDate(date), steps, distanceM: Math.round(steps * 0.75), source: b.source ?? 'MANUAL', goal: b.goal ?? 6000 }, update: { steps: Math.max(old?.steps ?? 0, steps), distanceM: Math.round(Math.max(old?.steps ?? 0, steps) * 0.75), ...(b.goal ? { goal: b.goal } : {}) } });
+    const earned = row.steps >= 10_000 ? await this.p2.award(uid, ['STEPS_10K']) : [];
+    return { ...row, date, earned };
+  }
+
+  @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string }) {
+    need(b, 'durationSec', 'distanceM');
+    const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
+    const km = b.distanceM / 1000;
+    const row = await this.db.runSession.create({ data: { userId: uid, date: toDate(b.date ?? (await this.p2.today(uid))), durationSec: Math.round(b.durationSec), distanceM: Math.round(b.distanceM), avgPaceSec: km > 0 ? Math.round(b.durationSec / km) : 0, route: (b.route ?? undefined) as any, splits: b.splits ?? [], planCode: b.planCode, caloriesEst: hp?.weightKg ? Math.round(km * hp.weightKg) : null } });
+    const earned = km >= 5 ? await this.p2.award(uid, ['RUN_5K']) : [];
+    return { ...row, earned };
+  }
+
+  @Get('gym/exercises') gymExercises() { return this.db.gymExercise.findMany({ orderBy: [{ muscleGroup: 'asc' }, { slug: 'asc' }] }); }
+  /** Sets are {reps, kg}. Estimated one-rep max uses the Epley formula; a new best earns the PR badge. */
+  @Post('gym/logs') async gym(@Uid() uid: string, @Body() b: { exerciseId: string; sets: { reps: number; kg: number }[]; date?: string; note?: string }) {
+    need(b, 'exerciseId', 'sets');
+    if (!Array.isArray(b.sets) || !b.sets.length) throw new BadRequestException('Add at least one set');
+    const oneRm = Math.max(...b.sets.map((s) => Number(s.kg) * (1 + Number(s.reps) / 30)));
+    const best = await this.db.gymLog.findFirst({ where: { userId: uid, exerciseId: b.exerciseId }, orderBy: { oneRm: 'desc' } });
+    const row = await this.db.gymLog.create({ data: { userId: uid, exerciseId: b.exerciseId, date: toDate(b.date ?? (await this.p2.today(uid))), sets: b.sets, oneRm: Math.round(oneRm * 10) / 10, note: b.note ?? '' } });
+    const pr = !!best && oneRm > (best.oneRm ?? 0);
+    return { ...row, pr, earned: pr ? await this.p2.award(uid, ['GYM_PR']) : [] };
+  }
+  @Get('gym/logs') async gymLogs(@Uid() uid: string, @Query('exerciseId') exerciseId?: string) {
+    const rows = await this.db.gymLog.findMany({ where: { userId: uid, ...(exerciseId ? { exerciseId } : {}) }, orderBy: { date: 'desc' }, take: 100 });
+    return rows.map((r) => ({ ...r, date: dstr(r.date) }));
+  }
+
+  // ---- Milestones (Part 5) ----------------------------------------------------------------------------------------------------
+  /** Recomputes the 28-day baseline, then proposes the next reachable step for each active rule. */
+  @Get('milestones') async milestones(@Uid() uid: string) {
+    const today = await this.p2.today(uid);
+    const from = addDays(today, -27);
+    const [sums, steps, sessions, hp, user] = await Promise.all([
+      this.db.daySummary.findMany({ where: { userId: uid, date: { gte: toDate(from) } } }), this.db.stepDay.findMany({ where: { userId: uid, date: { gte: toDate(from) } } }),
+      this.db.activitySession.count({ where: { userId: uid, endedAt: { not: null }, date: { gte: toDate(from) } } }), this.db.healthProfile.findUnique({ where: { userId: uid } }),
+      this.db.user.findUniqueOrThrow({ where: { id: uid } }),
+    ]);
+    const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+    const base = { avgScore: Math.round(avg(sums.map((s) => s.score))), stepsPerDay: steps.length ? Math.round(avg(steps.map((s) => s.steps))) : null, sessionsPerWeek: Math.round((sessions / 4) * 10) / 10, weightKg: hp?.weightKg ?? null };
+    await this.db.userBaseline.upsert({ where: { userId: uid }, create: { userId: uid, ...base }, update: { ...base, computedAt: new Date() } });
+    const rules = await this.db.milestoneRule.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } });
+    const style = user.coachStyle;
+    const out = [];
+    for (const r of rules) {
+      const f = r.formula as any; const copy = (r.copy as any)?.[style] ?? (r.copy as any)?.GENTLE;
+      let m: { key: string; target: any; progress: number; vars: Record<string, string | number> } | null = null;
+      if (r.code === 'CONSISTENCY_LADDER') {
+        const good = await this.db.daySummary.count({ where: { userId: uid, score: { gte: f.minScore } } });
+        const next = (f.ladder as number[]).find((n) => n > good) ?? null;
+        if (next) m = { key: `good-${next}`, target: { days: next }, progress: good / next, vars: { n: next } };
+      } else if (r.code === 'STEPS_VOLUME' && base.stepsPerDay && base.stepsPerDay >= f.minBaseline) {
+        const target = Math.round((base.stepsPerDay * (1 + f.increasePct / 100)) / 100) * 100;
+        const hit = steps.filter((s) => s.steps >= target).length;
+        m = { key: `steps-${target}`, target: { steps: target, days: f.days }, progress: Math.min(1, hit / f.days), vars: { base: base.stepsPerDay, target } };
+      } else if (r.code === 'PROGRAM_FINISH') {
+        const en = await this.db.programEnrollment.findFirst({ where: { userId: uid, status: 'ACTIVE' } });
+        const e = en ? { ...en, program: await this.db.program.findUniqueOrThrow({ where: { id: en.programId } }) } : null;
+        if (e) { const day = Math.min(e.program.durationDays, Math.round((toDate(today).getTime() - e.startDate.getTime()) / 86_400_000) + 1); m = { key: `program-${e.id}`, target: { programId: e.programId }, progress: day / e.program.durationDays, vars: { day, of: e.program.durationDays, left: e.program.durationDays - day } }; }
+      } else if (r.code === 'PRAYERS_LEARNED') {
+        const ids = (await this.db.guidedRoutine.findMany({ where: { slug: { in: LEARN } }, select: { id: true } })).map((x) => x.id);
+        const done = (await this.db.activitySession.findMany({ where: { userId: uid, routineId: { in: ids }, endedAt: { not: null } }, distinct: ['routineId'] })).length;
+        if (done < 5) m = { key: 'prayers', target: { routines: 5 }, progress: done / 5, vars: {} };
+      } else if (r.code === 'WEIGHT_STEP' && hp?.goal === 'LOSS' && !hp.edFlag && hp.ageBand !== 'UNDER_18' && hp.weightKg) {
+        const first = await this.db.vitalLog.findFirst({ where: { userId: uid, kind: 'WEIGHT' }, orderBy: { date: 'asc' } });
+        const lost = first ? first.value - hp.weightKg : 0;
+        m = { key: `weight-${first?.id ?? 'none'}`, target: { kg: f.kg }, progress: Math.max(0, Math.min(1, lost / f.kg)), vars: {} };
+      } else if (r.code === 'PLANK_60') m = { key: 'plank-60', target: { sec: 60 }, progress: 0, vars: {} };
+      else if (r.code === 'NO_SPEND_3') {
+        const month = today.slice(0, 8) + '01';
+        const spent = new Set((await this.db.transaction.findMany({ where: { userId: uid, type: 'EXPENSE', date: { gte: toDate(month) } }, select: { date: true } })).map((t) => dstr(t.date)));
+        let free = 0; for (let d = month; d < today; d = addDays(d, 1)) if (!spent.has(d)) free++;
+        m = { key: `nospend-${month}`, target: { days: 3 }, progress: Math.min(1, free / 3), vars: {} };
+      }
+      if (!m) continue;
+      const status = m.progress >= 1 ? 'REACHED' : 'NEXT';
+      const row = await this.db.userMilestone.upsert({ where: { userId_ruleCode_key: { userId: uid, ruleCode: r.code, key: m.key } }, create: { userId: uid, ruleCode: r.code, key: m.key, target: m.target, reason: { base }, progress: m.progress, status, reachedAt: status === 'REACHED' ? new Date() : null }, update: { progress: m.progress, status, ...(status === 'REACHED' ? { reachedAt: new Date() } : {}) } });
+      out.push({ ...row, title: r.title, icon: r.icon, type: r.type, copy: fill(copy, m.vars) });
+    }
+    return { baseline: base, milestones: out };
+  }
+}
