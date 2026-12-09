@@ -6,6 +6,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import '../ui/kit.dart';
 import '../ui/more.dart';
 import '../ui/pose.dart';
+import '../ui/video.dart';
 
 /// Guided player v3 (Phase 3 Part 9): animated demo, rep counter, sets, automatic rest and auto-next.
 /// A step runs: get ready (3-2-1) -> counted reps or a timer per set -> rest -> next set ... -> next exercise preview.
@@ -350,7 +351,8 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
       ]),
       gap8,
       // 1. Demo animation (about 45% of the screen)
-      if (a != null && demoOn) Stack(children: [
+      if (showing['video'] is Map && ref.on('fitness.videos') && ph != _Ph.rest) ActivityVideo(showing['video'] as Map, key: ValueKey('v-${showing['id']}'), height: h * 0.36, playing: !paused)
+      else if (a != null && demoOn) Stack(children: [
         PoseDemo(a, key: ValueKey('${showing['id']}-$set-$slow-$front-$mirror'), height: h * (ph == _Ph.rest ? 0.26 : 0.36), playing: !paused, speed: ph == _Ph.ready && set == 0 ? 0.6 : slow ? 0.5 : 1, mirror: mirror, projectFront: front),
         Positioned(right: 0, top: 0, child: Column(children: [
           _mini(LucideIcons.flipHorizontal2, mirror, () => setState(() => mirror = !mirror), t('Mirror', 'আয়না')),

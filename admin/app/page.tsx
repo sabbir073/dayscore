@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, MessageSquareText, CreditCard, KeyRound, ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
+import { Film, Image as ImageIcon, Building2, MessageSquareText, CreditCard, KeyRound, ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REVIEWERS, Session, api, getSession, signIn, signOut } from '@/lib/api';
 import { FeaturesPage } from './p3/features';
@@ -10,6 +10,7 @@ import { QuranPage } from './p3/quran';
 import { KidsPage } from './p3/kids';
 import { BillingPage, OrgsPage } from './p3/billing';
 import { SmsPatternsPage } from './p3/sms';
+import { ChatPhotosPage, VideosPage } from './p3/media';
 import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
 
 
@@ -30,6 +31,8 @@ const PAGES: Page[] = [
   { reviewer: true, key: 'kids', label: ['Child growth data', 'শিশুর বৃদ্ধির ডেটা'], icon: HeartPulse },
   { reviewer: true, key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
   { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
+  { key: 'videos', label: ['Activity videos', 'অ্যাক্টিভিটির ভিডিও'], icon: Film },
+  { key: 'chat-photos', label: ['Chat photos', 'চ্যাটের ছবি'], icon: ImageIcon },
   { reviewer: true, key: 'animations', label: ['Exercise animations', 'ব্যায়ামের অ্যানিমেশন'], icon: PlayCircle },
   { key: 'activities', label: ['Activity library', 'অ্যাক্টিভিটি'], icon: Flame, content: 'activities', sub: ['Single moves, breaths and prayer steps used by routines.', 'রুটিনে ব্যবহৃত একক নড়াচড়া, শ্বাস ও নামাজের ধাপ।'], filter: { field: 'kind', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'foods', label: ['Food library', 'খাবারের তালিকা'], icon: Apple, content: 'foods', sub: ['Bangladeshi foods with nutrition per 100 g and condition tags.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি ও রোগভিত্তিক ট্যাগ।'], filter: { field: 'group', values: ['GRAIN', 'PULSE', 'VEGETABLE', 'LEAFY', 'FRUIT', 'FISH', 'MEAT', 'EGG_DAIRY', 'DISH', 'SNACK', 'SWEET', 'DRINK'] } },
@@ -52,7 +55,7 @@ const MORE: [string, [string, string]][] = [
   ['areas', ['Life areas', 'জীবনের দিক']], ['routine-templates', ['Daily routines', 'দৈনিক রুটিন']], ['list-templates', ['Lists and chores', 'তালিকা ও কাজ']], ['bazar-staples', ['Bazar staples', 'বাজারের জিনিস']],
   ['milestones', ['Milestone rules', 'মাইলস্টোন নিয়ম']], ['share-templates', ['Share cards', 'শেয়ার কার্ড']],
   ['cycle-rules', ['Cycle rules', 'চক্রের নিয়ম']], ['cycle-symptoms', ['Cycle symptoms and red flags', 'চক্রের লক্ষণ ও সতর্কতা']], ['family-templates', ['Family templates', 'পরিবারের ধরন']],
-  ['vaccine-schedule', ['Vaccine schedule', 'টিকার সূচি']], ['milestone-items', ['Milestones', 'মাইলস্টোন']], ['growth-alert-rules', ['Growth alert rules', 'বৃদ্ধির সতর্কতার নিয়ম']], ['child-activities', ['Play ideas', 'খেলার আইডিয়া']], ['child-plan-templates', ['Child plan templates', 'শিশুর রুটিন টেমপ্লেট']], ['reward-ideas', ['Reward ideas', 'পুরস্কারের আইডিয়া']],
+  ['vaccine-schedule', ['Vaccine schedule', 'টিকার সূচি']], ['milestone-items', ['Milestones', 'মাইলস্টোন']], ['growth-alert-rules', ['Growth alert rules', 'বৃদ্ধির সতর্কতার নিয়ম']], ['child-activities', ['Play ideas', 'খেলার আইডিয়া']], ['child-plan-templates', ['Child plan templates', 'শিশুর রুটিন টেমপ্লেট']], ['reward-ideas', ['Reward ideas', 'পুরস্কারের আইডিয়া']], ['pilgrimage-rites', ['Hajj and Umrah steps', 'হজ ও উমরাহর ধাপ']],
   ['progression-chains', ['Progression chains', 'অগ্রগতির ধারা']], ['chain-steps', ['Chain levels', 'ধারার লেভেল']], ['goal-ceilings', ['Goal ceilings and limits', 'লক্ষ্যের সীমা']], ['habit-tracks', ['Habit journeys', 'অভ্যাসের যাত্রা']],
 ];
 
@@ -388,6 +391,8 @@ export default function Admin() {
         {p.key === 'billing' && <BillingPage toast={toast} />}
         {p.key === 'orgs' && <OrgsPage toast={toast} />}
         {p.key === 'sms' && <SmsPatternsPage toast={toast} />}
+        {p.key === 'videos' && <VideosPage toast={toast} />}
+        {p.key === 'chat-photos' && <ChatPhotosPage toast={toast} />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}
       </main>

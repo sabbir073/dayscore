@@ -1,5 +1,5 @@
 import { Features } from '../features';
-import { phase3Accounts, phase3Billing, phase3BillingDemo, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Kids, phase3KidsDemo, phase3Meds, phase3MedsDemo, phase3Parent, phase3ParentDemo, phase3Progression } from './seed-p3';
+import { phase3Accounts, phase3Billing, phase3BillingDemo, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Kids, phase3KidsDemo, phase3Meds, phase3MedsDemo, phase3Faith, phase3FaithDemo, phase3Parent, phase3ParentDemo, phase3Progression } from './seed-p3';
 import { phase3Quran, phase3Tafsir } from './seed-quran';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
@@ -129,6 +129,7 @@ async function main() {
   await phase3Parent(db);
   await phase3Billing(db);
   await phase3Meds(db);
+  await phase3Faith(db);
   // Test accounts are only created when their passwords are supplied through the environment.
   const adminPass = process.env.ADMIN_PASSWORD;
   const demoPass = process.env.DEMO_PASSWORD;
@@ -144,6 +145,7 @@ async function main() {
   await phase3ParentDemo(db, demo.user.id);
   await phase3BillingDemo(db, demo.user.id);
   await phase3MedsDemo(db, demo.user.id);
+  await phase3FaithDemo(db, demo.user.id);
   for (const u of await db.user.findMany({ where: { inviteCode: null }, select: { id: true } })) await db.user.update({ where: { id: u.id }, data: { inviteCode: inviteCode() } }).catch(() => undefined);
   console.log(`Seed finished. Content upserted; demo user ${demo.fresh ? 'created with history' : 'already present'}.`);
 }

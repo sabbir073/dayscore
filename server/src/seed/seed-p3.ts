@@ -13,6 +13,7 @@ import { animationFor } from './p3/poses';
 import { ceilingRules, chains, habitTracks } from './p3/progression';
 import { visitQuestions } from './p3/meds';
 import { smsPatterns } from './p3/sms';
+import { pilgrimageChecklist, pilgrimageDuas, pilgrimageRites, pilgrimageSources } from './p3/pilgrimage';
 
 /**
  * Phase 3 keys the owner wants ON once their milestone is built (decision 2026-12-09). Each key is switched on once,
@@ -42,6 +43,8 @@ export const BUILT: string[] = [
   'monetization.promoCodes', 'monetization.b2bSeats', 'platform.institutions',
   // M34 medicine assistant v2 and SMS import (interaction warnings stay OFF by themselves until a licensed source is connected)
   'health.medicines', 'health.caregiver', 'health.prescriptions', 'health.refills', 'health.doctorVisits', 'health.interactions', 'money.smsImport',
+  // M35 media and faith completions (food photo stays OFF by itself until the AI key is saved)
+  'fitness.videos', 'social.circles.chatPhotos', 'food.photo', 'faith.hajjUmrah', 'faith.qadaPrayer',
 ];
 
 export async function phase3Content(db: any) {
@@ -447,4 +450,18 @@ export async function phase3MedsDemo(db: any, userId: string) {
   await db.doctorVisit.create({ data: { userId, date: day(-20), doctor: 'Dr. Farhana Rahman', place: 'Popular Diagnostic, Dhanmondi', reasonEnc: enc('Tired all day, acidity after meals'),
     questionsEnc: enc(JSON.stringify([{ q: 'What do you think is causing this?', done: true, answer: 'Low vitamin D and late dinners.' }, { q: 'When should I come for a follow-up?', done: true, answer: 'In 3 months.' }])),
     notesEnc: enc('Eat dinner before 9 pm. Walk 20 minutes in the morning sun.'), nextVisit: day(70), prescriptionId: rx.id } });
+}
+
+/** M35: Hajj/Umrah steps and duas (create-only, faith review queue) and the checklist. */
+export async function phase3Faith(db: any) {
+  for (const d of pilgrimageDuas) if (!(await db.dua.findUnique({ where: { id: d.id } }))) await db.dua.create({ data: { ...d, religionCode: 'ISLAM', status: 'REVIEW', sortOrder: 900 } });
+  for (const { id, ...r } of pilgrimageRites) if (!(await db.pilgrimageRite.findUnique({ where: { id } }))) await db.pilgrimageRite.create({ data: { id, ...r, status: 'REVIEW' } });
+  if (!(await db.appConfig.findUnique({ where: { key: 'faith.pilgrimage' } }))) await db.appConfig.create({ data: { key: 'faith.pilgrimage', value: { checklist: pilgrimageChecklist, sources: pilgrimageSources } } });
+}
+
+/** Demo: Rafi is making up some Fajr and Isha prayers. */
+export async function phase3FaithDemo(db: any, userId: string) {
+  if (await db.qadaPrayer.findFirst({ where: { userId } })) return;
+  await db.qadaPrayer.create({ data: { userId, prayer: 'FAJR', owed: 40, made: 12, perDay: 1 } });
+  await db.qadaPrayer.create({ data: { userId, prayer: 'ISHA', owed: 15, made: 9, perDay: 1 } });
 }

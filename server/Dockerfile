@@ -18,7 +18,9 @@ RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production UPLOAD_DIR=/app/uploads
+# ffmpeg turns admin-uploaded activity videos into short loops or HLS (Phase 3 M35).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/* && mkdir -p /app/uploads && chown node:node /app/uploads
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma

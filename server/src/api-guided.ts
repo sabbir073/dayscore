@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { AuthUser, KidOk, Me, Uid, addDays, dstr, need, toDate } from './common';
+import { Videos } from './api-media';
 import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
@@ -15,7 +16,7 @@ const LEARN = ['salah-fajr-learn', 'salah-dhuhr-learn', 'salah-asr-learn', 'sala
 
 @Controller()
 export class GuidedController {
-  constructor(private db: Db, private days: DayService, private p2: P2, private journey: Journey, private cycle: Cycle) {}
+  constructor(private db: Db, private days: DayService, private p2: P2, private journey: Journey, private cycle: Cycle, private videos: Videos) {}
 
   // ---- Library (Part 4, 13.1) ---------------------------------------------------------------------------------------------
   @Feature('programs.player') @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
@@ -27,7 +28,7 @@ export class GuidedController {
   @Feature('programs.player') @Get('activities/:slug') async activity(@Param('slug') slug: string) {
     const a = await this.db.activityItem.findUnique({ where: { slug } });
     if (!a) throw new NotFoundException('Not found');
-    return { ...a, animation: await this.db.poseAnimation.findUnique({ where: { itemSlug: slug } }) };
+    return { ...a, animation: await this.db.poseAnimation.findUnique({ where: { itemSlug: slug } }), video: (await this.videos.bySlug([slug])).get(slug) ?? null };
   }
 
   @Feature('programs.player') @Get('routines') async routines(@Uid() uid: string, @Query('type') type?: string, @Query('religion') religion?: string) {
@@ -84,11 +85,12 @@ export class GuidedController {
       if (s.durationSec) return { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(scale(s.durationSec)), unit: 'sec', fromJourney: null };
       return null;
     };
+    const vids = await this.videos.bySlug(r.steps.map((s) => s.itemSlug));
     return {
       ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null, level, cycleLight: light,
       // Content not yet checked by a qualified reviewer is still shown, with a note (owner decision 2026-12-09).
       reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
-      steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? (r.type === 'EXERCISE' ? 30 : 15) })),
+      steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, video: vids.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? (r.type === 'EXERCISE' ? 30 : 15) })),
     };
   }
 
@@ -98,10 +100,11 @@ export class GuidedController {
     const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
     const anims = new Map((await this.db.poseAnimation.findMany({ where: { itemSlug: { in: r.steps.map((s) => s.itemSlug) } } })).map((a) => [a.itemSlug, a]));
     const plan = (s: (typeof r.steps)[number]) => s.reps ? { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(s.reps), unit: 'reps', fromJourney: null } : s.durationSec ? { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(s.durationSec), unit: 'sec', fromJourney: null } : null;
+    const vids = await this.videos.bySlug(r.steps.map((s) => s.itemSlug));
     return {
       ...r, factor: 1, safety: { level: 'GREEN', reasons: [] }, swap: null, weightKg: null, level: 1, cycleLight: false, kid: true,
       reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
-      steps: r.steps.map((s) => ({ ...s, item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? 15 })),
+      steps: r.steps.map((s) => ({ ...s, item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, video: vids.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? 15 })),
     };
   }
 

@@ -6,6 +6,7 @@ import '../screens/auth.dart';
 import '../screens/companion.dart';
 import '../screens/faith.dart';
 import '../screens/faith2.dart';
+import '../screens/faith3.dart';
 import '../screens/finance.dart';
 import '../screens/health.dart';
 import '../screens/home.dart';
@@ -175,6 +176,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/quran/page/:p', (s) => QuranReader(page: (int.tryParse(s.pathParameters['p']!) ?? 1).clamp(1, 604))),
           inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
           inner('/hifz', (_) => const HifzScreen()),
+          inner('/hajj-umrah', (s) => PilgrimageScreen(kind: s.uri.queryParameters['kind'] ?? 'UMRAH')),
+          inner('/hajj-umrah/rite', (s) => RiteScreen(data: s.extra as Map)),
+          inner('/qada', (_) => const QadaScreen()),
           inner('/health/cycle', (_) => const CycleScreen()),
           // Phase 3 M34: medicines, prescriptions, doctor visits, caregiver view, SMS import
           inner('/health/medicines', (_) => const MedicinesScreen()),

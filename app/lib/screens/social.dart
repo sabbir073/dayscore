@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/services.dart';
 
 import '../ui/kit.dart';
+import '../ui/media.dart' show photoProof;
 import '../ui/more.dart';
 import 'home.dart';
 
@@ -288,6 +290,8 @@ class _ChatState extends ConsumerState<_Chat> {
         for (final m in list) Padding(padding: const EdgeInsets.only(bottom: 8), child: switch (m['kind']) {
           'NUDGE' => Center(child: Tx(t('${m['from']?['name']} nudged ${m['to']?['name'] ?? ''} 💜', '${m['from']?['name']} মনে করিয়েছে ${m['to']?['name'] ?? ''}-কে 💜'), (ty) => ty.caption, color: ds.text2)),
           'JOINED' => Center(child: Tx(t('${m['from']?['name']} joined', '${m['from']?['name']} যোগ দিয়েছে'), (ty) => ty.caption, color: ds.text2)),
+          'RITE' => Center(child: Tx('🕋 ${m['from']?['name']}: ${m['body']}', (ty) => ty.caption, color: ds.text2)),
+          'PHOTO' => _PhotoMsg(circleId: widget.circleId, m: m as Map, onChanged: () => ref.reload([path])),
           _ => Align(alignment: m['mine'] == true ? Alignment.centerRight : Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 280), child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(color: m['mine'] == true ? ds.primary : ds.surface, borderRadius: BorderRadius.circular(16), boxShadow: m['mine'] == true ? null : ds.cardShadow),
@@ -298,6 +302,7 @@ class _ChatState extends ConsumerState<_Chat> {
         }),
         gap8,
         Row(children: [
+          if (ref.on('social.circles.chatPhotos')) ...[CircleBtn(LucideIcons.imagePlus, onTap: _photo), gap8],
           Expanded(child: Field(t('Message', 'বার্তা'), ctl, action: TextInputAction.send, onSubmit: (_) => _send())), gap8,
           CircleBtn(LucideIcons.send, filled: true, onTap: _send),
         ]),
@@ -311,7 +316,59 @@ class _ChatState extends ConsumerState<_Chat> {
     ctl.clear();
     if (await attempt(context, () => ref.api.post(path, {'body': text}))) ref.reload([path]);
   }
+
+  /// Photos only, small and compressed; photoProof uploads and returns the new message's photo id.
+  Future<void> _photo() async {
+    final st = await ref.api.get('/circles/${widget.circleId}/photo-settings') as Map;
+    if (st['allowed'] != true) {
+      if (mounted) toast(context, t('Photos are off in this circle.', 'এই সার্কেলে ছবি বন্ধ আছে।'));
+      return;
+    }
+    if (!mounted) return;
+    final caption = ctl.text.trim();
+    try {
+      final id = await photoProof(context, ref, '/circles/${widget.circleId}/photos', extra: {'caption': caption}, title: t('Share a photo', 'ছবি শেয়ার করুন'), note: t('Members of this circle can see it. Anyone can report a photo.', 'সার্কেলের সদস্যরা দেখতে পাবেন। যে কেউ ছবি রিপোর্ট করতে পারেন।'));
+      if (id != null) { ctl.clear(); ref.reload([path]); }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
 }
+
+class _PhotoMsg extends ConsumerWidget {
+  const _PhotoMsg({required this.circleId, required this.m, required this.onChanged});
+  final String circleId;
+  final Map m;
+  final VoidCallback onChanged;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ds = context.ds;
+    final p = m['photo'] as Map?;
+    final mine = m['mine'] == true;
+    final shown = p != null && p['show'] == true;
+    final waiting = p != null && p['status'] == 'HIDDEN' && mine;
+    final bytes = shown ? ref.watch(_photoBytes('/circles/$circleId/photos/${p['id']}')).value : null;
+    return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+      if (!mine) Tx(m['from']?['name'] ?? '', (ty) => ty.caption, color: ds.brand),
+      GestureDetector(
+        onLongPress: p == null ? null : () async {
+          final ok = await confirm(context, mine ? t('Delete this photo?', 'ছবিটি মুছবেন?') : t('Report this photo?', 'ছবিটি রিপোর্ট করবেন?'),
+              mine ? '' : t('It is hidden at once and a moderator checks it.', 'এখনই লুকানো হবে, একজন মডারেটর দেখবেন।'), mine ? t('Delete', 'মুছুন') : t('Report', 'রিপোর্ট'), danger: true);
+          if (!ok) return;
+          await ref.api.post('/circles/$circleId/photos/${p['id']}/report', {});
+          onChanged();
+        },
+        child: ClipRRect(borderRadius: BorderRadius.circular(16), child: shown && bytes != null
+            ? Image.memory(bytes, width: 240, fit: BoxFit.cover)
+            : Container(width: 240, height: 120, color: ds.muted, alignment: Alignment.center, padding: const EdgeInsets.all(12),
+                child: Tx(waiting ? t('Waiting for a check', 'যাচাইয়ের অপেক্ষায়') : t('Photo hidden', 'ছবি লুকানো'), (ty) => ty.caption, color: ds.text2, align: TextAlign.center))),
+      ),
+      if ((m['body'] ?? '') != '') Padding(padding: const EdgeInsets.only(top: 4), child: Tx(m['body'], (ty) => ty.bodyM)),
+    ])));
+  }
+}
+
+final _photoBytes = FutureProvider.autoDispose.family<Uint8List, String>((ref, path) => ref.read(apiProvider).bytes(path));
 
 /// Leader's plan editor: time blocks with a type, title, weight and optional guided routine.
 class CirclePlanScreen extends ConsumerStatefulWidget {

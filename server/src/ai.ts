@@ -7,7 +7,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Integrations } from './integrations';
 
 export type AiImage = { mime: string; base64: string };
-export type AiAsk = { system: string; text: string; images?: AiImage[]; schema?: Record<string, unknown>; maxTokens?: number };
+export type AiAsk = { system: string; text: string; images?: AiImage[]; schema?: Record<string, unknown>; maxTokens?: number; cacheSystem?: boolean };
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const API = 'https://api.anthropic.com/v1/messages';
@@ -33,7 +33,8 @@ export class Ai {
     const body: Record<string, unknown> = {
       model: c.values.model?.trim() || DEFAULT_MODEL,
       max_tokens: q.maxTokens ?? 2000,
-      system: q.system,
+      // A long fixed system text (such as the food list) is cached between requests.
+      system: q.cacheSystem ? [{ type: 'text', text: q.system, cache_control: { type: 'ephemeral' } }] : q.system,
       messages: [{ role: 'user', content }],
       output_config: { effort: 'low', ...(q.schema ? { format: { type: 'json_schema', schema: q.schema } } : {}) },
     };

@@ -819,6 +819,8 @@ model Circle {
   orgId     String?
   pinned    String?
   checkIn   String?
+  /// Phase 3 (M35): chat photos AUTO (on, except in teen-only circles), ON or OFF; the leader decides
+  photos    String   @default("AUTO")
   createdAt DateTime @default(now())
 
   members CircleMember[]
@@ -2776,4 +2778,103 @@ model SmsImport {
   createdAt DateTime @default(now())
 
   @@unique([userId, hash])
+}
+
+// ---- Phase 3 M35: media, chat photos, pilgrimage guide, qada ----------------------------------------------------------
+
+/// A video for an activity: a short loop (MP4, at most 2 MB after compression) or HLS for longer ones. Files live in UPLOAD_DIR.
+model MediaVideo {
+  id          String   @id @default(cuid())
+  itemSlug    String?
+  kind        String   @default("LOOP")
+  status      String   @default("PROCESSING")
+  url         String?
+  bytes       Int      @default(0)
+  durationSec Float?
+  width       Int?
+  height      Int?
+  error       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([itemSlug])
+}
+
+/// A photo in circle chat. Shown once checked (or when no checker is set up); hidden when flagged or reported, until an admin decides.
+model ChatPhoto {
+  id         String    @id @default(cuid())
+  circleId   String
+  userId     String
+  messageId  String?
+  mime       String
+  bytes      Bytes
+  status     String    @default("VISIBLE")
+  check      String    @default("UNCHECKED")
+  reportedBy String[]  @default([])
+  reviewedBy String?
+  reviewedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([circleId])
+  @@index([status])
+}
+
+/// One step of the Hajj/Umrah guide (faith review queue). duaId points at a Dua row; ayah at a Quran verse "2:201".
+model PilgrimageRite {
+  id           String        @id
+  kind         String
+  day          Int           @default(0)
+  sortOrder    Int           @default(0)
+  title        Json
+  how          Json
+  place        Json?
+  count        Int?
+  duaIds       String[]      @default([])
+  ayahs        String[]      @default([])
+  note         Json?
+  source       String        @default("")
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+}
+
+model PilgrimageTrip {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  startDate DateTime? @db.Date
+  circleId  String?
+  done      String[]  @default([])
+  checklist String[]  @default([])
+  counts    Json      @default("{}")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+/// Missed prayers the person chose to make up. Private; counts only, no judgement words.
+model QadaPrayer {
+  id        String    @id @default(cuid())
+  userId    String
+  prayer    String
+  owed      Int       @default(0)
+  made      Int       @default(0)
+  perDay    Int       @default(1)
+  lastAt    DateTime?
+  updatedAt DateTime  @updatedAt
+
+  @@unique([userId, prayer])
+}
+
+model QadaLog {
+  id        String   @id @default(cuid())
+  userId    String
+  prayer    String
+  date      DateTime @db.Date
+  count     Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@index([userId, date])
 }

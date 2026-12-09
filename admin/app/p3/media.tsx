@@ -1,0 +1,113 @@
+'use client';
+
+import { Film, ImageOff, Link2, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { API_BASE, api, apiBinary } from '@/lib/api';
+import { Header, lx, t, useLoad } from '@/lib/ui';
+
+/**
+ * Activity videos (Phase 3 M35). Upload a short clip per activity: up to 20 s becomes a silent loop (under 2 MB), longer
+ * becomes HLS at 540p. Or link an https .m3u8/.mp4 hosted elsewhere. The newest ready video replaces the older one.
+ */
+export function VideosPage({ toast }: { toast: (s: string) => void }) {
+  const { data, error, reload } = useLoad<any>('/admin/videos');
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState('');
+  const processing = (data?.videos ?? []).some((v: any) => v.status === 'PROCESSING');
+  useEffect(() => { if (!processing) return; const h = setInterval(reload, 4000); return () => clearInterval(h); }, [processing]);
+  const bySlug = new Map<string, any[]>();
+  for (const v of data?.videos ?? []) bySlug.set(v.itemSlug, [...(bySlug.get(v.itemSlug) ?? []), v]);
+  const upload = async (slug: string, f?: File | null) => {
+    if (!f) return;
+    if (f.size > 80 * 1024 * 1024) return toast(t('Keep the file under 80 MB', 'ফাইল ৮০ MB-এর কম রাখুন'));
+    setBusy(slug);
+    try { await apiBinary(`/admin/videos/${encodeURIComponent(slug)}`, 'POST', f.type.startsWith('video/') ? f : new Blob([f], { type: 'video/mp4' })); toast(t('Uploaded. Processing…', 'আপলোড হয়েছে। প্রসেস হচ্ছে…')); reload(); }
+    catch (e: any) { toast(e.message); } finally { setBusy(''); }
+  };
+  const link = async (slug: string) => {
+    const url = prompt(t('https link to an .m3u8 or .mp4 file', '.m3u8 বা .mp4 ফাইলের https লিংক'));
+    if (!url) return;
+    try { await api(`/admin/videos/${encodeURIComponent(slug)}/url`, 'POST', { url }); reload(); } catch (e: any) { toast(e.message); }
+  };
+  const remove = async (id: string) => { if (!confirm(t('Delete this video?', 'ভিডিওটি মুছবেন?'))) return; try { await api(`/admin/videos/${id}`, 'DELETE'); reload(); } catch (e: any) { toast(e.message); } };
+  const items = (data?.items ?? []).filter((i: any) => !q || i.slug.includes(q.toLowerCase()) || lx(i.name).toLowerCase().includes(q.toLowerCase()));
+  const src = (s: string) => (s.startsWith('http') ? s : API_BASE + s);
+  return (
+    <>
+      <Header title={t('Activity videos', 'অ্যাক্টিভিটির ভিডিও')} sub={t('Real videos shown in the player instead of the drawn animation. Short clips (≤20 s) loop silently; longer ones stream.', 'প্লেয়ারে আঁকা অ্যানিমেশনের বদলে আসল ভিডিও। ছোট ক্লিপ (≤২০ সে.) নিঃশব্দে ঘুরে চলে; বড়গুলো স্ট্রিম হয়।')}>
+        <input className="input" style={{ width: 220 }} placeholder={t('Search activities', 'অ্যাক্টিভিটি খুঁজুন')} value={q} onChange={(e) => setQ(e.target.value)} />
+      </Header>
+      {error && <div className="err">{error}</div>}
+      {data && <p className="muted">{t(`${data.withVideo} of ${data.items.length} activities have a video.`, `${data.items.length}টির মধ্যে ${data.withVideo}টি অ্যাক্টিভিটিতে ভিডিও আছে।`)}</p>}
+      <div className="tablewrap"><table>
+        <thead><tr><th>{t('Activity', 'অ্যাক্টিভিটি')}</th><th>{t('Video', 'ভিডিও')}</th><th /></tr></thead>
+        <tbody>
+          {items.slice(0, 200).map((i: any) => {
+            const vs = bySlug.get(i.slug) ?? [];
+            const live = vs.find((v) => v.id === i.mediaKey);
+            return (
+              <tr key={i.slug}>
+                <td><b>{lx(i.name)}</b><div className="muted">{i.kind} · {i.slug}</div></td>
+                <td>
+                  {live && (live.kind === 'LOOP' ? <video src={src(live.src)} muted loop autoPlay playsInline style={{ width: 120, borderRadius: 8 }} /> : <span className="pill ok"><Film size={14} /> {live.kind} {live.durationSec ? `${Math.round(live.durationSec)} s` : ''}</span>)}
+                  {vs.filter((v) => v.id !== i.mediaKey).map((v) => (
+                    <div key={v.id} className="row" style={{ gap: 6, marginTop: 4 }}>
+                      <span className={`pill ${v.status === 'FAILED' ? 'warn' : ''}`}>{v.status === 'PROCESSING' ? t('Processing…', 'প্রসেস হচ্ছে…') : v.status}{v.error ? `: ${v.error}` : ''}</span>
+                      <button className="btn soft sm" onClick={() => remove(v.id)}><Trash2 size={14} /></button>
+                    </div>
+                  ))}
+                  {!vs.length && <span className="muted">{t('Drawn animation', 'আঁকা অ্যানিমেশন')}</span>}
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <label className="btn sm" style={{ opacity: busy === i.slug ? 0.5 : 1 }}><Upload size={14} /> {busy === i.slug ? t('Uploading…', 'আপলোড হচ্ছে…') : t('Upload', 'আপলোড')}
+                    <input type="file" accept="video/*" hidden disabled={!!busy} onChange={(e) => upload(i.slug, e.target.files?.[0])} /></label>{' '}
+                  <button className="btn soft sm" onClick={() => link(i.slug)}><Link2 size={14} /></button>{' '}
+                  {live && <button className="btn soft sm" onClick={() => remove(live.id)}><Trash2 size={14} /></button>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table></div>
+    </>
+  );
+}
+
+function PrivateImg({ id }: { id: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let u: string | undefined;
+    apiBinary(`/admin/chat-photos/${id}/image`, 'GET').then((r) => r.blob()).then((b) => { u = URL.createObjectURL(b); setUrl(u); }).catch(() => undefined);
+    return () => { if (u) URL.revokeObjectURL(u); };
+  }, [id]);
+  return url ? <img src={url} alt="" style={{ width: 160, height: 160, objectFit: 'cover', borderRadius: 10 }} /> : <div style={{ width: 160, height: 160, borderRadius: 10, background: '#eee' }} />;
+}
+
+/** Circle chat photos (Phase 3 M35): reported photos are hidden until a moderator keeps or removes them. */
+export function ChatPhotosPage({ toast }: { toast: (s: string) => void }) {
+  const [status, setStatus] = useState('HIDDEN');
+  const { data, error, reload } = useLoad<any>(`/admin/chat-photos?status=${status}`, [status]);
+  const decide = async (id: string, action: 'keep' | 'remove') => { try { await api(`/admin/chat-photos/${id}`, 'POST', { action }); reload(); } catch (e: any) { toast(e.message); } };
+  const tabs: [string, string][] = [['HIDDEN', t(`Reported (${data?.counts?.hidden ?? 0})`, `রিপোর্ট করা (${data?.counts?.hidden ?? 0})`)], ['UNCHECKED', t(`Not checked by AI (${data?.counts?.unchecked ?? 0})`, `AI যাচাই হয়নি (${data?.counts?.unchecked ?? 0})`)], ['ALL', t('All', 'সব')]];
+  return (
+    <>
+      <Header title={t('Chat photos', 'চ্যাটের ছবি')} sub={t('Photos shared in circles. A report hides the photo at once; keep it or remove it here. The sender is told when a photo is removed.', 'সার্কেলে শেয়ার করা ছবি। রিপোর্ট হলে ছবি সাথে সাথে লুকানো হয়; এখানে রাখুন বা সরান। ছবি সরালে পাঠানো ব্যক্তিকে জানানো হয়।')} />
+      <div className="row" style={{ gap: 8, marginBottom: 12 }}>{tabs.map(([k, l]) => <button key={k} className={`btn ${status === k ? '' : 'soft'} sm`} onClick={() => setStatus(k)}>{l}</button>)}</div>
+      {error && <div className="err">{error}</div>}
+      {data && !data.rows.length && <div className="card"><ShieldCheck size={16} /> {t('Nothing waiting.', 'কিছু অপেক্ষায় নেই।')}</div>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
+        {(data?.rows ?? []).map((r: any) => (
+          <div className="card" key={r.id}>
+            <PrivateImg id={r.id} />
+            <div style={{ marginTop: 8 }}><b>{r.user?.name ?? '—'}</b><div className="muted">{r.circle} · {new Date(r.createdAt).toLocaleString()}</div>
+              <div className="muted">{r.reports ? t(`${r.reports} report(s)`, `${r.reports}টি রিপোর্ট`) : ''} {r.check !== 'UNCHECKED' ? `· AI ${r.check}` : ''}</div></div>
+            <div className="row" style={{ gap: 6, marginTop: 8 }}>
+              {r.status !== 'VISIBLE' && <button className="btn sm" onClick={() => decide(r.id, 'keep')}>{t('Keep', 'রাখুন')}</button>}
+              <button className="btn soft sm" onClick={() => decide(r.id, 'remove')}><ImageOff size={14} /> {t('Remove', 'সরান')}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

@@ -305,7 +305,14 @@ export class SocialController {
     await this.member(uid, id);
     const rows = await this.db.circleMessage.findMany({ where: { circleId: id, ...(before ? { createdAt: { lt: new Date(before) } } : {}) }, orderBy: { createdAt: 'desc' }, take: 60 });
     const users = new Map((await this.db.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.userId, r.targetUserId!]).filter(Boolean))] } }, select: USER })).map((u) => [u.id, who(u)]));
-    return rows.reverse().map((r) => ({ ...r, from: users.get(r.userId), to: r.targetUserId ? users.get(r.targetUserId) : null, mine: r.userId === uid }));
+    // Phase 3 M35: a photo message shows its picture only while the photo is visible (the sender also sees one waiting for a check).
+    const pids = rows.filter((r) => r.kind === 'PHOTO' && r.refId).map((r) => r.refId!);
+    const photos = new Map(pids.length ? (await this.db.chatPhoto.findMany({ where: { id: { in: pids } }, select: { id: true, status: true, userId: true } })).map((p) => [p.id, p]) : []);
+    const photo = (r: { kind: string; refId: string | null }) => {
+      const p = r.kind === 'PHOTO' && r.refId ? photos.get(r.refId) : undefined;
+      return p ? { id: p.id, status: p.status, show: p.status === 'VISIBLE' || (p.status === 'HIDDEN' && p.userId === uid) } : null;
+    };
+    return rows.reverse().map((r) => ({ ...r, from: users.get(r.userId), to: r.targetUserId ? users.get(r.targetUserId) : null, mine: r.userId === uid, photo: photo(r) }));
   }
   @Feature('social.circles.chat') @Post('circles/:id/messages') async send(@Uid() uid: string, @Param('id') id: string, @Body() b: { body: string; kind?: string }) {
     await this.member(uid, id);

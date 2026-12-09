@@ -55,3 +55,13 @@ export async function signOut() {
   try { await api('/auth/logout', 'POST'); } catch { /* already signed out */ }
   setSession(null);
 }
+
+export const API_BASE = BASE;
+/** Binary calls for uploads (raw body) and private images (returned as an object URL). Retries once after a token refresh. */
+export async function apiBinary(path: string, method: 'GET' | 'POST', body?: Blob): Promise<Response> {
+  const go = (tok?: string) => fetch(BASE + path, { method, body, headers: { ...(body ? { 'content-type': body.type || 'application/octet-stream' } : {}), ...(tok ? { authorization: `Bearer ${tok}` } : {}) } });
+  let res = await go(getSession()?.accessToken);
+  if (res.status === 401) { const next = await refresh(); if (next) res = await go(next.accessToken); }
+  if (!res.ok) { let m = `Request failed (${res.status})`; try { m = (await res.json()).message ?? m; } catch { /* not json */ } throw new ApiError(res.status, m); }
+  return res;
+}

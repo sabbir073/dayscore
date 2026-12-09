@@ -12,10 +12,10 @@ import 'kit.dart';
 // Phase 3 M38 media: photo proof for a task, a 10-second voice praise, playback of private bytes, and a Bangla voice.
 
 /// Takes (or picks) a small photo and uploads it as private proof. Returns the file id, or null.
-Future<String?> photoProof(BuildContext context, WidgetRef ref, String uploadPath) async {
+Future<String?> photoProof(BuildContext context, WidgetRef ref, String uploadPath, {Map<String, dynamic>? extra, String? title, String? note}) async {
   final src = await sheet<ImageSource>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        gap16, Tx(t('Show it with a photo', 'ছবি দিয়ে দেখাও'), (ty) => ty.titleM), gap4,
-        Tx(t('Only your parents see it, and it is deleted after 7 days.', 'শুধু আব্বু-আম্মু দেখবেন, ৭ দিন পর মুছে যাবে।'), (ty) => ty.caption, color: c.ds.text2), gap16,
+        gap16, Tx(title ?? t('Show it with a photo', 'ছবি দিয়ে দেখাও'), (ty) => ty.titleM), gap4,
+        Tx(note ?? t('Only your parents see it, and it is deleted after 7 days.', 'শুধু আব্বু-আম্মু দেখবেন, ৭ দিন পর মুছে যাবে।'), (ty) => ty.caption, color: c.ds.text2), gap16,
         Btn(t('Take a photo', 'ছবি তোলো'), icon: LucideIcons.camera, onTap: () => Navigator.pop(c, ImageSource.camera)), gap8,
         Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)),
       ]));
@@ -24,8 +24,8 @@ Future<String?> photoProof(BuildContext context, WidgetRef ref, String uploadPat
   if (f == null) return null;
   final bytes = await f.readAsBytes();
   final mime = f.mimeType ?? (f.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
-  final r = await ref.api.post(uploadPath, {'kind': 'PHOTO', 'mime': mime, 'data': base64Encode(bytes)}) as Map;
-  return r['id'] as String?;
+  final r = await ref.api.post(uploadPath, {'kind': 'PHOTO', 'mime': mime, 'data': base64Encode(bytes), ...?extra}) as Map;
+  return (r['id'] ?? (r['photo'] as Map?)?['id']) as String?;
 }
 
 // ignore_for_file: experimental_member_use

@@ -15,6 +15,7 @@ const QUEUES: Record<string, { model: string; id: string; role: string; title: s
   vaccines: { model: 'vaccineScheduleItem', id: 'id', role: 'REVIEWER_MEDICAL', title: 'name' },
   'milestone-items': { model: 'milestoneItem', id: 'id', role: 'REVIEWER_MEDICAL', title: 'text' },
   'growth-rules': { model: 'growthAlertRule', id: 'id', role: 'REVIEWER_MEDICAL', title: 'message' },
+  pilgrimage: { model: 'pilgrimageRite', id: 'id', role: 'REVIEWER_FAITH', title: 'title' },
 };
 
 @FeatureExempt('admin or system')
@@ -27,7 +28,7 @@ export class ReviewController {
     const out: Record<string, unknown[]> = {};
     for (const [name, q] of Object.entries(QUEUES)) {
       if (!ADMIN_ROLES.includes(me.role) && me.role !== q.role) continue;
-      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : ['conditions', 'cycle-rules', 'vaccines', 'milestone-items', 'growth-rules'].includes(name) ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
+      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : ['conditions', 'cycle-rules', 'vaccines', 'milestone-items', 'growth-rules', 'pilgrimage'].includes(name) ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
       out[name] = await (this.db as any)[q.model].findMany({ where, take: 200 });
     }
     return out;

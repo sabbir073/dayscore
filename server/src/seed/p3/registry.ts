@@ -117,7 +117,7 @@ const ROWS: Row[] = [
   ['faith.christian', 'Christian set', 'খ্রিস্টান সেট', 'Prayers and festivals.'],
   ['faith.secular', 'Quiet moments', 'নীরব মুহূর্ত', 'For users without a religion setting.'],
   ['faith.hajjUmrah', 'Hajj and Umrah guide', 'হজ ও উমরাহ গাইড', 'Day-by-day rites as guided routines.', P3],
-  ['faith.qadaPrayer', 'Qada prayer tracker', 'কাযা নামাজ', 'Count of missed prayers and make-up.', P3],
+  ['faith.qadaPrayer', 'Qada prayer tracker', 'কাজা নামাজ', 'Count of missed prayers and make-up.', P3],
   // Health
   ['health.profile', 'Health profile', 'স্বাস্থ্য প্রোফাইল', 'Conditions, age band, pregnancy.', { ...P2, legacy: 'health_profile' }],
   ['health.conditionRules', 'Condition rules', 'রোগভিত্তিক নিয়ম', 'Safe changes per condition.', P2],
@@ -129,7 +129,7 @@ const ROWS: Row[] = [
   ['health.cycle', 'Cycle tracking', 'পিরিয়ড ট্র্যাকিং', 'Period log, calendar and prediction range.', P3],
   ['health.cycle.plans', 'Cycle-aware plans', 'চক্র অনুযায়ী পরিকল্পনা', 'Fitness, food and rest follow the cycle.', { ...P3, deps: ['programs.player'] }],
   ['health.cycle.faith', 'Faith pause on period days', 'পিরিয়ডে নামাজ-রোজা বিরতি', 'User decides how prayer and fasting tasks show.', { ...P3, deps: ['area.faith'] }],
-  ['health.qadaFast', 'Missed-fast tracker', 'কাযা রোজা', 'Private count of fasts to make up.', P3],
+  ['health.qadaFast', 'Missed-fast tracker', 'কাজা রোজা', 'Private count of fasts to make up.', P3],
   ['health.prescriptions', 'Prescription vault', 'প্রেসক্রিপশন', 'Photos and medicines of each prescription.', P3],
   ['health.refills', 'Refill tracker', 'ওষুধ ফুরানোর হিসাব', 'Pills left and refill reminders.', { ...P3, deps: ['health.medicines'] }],
   ['health.interactions', 'Interaction warnings', 'ওষুধের পারস্পরিক ক্রিয়া', 'Only with a licensed drug-interaction source.', P3],
@@ -326,6 +326,6 @@ export const registry: RegistryRow[] = [
 /** Named sets of states applied in one step (Part 2.5). */
 export const presets = [
   { id: 'launch-bd-v1', name: { en: 'Launch Bangladesh v1', bn: 'বাংলাদেশ লঞ্চ v1' }, description: { en: 'Phase 1-2 on, Phase 3 off.', bn: 'ফেজ ১-২ চালু, ফেজ ৩ বন্ধ।' }, states: Object.fromEntries(registry.filter((r) => !r.isCore).map((r) => [r.key, r.phase < 3 ? 'ON' : 'OFF'])) },
-  { id: 'ramadan', name: { en: 'Ramadan', bn: 'রমজান' }, description: { en: 'Ramadan mode, Quran plans and qada tracker on.', bn: 'রমজান মোড, কুরআন পরিকল্পনা ও কাযা চালু।' }, states: { 'faith.ramadan': 'ON', 'faith.quran.plans': 'ON', 'faith.quran.hifz': 'ON', 'health.qadaFast': 'ON', 'faith.qadaPrayer': 'ON' } },
+  { id: 'ramadan', name: { en: 'Ramadan', bn: 'রমজান' }, description: { en: 'Ramadan mode, Quran plans and qada tracker on.', bn: 'রমজান মোড, কুরআন পরিকল্পনা ও কাজা চালু।' }, states: { 'faith.ramadan': 'ON', 'faith.quran.plans': 'ON', 'faith.quran.hifz': 'ON', 'health.qadaFast': 'ON', 'faith.qadaPrayer': 'ON' } },
   { id: 'low-bandwidth', name: { en: 'Low-bandwidth mode', bn: 'কম ইন্টারনেট মোড' }, description: { en: 'Turns off videos, photos, audio and ads.', bn: 'ভিডিও, ছবি, অডিও ও বিজ্ঞাপন বন্ধ।' }, states: { 'fitness.videos': 'OFF', 'social.circles.chatPhotos': 'OFF', 'faith.quran.audio': 'OFF', 'monetization.ads': 'OFF', 'food.photo': 'OFF', 'programs.player.demoAnimation': 'OFF' } },
 ];

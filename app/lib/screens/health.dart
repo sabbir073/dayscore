@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -312,6 +315,54 @@ class _FoodLogState extends ConsumerState<FoodLogScreen> {
                 })),
             if (plan!['note'] != null) Tx(lx(plan!['note']), (ty) => ty.caption, color: ds.text2),
           ])),
-        ], bottom: [Btn(t('Add food', 'খাবার যোগ করুন'), icon: LucideIcons.plus, onTap: () => context.push('/food/library'))]);
+        ], bottom: [
+          if (ref.on('food.photo') && !hidden) Btn(t('Snap my plate', 'প্লেটের ছবি তুলুন'), kind: BtnKind.soft, icon: LucideIcons.camera, onTap: () => foodPhoto(context, ref)),
+          Btn(t('Add food', 'খাবার যোগ করুন'), icon: LucideIcons.plus, onTap: () => context.push('/food/library')),
+        ]);
       });
+}
+
+/// Phase 3 M35 food photo: opt-in, the photo suggests 1-3 foods with portion chips, and nothing is logged until the user confirms.
+Future<void> foodPhoto(BuildContext context, WidgetRef ref) async {
+  final prefs = ref.read(prefsProvider);
+  if (prefs.getBool('foodPhotoOk') != true) {
+    final ok = await confirm(context, t('Use a photo of your plate?', 'প্লেটের ছবি ব্যবহার করবেন?'),
+        t('The photo is sent to our AI helper to suggest what is on the plate. You check and confirm every item. The photo is deleted after 24 hours.', 'প্লেটে কী আছে বলতে ছবিটি আমাদের এআই সহকারীর কাছে যাবে। প্রতিটি খাবার আপনি দেখে নিশ্চিত করবেন। ছবিটি ২৪ ঘণ্টা পর মুছে যাবে।'), t('I agree', 'রাজি'));
+    if (!ok) return;
+    await prefs.setBool('foodPhotoOk', true);
+  }
+  if (!context.mounted) return;
+  final src = await sheet<ImageSource>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        gap16, Btn(t('Take a photo', 'ছবি তুলুন'), icon: LucideIcons.camera, onTap: () => Navigator.pop(c, ImageSource.camera)), gap8,
+        Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)), gap8,
+      ]));
+  if (src == null) return;
+  final f = await ImagePicker().pickImage(source: src, maxWidth: 1024, maxHeight: 1024, imageQuality: 65);
+  if (f == null || !context.mounted) return;
+  final bytes = await f.readAsBytes();
+  Map? r;
+  final ok = await attempt(context, () async => r = await ref.api.post('/food/photo', {'mime': f.mimeType ?? 'image/jpeg', 'data': base64Encode(bytes), 'consent': true}) as Map);
+  if (!ok || r == null || !context.mounted) return;
+  final items = (r!['items'] as List).cast<Map>();
+  if (items.isEmpty) { toast(context, t('No food found in this photo. Add it by name.', 'ছবিতে খাবার পাওয়া যায়নি। নাম দিয়ে যোগ করুন।')); return; }
+  final pick = {for (final x in items) x['id'] as String: true};
+  final grams = {for (final x in items) x['id'] as String: num0(x['grams']).round()};
+  final h = DateTime.now().hour;
+  var slot = h < 11 ? 'BREAKFAST' : h < 16 ? 'LUNCH' : h < 19 ? 'SNACK' : 'DINNER';
+  final slots = [('BREAKFAST', t('Breakfast', 'সকালের নাস্তা')), ('LUNCH', t('Lunch', 'দুপুর')), ('SNACK', t('Snack', 'নাস্তা')), ('DINNER', t('Dinner', 'রাত'))];
+  final save = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        gap16, Tx(t('Is this right?', 'ঠিক আছে?'), (ty) => ty.titleM), gap4, Tx(lx(r!['note']), (ty) => ty.caption, color: c.ds.text2), gap12,
+        for (final x in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: Box(shadow: false, border: pick[x['id']] == true ? c.ds.accent : null, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          InkWell(onTap: () => set(() => pick[x['id']] = !(pick[x['id']] ?? false)), child: Row(children: [CheckDot(pick[x['id']] == true, square: true), gap8, Expanded(child: Tx(lx(x['name']), (ty) => ty.titleS))])), gap8,
+          Wrap(spacing: 8, children: [for (final g in (x['chips'] as List)) Pill('${n(g)} g', selected: grams[x['id']] == g, onTap: () => set(() => grams[x['id']] = (g as num).round()))]),
+        ]))),
+        Chips([for (final s in slots) s.$2], isOn: (i) => slots[i].$1 == slot, onTap: (i) => set(() => slot = slots[i].$1)), gap16,
+        Btn(t('Add to my diary', 'ডায়েরিতে যোগ করুন'), onTap: () => Navigator.pop(c, true)), gap8,
+      ])));
+  if (save != true || !context.mounted) return;
+  for (final x in items.where((x) => pick[x['id']] == true)) {
+    await attempt(context, () => ref.api.post('/food-log', {x['kind'] == 'dish' ? 'dishId' : 'foodItemId': x['id'], 'grams': grams[x['id']], 'slot': slot}));
+  }
+  ref.reload(['/food-log', '/home']);
+  if (context.mounted) toast(context, t('Added', 'যোগ হয়েছে'));
 }
