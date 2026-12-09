@@ -54,6 +54,13 @@ export async function phase2Content(db: any) {
   for (const [key, value] of Object.entries(config2)) await db.appConfig.upsert({ where: { key }, create: { key, value }, update: UPDATE ? { value } : {} });
   // One-time upgrade (Dec 2026): ads go on with Google's test units. Runs only while the ads config has no units yet,
   // so ids or a switch-off set later in admin are never overwritten.
+  // One-time upgrade (Dec 2026): new condition codes join the existing list without touching admin edits.
+  const condCfg = await db.appConfig.findUnique({ where: { key: 'conditions' } });
+  if (condCfg && Array.isArray(condCfg.value)) {
+    const have = new Set((condCfg.value as any[]).map((c) => c.code));
+    const missing = conditions.filter((c) => !have.has(c.code));
+    if (missing.length) await db.appConfig.update({ where: { key: 'conditions' }, data: { value: [...(condCfg.value as any[]), ...missing] } });
+  }
   const ads = await db.appConfig.findUnique({ where: { key: 'ads' } });
   if (ads && !(ads.value as any)?.units) {
     await db.appConfig.update({ where: { key: 'ads' }, data: { value: { ...(ads.value as object), units: ADS_TEST_UNITS } } });

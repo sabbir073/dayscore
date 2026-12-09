@@ -1,4 +1,5 @@
 /** Life OS, social and motivation content packs (Phase 2 PRD Parts 2, 3, 5, 8, 11, 20, 21). */
+import { TEMPLATES } from './lifepack-templates';
 import { l } from '../../common';
 
 type P = [string, string];
@@ -133,6 +134,10 @@ export const routineTemplates = [
   ['rt-freelance', 'WORKDAY', 'FREELANCER', 'Freelance day', 'ফ্রিল্যান্সের দিন', [['09:30', 'Plan and inbox, 30 minutes', 'পরিকল্পনা ও ইনবক্স, ৩০ মিনিট', 'WORK', 4, 'mail'], ['10:00', 'Deep work, 90 minutes', 'গভীর কাজ, ৯০ মিনিট', 'WORK', 8, 'laptop'], ['14:00', 'Deep work, 90 minutes', 'গভীর কাজ, ৯০ মিনিট', 'WORK', 8, 'laptop'], ['18:00', 'Workout', 'ব্যায়াম', 'FITNESS', 6, 'dumbbell'], ['21:00', 'Log income', 'আয় লিখুন', 'FINANCE', 3, 'wallet']]],
   ['rt-elder', 'DAY', 'ELDER', 'Gentle day', 'আরামের দিন', [['08:00', 'Medicine', 'ওষুধ', 'CUSTOM', 8, 'heart-pulse'], ['09:00', 'Short walk', 'অল্প হাঁটা', 'FITNESS', 5, 'footprints'], ['11:00', 'Water', 'পানি', 'FOOD', 3, 'droplet'], ['17:00', 'Call a grandchild', 'নাতি-নাতনিকে ফোন', 'FAMILY', 5, 'phone'], ['21:00', 'Medicine', 'ওষুধ', 'CUSTOM', 8, 'heart-pulse']]],
   ['rt-new-parent', 'DAY', null, 'New parent day', 'নতুন বাবা-মায়ের দিন', [['09:00', 'Eat something warm', 'গরম কিছু খান', 'FOOD', 4, 'utensils'], ['11:00', 'Water', 'পানি', 'FOOD', 3, 'droplet'], ['14:00', 'Nap with the baby', 'বাচ্চার সাথে ঘুম', 'SLEEP', 5, 'bed'], ['19:00', 'Ask for help with one thing', 'একটি কাজে সাহায্য চান', 'FAMILY', 4, 'users']]],
+  ...TEMPLATES.trim().split('\n').map((line) => {
+    const [id, scope, persona, en, bn, items] = line.split('|');
+    return [id, scope, persona === 'null' ? null : persona, en, bn, items.split(';').map((it) => { const [time, ien, ibn, cat, w, icon] = it.split('^'); return [time, ien, ibn, ({ HEALTH: 'CUSTOM', MONEY: 'FINANCE', HOME: 'CUSTOM', PEOPLE: 'FAMILY' } as Record<string, string>)[cat] ?? cat, +w, icon]; })];
+  }),
 ].map(([id, scope, persona, en, bn, rows], i) => ({ id: id as string, scope: scope as string, persona: persona as string | null, name: l(en as string, bn as string), items: ri(rows as RI[]), isActive: true, sortOrder: i }));
 
 /** Routine style quiz (Part 8: not MBTI, not stored as a trait). Each answer nudges a template score. */
