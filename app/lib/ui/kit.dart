@@ -17,6 +17,7 @@ export 'package:lucide_icons_flutter/lucide_icons.dart';
 export 'package:material_ui/material_ui.dart';
 
 export '../core/api.dart';
+export '../core/features.dart';
 export '../core/i18n.dart';
 export '../core/state.dart';
 export '../core/theme.dart';

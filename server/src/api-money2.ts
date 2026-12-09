@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Uid, addDays, dstr, need, toDate } from './common';
+import { Feature } from './features';
 import { Db } from './db';
 import { P2 } from './p2';
 
@@ -11,7 +12,7 @@ export class MoneyController2 {
   constructor(private db: Db, private p2: P2) {}
 
   /** Balance = opening + income - expense - transfers out (with fee) + transfers in. */
-  @Get('accounts') async accounts(@Uid() uid: string) {
+  @Feature('money.accounts') @Get('accounts') async accounts(@Uid() uid: string) {
     const [accs, tx] = await Promise.all([
       this.db.account.findMany({ where: { userId: uid, archived: false }, orderBy: { createdAt: 'asc' } }),
       this.db.transaction.findMany({ where: { userId: uid, OR: [{ accountId: { not: null } }, { toAccountId: { not: null } }] }, select: { type: true, amount: true, fee: true, accountId: true, toAccountId: true } }),
@@ -26,16 +27,16 @@ export class MoneyController2 {
     });
     return { accounts: rows, total: T(rows.reduce((s, a) => s + P(a.balance), 0)) };
   }
-  @Post('accounts') async addAccount(@Uid() uid: string, @Body() b: { name: string; kind?: string; opening?: number }) {
+  @Feature('money.accounts') @Post('accounts') async addAccount(@Uid() uid: string, @Body() b: { name: string; kind?: string; opening?: number }) {
     need(b, 'name');
     return this.db.account.create({ data: { userId: uid, name: String(b.name).slice(0, 40), kind: b.kind ?? 'CASH', opening: String(b.opening ?? 0) } });
   }
-  @Post('accounts/:id/archive') async archive(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('money.accounts') @Post('accounts/:id/archive') async archive(@Uid() uid: string, @Param('id') id: string) {
     await this.db.account.updateMany({ where: { id, userId: uid }, data: { archived: true } });
     return { ok: true };
   }
 
-  @Post('transfer') async transfer(@Uid() uid: string, @Body() b: { from: string; to: string; amount: number; fee?: number; note?: string; date?: string }) {
+  @Feature('money.accounts') @Post('transfer') async transfer(@Uid() uid: string, @Body() b: { from: string; to: string; amount: number; fee?: number; note?: string; date?: string }) {
     need(b, 'from', 'to', 'amount');
     if (b.from === b.to) throw new BadRequestException('Pick two different accounts');
     const n = await this.db.account.count({ where: { userId: uid, id: { in: [b.from, b.to] } } });
@@ -46,7 +47,7 @@ export class MoneyController2 {
     return { ...tx, date: dstr(tx.date) };
   }
 
-  @Get('debts') async debts(@Uid() uid: string) {
+  @Feature('money.debts') @Get('debts') async debts(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const rows = await this.db.debt.findMany({ where: { userId: uid }, include: { payments: { orderBy: { date: 'desc' } } }, orderBy: [{ closed: 'asc' }, { dueDate: 'asc' }] });
     const out = rows.map((d) => {
@@ -56,11 +57,11 @@ export class MoneyController2 {
     const open = out.filter((d) => !d.closed);
     return { debts: out, owedToMe: T(open.filter((d) => d.direction === 'LENT').reduce((s, d) => s + P(d.left), 0)), iOwe: T(open.filter((d) => d.direction === 'BORROWED').reduce((s, d) => s + P(d.left), 0)) };
   }
-  @Post('debts') async addDebt(@Uid() uid: string, @Body() b: { direction: string; person: string; amount: number; dueDate?: string; note?: string }) {
+  @Feature('money.debts') @Post('debts') async addDebt(@Uid() uid: string, @Body() b: { direction: string; person: string; amount: number; dueDate?: string; note?: string }) {
     need(b, 'direction', 'person', 'amount');
     return this.db.debt.create({ data: { userId: uid, direction: b.direction === 'BORROWED' ? 'BORROWED' : 'LENT', person: String(b.person).slice(0, 40), amount: String(b.amount), dueDate: b.dueDate ? toDate(b.dueDate) : null, note: b.note ?? '' } });
   }
-  @Post('debts/:id/pay') async pay(@Uid() uid: string, @Param('id') id: string, @Body() b: { amount: number; date?: string }) {
+  @Feature('money.debts') @Post('debts/:id/pay') async pay(@Uid() uid: string, @Param('id') id: string, @Body() b: { amount: number; date?: string }) {
     const d = await this.db.debt.findFirst({ where: { id, userId: uid }, include: { payments: true } });
     if (!d) throw new NotFoundException('Not found');
     await this.db.debtPayment.create({ data: { debtId: id, amount: String(b.amount), date: toDate(b.date ?? (await this.p2.today(uid))) } });
@@ -70,7 +71,7 @@ export class MoneyController2 {
     return { ok: true, closed, earned: closed ? await this.p2.award(uid, ['DEBT_CLEARED']) : [] };
   }
 
-  @Post('savings/:id/deposit') async deposit(@Uid() uid: string, @Param('id') id: string, @Body() b: { amount: number; date?: string }) {
+  @Feature('money.savings') @Post('savings/:id/deposit') async deposit(@Uid() uid: string, @Param('id') id: string, @Body() b: { amount: number; date?: string }) {
     const g = await this.db.savingsGoal.findFirst({ where: { id, userId: uid } });
     if (!g) throw new NotFoundException('Goal not found');
     await this.db.savingsDeposit.create({ data: { userId: uid, goalId: id, amount: String(b.amount), date: toDate(b.date ?? (await this.p2.today(uid))) } });
@@ -78,13 +79,13 @@ export class MoneyController2 {
     const reached = P(row.saved) >= P(row.target);
     return { ...row, percent: Math.round((Number(row.saved) / Number(row.target)) * 100), earned: reached ? await this.p2.award(uid, ['SAVINGS_GOAL']) : [] };
   }
-  @Get('savings/:id/deposits') async deposits(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('money.savings') @Get('savings/:id/deposits') async deposits(@Uid() uid: string, @Param('id') id: string) {
     const rows = await this.db.savingsDeposit.findMany({ where: { userId: uid, goalId: id }, orderBy: { date: 'desc' } });
     return rows.map((r) => ({ ...r, date: dstr(r.date) }));
   }
 
   /** Recurring items that are due. Auto-post ones are booked; the rest are returned for one-tap confirmation. */
-  @Post('recurring/run') async runRecurring(@Uid() uid: string) {
+  @Feature('money.recurring') @Post('recurring/run') async runRecurring(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const due = await this.db.recurringRule.findMany({ where: { userId: uid, active: true, nextDate: { lte: toDate(today) } } });
     const posted = [];
@@ -94,7 +95,7 @@ export class MoneyController2 {
     }
     return { posted: posted.length, waiting: due.filter((x) => !x.autoPost).map((r) => ({ ...r, nextDate: dstr(r.nextDate) })) };
   }
-  @Post('recurring/:id/confirm') async confirm(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('money.recurring') @Post('recurring/:id/confirm') async confirm(@Uid() uid: string, @Param('id') id: string) {
     const r = await this.db.recurringRule.findFirst({ where: { id, userId: uid } });
     if (!r) throw new NotFoundException('Not found');
     await this.db.transaction.create({ data: { userId: uid, type: r.type, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, note: r.title, date: r.nextDate, recurringId: r.id } });
@@ -109,20 +110,20 @@ export class MoneyController2 {
     return n;
   }
 
-  @Get('occasions') async occasions(@Uid() uid: string) {
+  @Feature('money.occasions') @Get('occasions') async occasions(@Uid() uid: string) {
     const rows = await this.db.occasionBudget.findMany({ where: { userId: uid }, orderBy: { startDate: 'desc' } });
     const spent = await this.db.transaction.groupBy({ by: ['occasionId'], where: { userId: uid, occasionId: { in: rows.map((r) => r.id) }, type: 'EXPENSE' }, _sum: { amount: true } });
     const by = new Map(spent.map((s) => [s.occasionId, P(s._sum.amount)]));
     return rows.map((r) => ({ ...r, userId: undefined, startDate: dstr(r.startDate), endDate: dstr(r.endDate), spent: T(by.get(r.id) ?? 0), percent: P(r.amount) ? Math.round(((by.get(r.id) ?? 0) / P(r.amount)) * 100) : 0 }));
   }
-  @Post('occasions') async addOccasion(@Uid() uid: string, @Body() b: { occasion: string; title: string; amount: number; startDate?: string; days?: number }) {
+  @Feature('money.occasions') @Post('occasions') async addOccasion(@Uid() uid: string, @Body() b: { occasion: string; title: string; amount: number; startDate?: string; days?: number }) {
     need(b, 'title', 'amount');
     const start = b.startDate ?? (await this.p2.today(uid));
     return this.db.occasionBudget.create({ data: { userId: uid, occasion: b.occasion ?? 'CUSTOM', title: b.title, amount: String(b.amount), startDate: toDate(start), endDate: toDate(addDays(start, Number(b.days ?? 30))) } });
   }
 
   /** Zakat at 2.5% when zakatable wealth is at or above nisab (silver standard by default, as most Bangladeshi scholars advise). */
-  @Post('zakat') async zakat(@Uid() uid: string, @Body() b: Record<string, number | string>) {
+  @Feature('money.zakat') @Post('zakat') async zakat(@Uid() uid: string, @Body() b: Record<string, number | string>) {
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'zakat' } }))?.value ?? {}) as any;
     const n = (k: string) => Math.max(0, Number(b[k] ?? 0));
     const goldPrice = n('goldPricePerGram') || cfg.goldPricePerGram; const silverPrice = n('silverPricePerGram') || cfg.silverPricePerGram;
@@ -134,7 +135,7 @@ export class MoneyController2 {
     return { id: row.id, assets: assets.toFixed(2), net: net.toFixed(2), nisab: nisab.toFixed(2), due: net >= nisab, zakat: zakat.toFixed(2), note: { en: 'This is an estimate. Ask a scholar for your situation.', bn: 'এটি একটি আনুমানিক হিসাব। আপনার অবস্থার জন্য একজন আলেমকে জিজ্ঞেস করুন।' } };
   }
 
-  @Get('export.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="dayscore-money.csv"')
+  @Feature('money.reports') @Get('export.csv') @Header('Content-Type', 'text/csv; charset=utf-8') @Header('Content-Disposition', 'attachment; filename="dayscore-money.csv"')
   async csv(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
     const [tx, cats, accs] = await Promise.all([
       this.db.transaction.findMany({ where: { userId: uid, ...(from || to ? { date: { ...(from ? { gte: toDate(from) } : {}), ...(to ? { lte: toDate(to) } : {}) } } : {}) }, orderBy: { date: 'asc' } }),

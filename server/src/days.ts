@@ -1,18 +1,19 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { addDays, dstr, ruleMatches, toDate, todayStr } from './common';
 import { Db } from './db';
+import { CATEGORY_KEY, Features } from './features';
 
 export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
   status: 'PENDING' | 'DONE' | 'RESTED' | 'MOVED'; points: number; enrollmentId: string | null;
-  areaId?: string | null; circleId?: string | null; routineId?: string | null; adjusted?: unknown;
+  areaId?: string | null; circleId?: string | null; routineId?: string | null; adjusted?: unknown; hidden?: boolean;
 };
 
 const STREAK_BADGES: [number, string][] = [[3, 'STREAK_3'], [7, 'STREAK_7'], [30, 'STREAK_30']];
 
 @Injectable()
 export class DayService {
-  constructor(private db: Db) {}
+  constructor(private db: Db, private features: Features) {}
 
   async ctx(userId: string) {
     const user = await this.db.user.findUnique({ where: { id: userId }, include: { profile: true } });
@@ -28,11 +29,16 @@ export class DayService {
       this.db.taskLog.findMany({ where: { userId, date: toDate(date) } }),
     ]);
     const byTask = new Map(logs.map((x) => [x.userTaskId, x]));
+    // Tasks of a feature admin turned off leave the day (and its possible points), so nobody loses score or streak.
+    const off = await this.features.offSet(userId);
+    const keyOff = (t: { category: string; routineId: string | null; circleId: string | null; enrollmentId: string | null }) =>
+      off.has(CATEGORY_KEY[t.category] ?? '') || (!!t.routineId && off.has('programs.player')) || (!!t.circleId && off.has('social.circles')) || (!!t.enrollmentId && off.has('programs.list'));
     return tasks
-      .filter((t) => ruleMatches(t.rrule, dstr(t.startDate), date))
+      .filter((t) => ruleMatches(t.rrule, dstr(t.startDate), date) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
       .map((t) => {
         const log = byTask.get(t.id);
         return {
+          ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
           status: log?.status ?? 'PENDING', points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, adjusted: t.adjusted,

@@ -15,6 +15,8 @@ enum Role {
   SUPER_ADMIN
   REVIEWER_MEDICAL
   REVIEWER_FAITH
+  PRODUCT_ADMIN
+  FINANCE_ADMIN
 }
 
 enum PlanCode {
@@ -577,6 +579,61 @@ model FeatureFlag {
   description String
   audience    String   @default("Everyone")
   enabled     Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+  // Phase 3 Control Center (all additive). Legacy rows (no level) are read-only fallbacks mirrored from the registry.
+  parentKey                 String?
+  level                     String?
+  nameEn                    String?
+  nameBn                    String?
+  phase                     Int      @default(1)
+  state                     String   @default("ON")
+  tier                      String   @default("ALL")
+  rolloutPercent            Int      @default(100)
+  targeting                 Json?
+  schedule                  Json?
+  offBehavior               String   @default("HIDE")
+  isCore                    Boolean  @default(false)
+  requiresTwoPersonApproval Boolean  @default(false)
+  killSwitch                Boolean  @default(false)
+  dependsOn                 String[] @default([])
+  testers                   String[] @default([])
+  legacyKey                 String?
+  updatedBy                 String?
+  reason                    String?
+}
+
+model FeatureFlagAudit {
+  id         String   @id @default(cuid())
+  key        String
+  action     String
+  before     Json?
+  after      Json?
+  reason     String
+  actorId    String
+  approvedBy String?
+  createdAt  DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+/// A change to a core switch waiting for a second super admin (Part 2.2 two-person approval).
+model FeatureApproval {
+  id          String    @id @default(cuid())
+  key         String
+  change      Json
+  reason      String
+  requestedBy String
+  status      String    @default("PENDING")
+  decidedBy   String?
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model FeaturePreset {
+  id          String   @id
+  name        Json
+  description Json?
+  states      Json
   updatedAt   DateTime @updatedAt
 }
 

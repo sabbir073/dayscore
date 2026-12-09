@@ -1,3 +1,5 @@
+import { Features } from '../features';
+import { phase3Accounts, phase3Content } from './seed-p3';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { addDays, dow, l, toDate, todayStr } from '../common';
@@ -67,7 +69,7 @@ async function demoData(userId: string) {
   const tasks = [];
   for (const t of templates)
     tasks.push(await db.userTask.create({ data: { userId, templateId: t.id, title: t.title, category: t.category as any, timeOfDay: t.timeOfDay as any, time: t.time, weight: t.defaultWeight, icon: t.icon, startDate: toDate(start) } }));
-  const days = new DayService(db as any);
+  const days = new DayService(db as any, new Features(db as any));
   for (let i = 34; i >= 0; i--) {
     const date = addDays(today, -i);
     const restDay = i > 12 && rnd() < 0.2;
@@ -115,11 +117,13 @@ async function demoData(userId: string) {
 async function main() {
   await content();
   await phase2Content(db);
+  await phase3Content(db);
   // Test accounts are only created when their passwords are supplied through the environment.
   const adminPass = process.env.ADMIN_PASSWORD;
   const demoPass = process.env.DEMO_PASSWORD;
   if (!adminPass || !demoPass) { console.log('Seed finished. Content upserted; no test accounts (ADMIN_PASSWORD and DEMO_PASSWORD not set).'); return; }
   await account(process.env.ADMIN_EMAIL ?? 'admin@dayscore.app', 'DayScore Admin', adminPass, 'SUPER_ADMIN', 'PREMIUM');
+  await phase3Accounts(db, process.env.REVIEWER_PASSWORD ?? adminPass);
   const demo = await account(process.env.DEMO_EMAIL ?? 'demo@dayscore.app', 'Rafi Ahmed', demoPass, 'USER');
   if (demo.fresh) await demoData(demo.user.id);
   await phase2Demo(db, demo.user.id);

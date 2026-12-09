@@ -6,7 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'i18n.dart';
+
 const apiBase = String.fromEnvironment('API_URL', defaultValue: 'https://dayscore-api.gamesyap.com/v1');
+
+/// Sent with every request so the Control Center can target platforms and app versions.
+const appVersion = '1.3.0';
+String get appPlatform => kIsWeb ? 'web' : defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
 
 /// Address of a picture served by the backend (photos and illustrations are not bundled, to keep the app small).
 String mediaUrl(String key) => '$apiBase/media/$key';
@@ -27,7 +33,7 @@ class Api {
   Api(this.prefs) {
     dio = Dio(BaseOptions(
       baseUrl: apiBase, connectTimeout: const Duration(seconds: 12), receiveTimeout: const Duration(seconds: 25),
-      headers: {'accept': 'application/json'}, validateStatus: (s) => s != null && s < 500,
+      headers: {'accept': 'application/json', 'x-platform': appPlatform, 'x-app-version': appVersion}, validateStatus: (s) => s != null && s < 500,
     ));
   }
   final SharedPreferences prefs;
@@ -42,6 +48,8 @@ class Api {
   /// Number of ticks waiting to be sent.
   final pending = ValueNotifier<int>(0);
   void Function()? onSignedOut;
+  /// Called when the server says a feature was switched off, so the app refreshes its feature map.
+  void Function()? onFeatureOff;
 
   bool get hasSession => _refresh != null;
 
@@ -107,6 +115,8 @@ class Api {
     final d = r.data;
     var msg = d is Map ? d['message'] : null;
     if (msg is List) msg = msg.join('\n');
+    if (d is Map && d['code'] == 'FEATURE_OFF') { onFeatureOff?.call(); msg = t('This part is turned off right now.', 'এই অংশটি এখন বন্ধ আছে।'); }
+    if (d is Map && d['code'] == 'PREMIUM_REQUIRED') msg = t('This part is in Premium.', 'এই অংশটি প্রিমিয়ামে আছে।');
     throw ApiError((msg ?? 'Something went wrong').toString(), status: s, data: d);
   }
 

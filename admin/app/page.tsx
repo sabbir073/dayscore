@@ -1,27 +1,22 @@
 'use client';
 
-import { Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
+import { ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Session, api, getSession, signIn, signOut } from '@/lib/api';
+import { REVIEWERS, Session, api, getSession, signIn, signOut } from '@/lib/api';
+import { FeaturesPage } from './p3/features';
+import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
 
-// ---- Language -------------------------------------------------------------------------------------------------------
-let LANG: 'en' | 'bn' = 'en';
-const t = (en: string, bn: string) => (LANG === 'bn' ? bn : en);
-/** Server texts come as { en, bn }. */
-const lx = (v: any): string => (v && typeof v === 'object' ? v[LANG] ?? v.en ?? v.bn ?? '' : v == null ? '' : String(v));
-const isText = (v: any) => v && typeof v === 'object' && !Array.isArray(v) && ('en' in v || 'bn' in v) && Object.keys(v).every((k) => k === 'en' || k === 'bn');
-const when = (v?: string | null) => (v ? new Date(v).toLocaleString(LANG === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
-const nice = (k: string) => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-type Page = { key: string; label: [string, string]; icon: any; content?: string; sub?: [string, string]; filter?: { field: string; values: string[] } };
+type Page = { reviewer?: boolean; key: string; label: [string, string]; icon: any; content?: string; sub?: [string, string]; filter?: { field: string; values: string[] } };
 const PAGES: Page[] = [
   { key: 'overview', label: ['Overview', 'সারসংক্ষেপ'], icon: Home },
   { key: 'users', label: ['Users', 'ব্যবহারকারী'], icon: User },
+  { key: 'features', label: ['Feature control', 'ফিচার নিয়ন্ত্রণ'], icon: ToggleRight },
   { key: 'task-templates', label: ['Task library', 'কাজের তালিকা'], icon: Check, content: 'task-templates', sub: ['Tasks the app can suggest to users.', 'অ্যাপ যে কাজগুলো সাজেস্ট করে।'], filter: { field: 'category', values: ['FAITH', 'FITNESS', 'FOOD', 'STUDY', 'MIND', 'FAMILY'] } },
   { key: 'programs', label: ['Programs', 'প্রোগ্রাম'], icon: LayoutGrid, content: 'programs', sub: ['Multi-day plans users can join.', 'ব্যবহারকারীরা যে পরিকল্পনায় যোগ দেন।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'faith', label: ['Faith content', 'ধর্মীয় কনটেন্ট'], icon: Moon, content: 'faith', sub: ['Duas, verses and reminders, by religion. Every item needs a reference.', 'দোয়া, আয়াত ও স্মরণ। প্রতিটির সূত্র লাগবে।'], filter: { field: 'religionCode', values: ['ISLAM', 'HINDUISM', 'BUDDHISM', 'CHRISTIANITY', 'OTHER'] } },
   { key: 'messages', label: ['Companion messages', 'সঙ্গীর বার্তা'], icon: Sparkles, content: 'messages', sub: ['Short notes shown on the Home screen.', 'হোম স্ক্রিনে দেখানো ছোট বার্তা।'], filter: { field: 'moment', values: ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'LOW_SCORE'] } },
-  { key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
+  { reviewer: true, key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
   { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'activities', label: ['Activity library', 'অ্যাক্টিভিটি'], icon: Flame, content: 'activities', sub: ['Single moves, breaths and prayer steps used by routines.', 'রুটিনে ব্যবহৃত একক নড়াচড়া, শ্বাস ও নামাজের ধাপ।'], filter: { field: 'kind', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'foods', label: ['Food library', 'খাবারের তালিকা'], icon: Apple, content: 'foods', sub: ['Bangladeshi foods with nutrition per 100 g and condition tags.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি ও রোগভিত্তিক ট্যাগ।'], filter: { field: 'group', values: ['GRAIN', 'PULSE', 'VEGETABLE', 'LEAFY', 'FRUIT', 'FISH', 'MEAT', 'EGG_DAIRY', 'DISH', 'SNACK', 'SWEET', 'DRINK'] } },
@@ -36,7 +31,7 @@ const PAGES: Page[] = [
   { key: 'settings', label: ['Settings', 'সেটিংস'], icon: Settings },
 ];
 const MORE: [string, [string, string]][] = [
-  ['config', ['App settings', 'অ্যাপ সেটিংস']], ['flags', ['Features', 'ফিচার']], ['religions', ['Religions', 'ধর্ম']], ['professions', ['Professions', 'পেশা']],
+  ['config', ['App settings', 'অ্যাপ সেটিংস']], ['religions', ['Religions', 'ধর্ম']], ['professions', ['Professions', 'পেশা']],
   ['exercises', ['Exercises', 'ব্যায়াম']], ['program-steps', ['Program steps', 'প্রোগ্রামের ধাপ']], ['lessons', ['Daily lessons', 'দৈনিক পাঠ']], ['survey', ['Survey', 'জরিপ']],
   ['achievements', ['Badges', 'ব্যাজ']], ['help', ['Help lines', 'সহায়তা']],
   ['routine-steps', ['Routine steps', 'রুটিনের ধাপ']], ['gym', ['Gym exercises', 'জিমের ব্যায়াম']], ['dishes', ['Dishes', 'রান্না']], ['ayahs', ['Quran ayahs', 'কুরআনের আয়াত']],
@@ -44,48 +39,6 @@ const MORE: [string, [string, string]][] = [
   ['areas', ['Life areas', 'জীবনের দিক']], ['routine-templates', ['Daily routines', 'দৈনিক রুটিন']], ['list-templates', ['Lists and chores', 'তালিকা ও কাজ']], ['bazar-staples', ['Bazar staples', 'বাজারের জিনিস']],
   ['milestones', ['Milestone rules', 'মাইলস্টোন নিয়ম']], ['share-templates', ['Share cards', 'শেয়ার কার্ড']],
 ];
-
-// ---- Small pieces ---------------------------------------------------------------------------------------------------
-function useLoad<T>(path: string | null, deps: any[] = []) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState('');
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!path) return;
-    let live = true;
-    setError('');
-    api<T>(path).then((d) => live && setData(d)).catch((e) => live && setError(e.message));
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, n, ...deps]);
-  return { data, error, reload: () => setN((x) => x + 1) };
-}
-function StatusPill({ v }: { v: any }) {
-  const s = String(v);
-  const cls = ['PUBLISHED', 'ACTIVE', 'true', 'SENT', 'PREMIUM', 'HEALTHY'].includes(s) ? 'ok' : ['DRAFT', 'SCHEDULED'].includes(s) ? 'warn' : ['REVIEW'].includes(s) ? 'info' : ['BLOCKED', 'DELETED', 'false'].includes(s) ? 'bad' : '';
-  return <span className={`pill ${cls}`}>{s === 'true' ? t('On', 'চালু') : s === 'false' ? t('Off', 'বন্ধ') : nice(s.toLowerCase())}</span>;
-}
-function Cell({ k, v }: { k: string; v: any }) {
-  if (v == null || v === '') return <span className="sub">—</span>;
-  if (typeof v === 'boolean' || ['status', 'plan', 'role'].includes(k)) return <StatusPill v={v} />;
-  if (isText(v)) return <>{lx(v)}</>;
-  if (typeof v === 'object') return <span className="sub">{JSON.stringify(v).slice(0, 60)}</span>;
-  if (/At$/.test(k)) return <>{when(v)}</>;
-  return <>{String(v)}</>;
-}
-function Header({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
-  return (<div className="head"><div><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>{children}</div>);
-}
-function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="overlay" onClick={onClose}>
-      <div className="drawer" onClick={(e) => e.stopPropagation()}>
-        <div className="row spread" style={{ marginBottom: 16 }}><h1 style={{ fontSize: 20 }}>{title}</h1><button className="btn ghost sm" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 // ---- Sign in --------------------------------------------------------------------------------------------------------
 function Login({ onDone }: { onDone: (s: Session) => void }) {
@@ -379,7 +332,7 @@ export default function Admin() {
   const [page, setPage] = useState('overview');
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [msg, setMsg] = useState('');
-  LANG = lang;
+  setUiLang(lang);
   const toast = useCallback((s: string) => { setMsg(s); setTimeout(() => setMsg(''), 2600); }, []);
   const go = useCallback((k: string) => { setPage(k); window.location.hash = k; }, []);
   useEffect(() => {
@@ -393,12 +346,14 @@ export default function Admin() {
   }, []);
   if (session === undefined) return null;
   if (!session) return <Login onDone={setSession} />;
-  const p = PAGES.find((x) => x.key === page) ?? PAGES[0];
+  const reviewerOnly = REVIEWERS.includes(session.user.role);
+  const pages = PAGES.filter((x) => !reviewerOnly || x.reviewer);
+  const p = pages.find((x) => x.key === page) ?? pages[0];
   return (
     <div className="app">
       <aside className="side">
         <div className="brand"><div className="ring" /><span>DayScore Admin</span></div>
-        {PAGES.map((x) => (<button key={x.key} className={`nav ${x.key === p.key ? 'on' : ''}`} onClick={() => go(x.key)} title={x.label[0]}><x.icon size={18} /><span className="label">{t(x.label[0], x.label[1])}</span></button>))}
+        {pages.map((x) => (<button key={x.key} className={`nav ${x.key === p.key ? 'on' : ''}`} onClick={() => go(x.key)} title={x.label[0]}><x.icon size={18} /><span className="label">{t(x.label[0], x.label[1])}</span></button>))}
         <div style={{ borderTop: '1px solid var(--border)', margin: '14px 0' }} />
         <button className="nav" onClick={() => { const n = lang === 'en' ? 'bn' : 'en'; setLang(n); localStorage.setItem('dayscore-admin-lang', n); }} title="Language"><BookOpen size={18} /><span className="label">{lang === 'en' ? 'বাংলা' : 'English'}</span></button>
         <button className="nav" onClick={async () => { await signOut(); setSession(null); }} title="Sign out"><LogOut size={18} /><span className="label">{t('Sign out', 'সাইন আউট')}</span></button>
@@ -409,6 +364,7 @@ export default function Admin() {
         {p.key === 'users' && <Users me={session.user} toast={toast} />}
         {p.content && <Content name={p.content} title={t(p.label[0], p.label[1])} sub={p.sub && t(p.sub[0], p.sub[1])} filter={p.filter} toast={toast} />}
         {p.key === 'review' && <Review toast={toast} />}
+        {p.key === 'features' && <FeaturesPage me={session.user} toast={toast} />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}
       </main>

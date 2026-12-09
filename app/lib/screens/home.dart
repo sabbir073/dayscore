@@ -62,9 +62,11 @@ class _Home extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ds = context.ds;
     final ticks = ref.watch(ticksProvider), waiting = ref.watch(waitingProvider);
-    final groups = {for (final k in ['MORNING', 'AFTERNOON', 'EVENING']) k: [for (final x in (h['groups'][k] as List)) _withTicks(x, ticks)]};
+    final rawGroups = {for (final k in ['MORNING', 'AFTERNOON', 'EVENING']) k: [for (final x in (h['groups'][k] as List)) _withTicks(x, ticks)]};
+    // Done tasks of a feature admin switched off still count (nobody loses score) but are not shown.
+    final sc = scoreOf(rawGroups.values.expand((e) => e));
+    final groups = {for (final e in rawGroups.entries) e.key: [for (final x in e.value) if (x['hidden'] != true) x]};
     final all = groups.values.expand((e) => e).toList();
-    final sc = scoreOf(all);
     final left = all.where((x) => x['status'] == 'PENDING').length;
     final date = parseDay(h['date']) ?? DateTime.now();
     final part = h['partOfDay'];
@@ -153,7 +155,7 @@ class _Home extends ConsumerWidget {
       const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
     ]));
 
-    final msgCard = msg == null ? null : Box(onTap: () => context.go('/companion'), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final msgCard = msg == null || !ref.on('ai.chat') ? null : Box(onTap: () => context.go('/companion'), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       IconBadge(LucideIcons.sparkles, bg: ds.warningSoft, fg: tone(context, 2).$2), gap12,
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(t('FROM YOUR COMPANION', 'আপনার সঙ্গীর কাছ থেকে'), (ty) => ty.caption, color: ds.brand), gap4,
@@ -180,7 +182,7 @@ class _Home extends ConsumerWidget {
       Grid2([for (final (i, x) in tiles.indexed) PhotoCard(x['image'], catName(x['key']), lx(x['sub']), textBg: tileTones[i % 6], h: 96, onTap: () => context.push(x['route']))], cols: wide ? 3 : 2),
     ]);
 
-    final surveyCard = survey == null || survey['done'] == true ? null : Box(color: ds.infoSoft, onTap: () => context.push('/survey'), child: Row(children: [
+    final surveyCard = survey == null || survey['done'] == true || !ref.on('onboarding.survey') ? null : Box(color: ds.infoSoft, onTap: () => context.push('/survey'), child: Row(children: [
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(t('Life Survey · Day ${survey['day']} of ${survey['total']}', 'জীবন জরিপ · ${n(survey['total'])} দিনের ${n(survey['day'])} নম্বর দিন'), (ty) => ty.titleS.copyWith(fontSize: 16)),
         Tx(t('One short question shapes tomorrow’s plan', 'একটি ছোট প্রশ্ন আগামীকালের পরিকল্পনা সাজায়'), (ty) => ty.caption, color: ds.text2),
@@ -189,7 +191,7 @@ class _Home extends ConsumerWidget {
     ]));
 
     final lessonCard = Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-      RowTile(t('Daily lesson', 'আজকের পাঠ'), icon: LucideIcons.bookOpen, sub: t('Two minutes, one useful idea', 'দুই মিনিটে একটি কাজের ভাবনা'), chev: true, onTap: () => context.push('/lesson')),
+      if (ref.on('onboarding.firstWeek')) RowTile(t('Daily lesson', 'আজকের পাঠ'), icon: LucideIcons.bookOpen, sub: t('Two minutes, one useful idea', 'দুই মিনিটে একটি কাজের ভাবনা'), chev: true, onTap: () => context.push('/lesson')),
       RowTile(t('Weekly review', 'সাপ্তাহিক পর্যালোচনা'), icon: LucideIcons.chartColumn, toneIndex: 1, sub: t('Your last seven days on one page', 'গত সাত দিন এক পাতায়'), chev: true, onTap: () => context.push('/review')),
     ]));
 
@@ -204,15 +206,15 @@ class _Home extends ConsumerWidget {
         const Icon(LucideIcons.leaf, color: Ds.success), gap12,
         Expanded(child: Tx(t('Recovery mode until ${shortDate(parseDay(h['recoveryUntil'])!)}: just your top 3 tasks count.', '${shortDate(parseDay(h['recoveryUntil'])!)} পর্যন্ত রিকভারি মোড: শুধু সেরা ৩টি কাজ গোনা হবে।'), (ty) => ty.bodyM)),
       ])),
-      if (h['ramadan'] != null) Box(color: ds.primarySoft, shadow: false, onTap: () => context.push('/festivals'), child: Row(children: [
+      if (h['ramadan'] != null && ref.on('faith.ramadan')) Box(color: ds.primarySoft, shadow: false, onTap: () => context.push('/festivals'), child: Row(children: [
         Icon(LucideIcons.moonStar, color: ds.brand), gap12,
         Expanded(child: Tx(t('Ramadan Mubarak · day ${h['ramadan']['day']}. Your day follows the Ramadan schedule.', 'রমজান মোবারক · ${n(h['ramadan']['day'])}তম দিন। আপনার দিন রমজানের সময়সূচিতে চলছে।'), (ty) => ty.bodyM)),
       ])),
       const ReengageCard(),
     ];
-    final circleRow = circles.isEmpty ? null : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+    final circleRow = circles.isEmpty || !ref.on('social.circles') ? null : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
       for (final c in circles) Padding(padding: const EdgeInsets.only(right: 8), child: Pill('${c['emoji'] ?? '🌱'} ${c['name']}', onTap: () => context.push('/circles/${c['id']}'))),
-      Pill(t('Leaderboard', 'লিডারবোর্ড'), icon: LucideIcons.trophy, onTap: () => context.push('/leaderboard')),
+      if (ref.on('social.leaderboard')) Pill(t('Leaderboard', 'লিডারবোর্ড'), icon: LucideIcons.trophy, onTap: () => context.push('/leaderboard')),
     ]));
 
     Future<void> refresh() { ref.reload(['/reengage']); return ref.refresh(getProvider('/home').future); }

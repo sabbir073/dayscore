@@ -1,3 +1,4 @@
+import { Features } from '../features';
 /** Phase 2 content and demo data. Content is created once and then left alone, so admin edits survive redeploys (SEED_UPDATE=1 overwrites). */
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
@@ -142,7 +143,7 @@ export async function phase2Demo(db: any, userId: string) {
   for (const [i, uid] of members.entries()) await db.circleMember.create({ data: { circleId: circle.id, userId: uid, role: i === 0 ? 'LEADER' : 'MEMBER', buddyId: i === 0 ? friends[0].id : i === 1 ? userId : null } });
   await db.friendship.update({ where: { userId_friendId: { userId, friendId: friends[0].id } }, data: { buddy: true, buddyCircleId: circle.id, buddySince: new Date() } });
   const plan = await db.circlePlan.create({ data: { circleId: circle.id, version: 1, publishedAt: new Date() } });
-  const days = new DayService(db);
+  const days = new DayService(db, new Features(db));
   const blocks = [];
   for (const [i, b] of tpl.blocks.entries()) blocks.push(await db.planBlock.create({ data: { planId: plan.id, weekdays: [], startMin: b.startMin, type: b.type, title: b.title, icon: b.icon, routineId: b.routineId, weight: b.weight, order: i } }));
   const start = addDays(today, -13);

@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Uid, addDays, dstr, need, toDate } from './common';
+import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
 import { P2, fill } from './p2';
@@ -12,19 +13,19 @@ export class GuidedController {
   constructor(private db: Db, private days: DayService, private p2: P2) {}
 
   // ---- Library (Part 4, 13.1) ---------------------------------------------------------------------------------------------
-  @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
+  @Feature('programs.player') @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
     return this.db.activityItem.findMany({
       where: { status: 'PUBLISHED', ...(kind ? { kind } : {}), ...(area ? { bodyAreas: { has: area } } : {}), ...(q ? { OR: [{ slug: { contains: q.toLowerCase() } }, { name: { path: ['en'], string_contains: q } }, { name: { path: ['bn'], string_contains: q } }] } : {}) },
       orderBy: [{ kind: 'asc' }, { difficulty: 'asc' }], take: 300,
     });
   }
-  @Get('activities/:slug') async activity(@Param('slug') slug: string) {
+  @Feature('programs.player') @Get('activities/:slug') async activity(@Param('slug') slug: string) {
     const a = await this.db.activityItem.findUnique({ where: { slug } });
     if (!a) throw new NotFoundException('Not found');
     return a;
   }
 
-  @Get('routines') async routines(@Uid() uid: string, @Query('type') type?: string, @Query('religion') religion?: string) {
+  @Feature('programs.player') @Get('routines') async routines(@Uid() uid: string, @Query('type') type?: string, @Query('religion') religion?: string) {
     const rows = await this.db.guidedRoutine.findMany({ where: { status: 'PUBLISHED', ...(type ? { type } : {}), ...(religion ? { religionCode: religion } : {}) }, include: { steps: { select: { itemSlug: true } } }, orderBy: { sortOrder: 'asc' } });
     const { set } = await this.p2.conditions(uid);
     const items = new Map((await this.db.activityItem.findMany({ select: { slug: true, contraindications: true } })).map((i) => [i.slug, i.contraindications]));
@@ -43,7 +44,7 @@ export class GuidedController {
   }
 
   /** One routine ready for the player: steps with their items, the personal dose and a safety check. */
-  @Get('routines/:slug') async routine(@Uid() uid: string, @Param('slug') slug: string) {
+  @Feature('programs.player') @Get('routines/:slug') async routine(@Uid() uid: string, @Param('slug') slug: string) {
     const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug }, { id: slug }] }, include: { steps: { orderBy: { order: 'asc' } } } });
     if (!r) throw new NotFoundException('Routine not found');
     const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
@@ -61,7 +62,7 @@ export class GuidedController {
   }
 
   /** Which routine an enrolled Phase 2 program plays today (or a rest day). Uses the Ramadan variant during Ramadan. */
-  @Get('enrollments/:id/session') async enrollmentSession(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('programs.player') @Get('enrollments/:id/session') async enrollmentSession(@Uid() uid: string, @Param('id') id: string) {
     const e = await this.db.programEnrollment.findFirst({ where: { id, userId: uid } });
     if (!e) throw new NotFoundException('Not found');
     const base = await this.db.program.findUniqueOrThrow({ where: { id: e.programId } });
@@ -75,7 +76,7 @@ export class GuidedController {
   }
 
   // ---- Sessions (Part 4.4, 4.6) ---------------------------------------------------------------------------------------------
-  @Post('sessions') async start(@Uid() uid: string, @Body() b: { routine: string; userTaskId?: string }) {
+  @Feature('programs.player') @Post('sessions') async start(@Uid() uid: string, @Body() b: { routine: string; userTaskId?: string }) {
     need(b, 'routine');
     const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug: b.routine }, { id: b.routine }] }, include: { steps: true } });
     if (!r) throw new NotFoundException('Routine not found');
@@ -83,7 +84,7 @@ export class GuidedController {
     return this.db.activitySession.create({ data: { userId: uid, routineId: r.id, userTaskId: b.userTaskId ?? null, date: toDate(today), stepsTotal: r.steps.length } });
   }
 
-  @Post('sessions/:id/finish') async finish(@Uid() uid: string, @Param('id') id: string, @Body() b: { stepsDone?: number; skipped?: string[]; feedback?: string; minutes?: number }) {
+  @Feature('programs.player') @Post('sessions/:id/finish') async finish(@Uid() uid: string, @Param('id') id: string, @Body() b: { stepsDone?: number; skipped?: string[]; feedback?: string; minutes?: number }) {
     const s = await this.db.activitySession.findFirst({ where: { id, userId: uid } });
     if (!s) throw new NotFoundException('Session not found');
     const r = await this.db.guidedRoutine.findUniqueOrThrow({ where: { id: s.routineId } });
@@ -108,7 +109,7 @@ export class GuidedController {
     return { ok: true, minutes, score, earned, message: await this.p2.coach(uid, 'SESSION_END') };
   }
 
-  @Get('sessions') async sessions(@Uid() uid: string, @Query('days') n = '30') {
+  @Feature('programs.player') @Get('sessions') async sessions(@Uid() uid: string, @Query('days') n = '30') {
     const today = await this.p2.today(uid);
     const rows = await this.db.activitySession.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -Number(n))) }, endedAt: { not: null } }, orderBy: { startedAt: 'desc' }, take: 200 });
     const rs = new Map((await this.db.guidedRoutine.findMany({ where: { id: { in: rows.map((r) => r.routineId) } }, select: { id: true, slug: true, title: true, type: true } })).map((r) => [r.id, r]));
@@ -116,7 +117,7 @@ export class GuidedController {
   }
 
   // ---- Fitness v2 (Part 13) ---------------------------------------------------------------------------------------------------
-  @Get('fitness') async fitness(@Uid() uid: string) {
+  @Feature('fitness.hub') @Get('fitness') async fitness(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const from = addDays(today, -13);
     const [steps, runs, gym, vitals, sessions] = await Promise.all([
@@ -134,7 +135,7 @@ export class GuidedController {
   }
 
   /** Steps come from the phone's pedometer (or typed in). The highest number of the day wins. */
-  @Post('steps') async steps(@Uid() uid: string, @Body() b: { date?: string; steps: number; source?: string; goal?: number }) {
+  @Feature('fitness.steps') @Post('steps') async steps(@Uid() uid: string, @Body() b: { date?: string; steps: number; source?: string; goal?: number }) {
     const date = b.date ?? (await this.p2.today(uid));
     const steps = Math.max(0, Math.min(100_000, Math.round(Number(b.steps))));
     const key = { userId_date: { userId: uid, date: toDate(date) } };
@@ -144,7 +145,7 @@ export class GuidedController {
     return { ...row, date, earned };
   }
 
-  @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string }) {
+  @Feature('fitness.run') @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string }) {
     need(b, 'durationSec', 'distanceM');
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
     const km = b.distanceM / 1000;
@@ -153,9 +154,9 @@ export class GuidedController {
     return { ...row, earned };
   }
 
-  @Get('gym/exercises') gymExercises() { return this.db.gymExercise.findMany({ orderBy: [{ muscleGroup: 'asc' }, { slug: 'asc' }] }); }
+  @Feature('fitness.gym') @Get('gym/exercises') gymExercises() { return this.db.gymExercise.findMany({ orderBy: [{ muscleGroup: 'asc' }, { slug: 'asc' }] }); }
   /** Sets are {reps, kg}. Estimated one-rep max uses the Epley formula; a new best earns the PR badge. */
-  @Post('gym/logs') async gym(@Uid() uid: string, @Body() b: { exerciseId: string; sets: { reps: number; kg: number }[]; date?: string; note?: string }) {
+  @Feature('fitness.gym') @Post('gym/logs') async gym(@Uid() uid: string, @Body() b: { exerciseId: string; sets: { reps: number; kg: number }[]; date?: string; note?: string }) {
     need(b, 'exerciseId', 'sets');
     if (!Array.isArray(b.sets) || !b.sets.length) throw new BadRequestException('Add at least one set');
     const oneRm = Math.max(...b.sets.map((s) => Number(s.kg) * (1 + Number(s.reps) / 30)));
@@ -164,14 +165,14 @@ export class GuidedController {
     const pr = !!best && oneRm > (best.oneRm ?? 0);
     return { ...row, pr, earned: pr ? await this.p2.award(uid, ['GYM_PR']) : [] };
   }
-  @Get('gym/logs') async gymLogs(@Uid() uid: string, @Query('exerciseId') exerciseId?: string) {
+  @Feature('fitness.gym') @Get('gym/logs') async gymLogs(@Uid() uid: string, @Query('exerciseId') exerciseId?: string) {
     const rows = await this.db.gymLog.findMany({ where: { userId: uid, ...(exerciseId ? { exerciseId } : {}) }, orderBy: { date: 'desc' }, take: 100 });
     return rows.map((r) => ({ ...r, date: dstr(r.date) }));
   }
 
   // ---- Milestones (Part 5) ----------------------------------------------------------------------------------------------------
   /** Recomputes the 28-day baseline, then proposes the next reachable step for each active rule. */
-  @Get('milestones') async milestones(@Uid() uid: string) {
+  @Feature('social.badges') @Get('milestones') async milestones(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const from = addDays(today, -27);
     const [sums, steps, sessions, hp, user] = await Promise.all([

@@ -1,3 +1,4 @@
+import { FeatureExempt } from './features';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { ADMIN_ROLES, AuthUser, Me, Roles, addDays, dstr, pick, toDate, todayStr } from './common';
 import { DayService } from './days';
@@ -50,6 +51,7 @@ export const CONTENT: Record<string, Content> = {
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 
+@FeatureExempt('admin or system')
 @Roles(...ADMIN_ROLES)
 @Controller('admin')
 export class AdminController {

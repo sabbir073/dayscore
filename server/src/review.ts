@@ -1,3 +1,4 @@
+import { FeatureExempt } from './features';
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post } from '@nestjs/common';
 import { ADMIN_ROLES, AuthUser, Me, Roles } from './common';
 import { Db } from './db';
@@ -12,6 +13,7 @@ const QUEUES: Record<string, { model: string; id: string; role: string; title: s
   articles: { model: 'selfCareArticle', id: 'id', role: 'REVIEWER_MEDICAL', title: 'title' },
 };
 
+@FeatureExempt('admin or system')
 @Roles(...ADMIN_ROLES, 'REVIEWER_MEDICAL', 'REVIEWER_FAITH')
 @Controller('admin/review')
 export class ReviewController {

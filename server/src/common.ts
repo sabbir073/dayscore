@@ -10,7 +10,8 @@ export const l = (en: string, bn: string): L => ({ en, bn });
 
 export const Public = () => SetMetadata('isPublic', true);
 export const Roles = (...roles: string[]) => SetMetadata('roles', roles);
-export const ADMIN_ROLES = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'];
+export const ADMIN_ROLES = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN', 'PRODUCT_ADMIN', 'FINANCE_ADMIN'];
+export const REVIEWER_ROLES = ['REVIEWER_MEDICAL', 'REVIEWER_FAITH'];
 
 export interface AuthUser { id: string; role: string; sid: string }
 export const Me = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user);
@@ -21,8 +22,13 @@ export class AuthGuard implements CanActivate {
   constructor(private reflector: Reflector, private jwt: JwtService) {}
   canActivate(ctx: ExecutionContext): boolean {
     const targets = [ctx.getHandler(), ctx.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>('isPublic', targets)) return true;
     const req = ctx.switchToHttp().getRequest();
+    if (this.reflector.getAllAndOverride<boolean>('isPublic', targets)) {
+      // Public routes still learn who is asking when a valid token comes along (feature map, share pages).
+      const h: string = req.headers?.authorization ?? '';
+      if (h.startsWith('Bearer ')) try { const p = this.jwt.verify<{ sub: string; role: string; sid: string }>(h.slice(7)); req.user = { id: p.sub, role: p.role, sid: p.sid }; } catch { /* anonymous */ }
+      return true;
+    }
     const header: string = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : (req.query?.access_token as string | undefined);
     if (!token) throw new UnauthorizedException('Sign in required');

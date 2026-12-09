@@ -2,7 +2,8 @@
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? '/v1';
 const KEY = 'dayscore-admin';
 export type Session = { accessToken: string; refreshToken: string; user: { id: string; name: string; email: string; role: string } };
-export const ADMIN_ROLES = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'];
+export const ADMIN_ROLES = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN', 'PRODUCT_ADMIN', 'FINANCE_ADMIN', 'REVIEWER_MEDICAL', 'REVIEWER_FAITH'];
+export const REVIEWERS = ['REVIEWER_MEDICAL', 'REVIEWER_FAITH'];
 
 export function getSession(): Session | null {
   try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; }

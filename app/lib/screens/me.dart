@@ -45,7 +45,7 @@ class MeScreen extends ConsumerWidget {
         const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
       ])),
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        for (final (i, r) in rows.indexed) RowTile(r.$2, icon: r.$1, toneIndex: i, chev: true, onTap: () => context.push(r.$3)),
+        for (final (i, r) in rows.where((r) => ref.routeShown(r.$3)).indexed) RowTile(r.$2, icon: r.$1, toneIndex: i, chev: true, onTap: () => context.push(r.$3)),
       ])),
     ]);
   }

@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
-import { DATE_RE, L, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
+import { AuthUser, DATE_RE, L, Me, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
+import { Feature, Features } from './features';
 import { DayService, DayTask } from './days';
 import { Db } from './db';
 
@@ -12,10 +13,10 @@ const GROUP: Record<string, 'MORNING' | 'AFTERNOON' | 'EVENING'> = { MORNING: 'M
 
 @Controller()
 export class CoreController {
-  constructor(private db: Db, private days: DayService) {}
+  constructor(private db: Db, private days: DayService, private features: Features) {}
 
   /** Everything the app shows that is not user data: texts, theme, limits, flags, plans and pick lists. */
-  @Public() @Get('config') async config() {
+  @Public() @Feature('core.settings') @Get('config') async config(@Me() me?: AuthUser) {
     const [cfg, flags, plans, religions, professions, help, achievements, categories] = await Promise.all([
       this.db.appConfig.findMany(), this.db.featureFlag.findMany(), this.db.planDef.findMany(),
       this.db.religion.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.profession.findMany({ orderBy: { sortOrder: 'asc' } }),
@@ -24,18 +25,19 @@ export class CoreController {
     ]);
     return {
       ...Object.fromEntries(cfg.map((c) => [c.key, c.value])),
-      flags: Object.fromEntries(flags.map((f) => [f.key, f.enabled])),
+      // Phase 1-2 flag names stay for older app builds; each mirrors its key in the Control Center registry.
+      flags: { ...Object.fromEntries(flags.filter((f) => !f.level).map((f) => [f.key, f.enabled])), ...(await this.features.legacy(me?.id ?? null)) },
       plans, religions, professions, help, achievements, finCategories: categories,
     };
   }
 
-  @Get('me') async me(@Uid() uid: string) {
+  @Feature('core.settings') @Get('me') async me(@Uid() uid: string) {
     const { user, profile } = await this.days.ctx(uid);
     const { passwordHash: _p, profile: _pr, ...u } = user;
     return { ...u, profile };
   }
 
-  @Patch('me') async patchMe(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('core.settings') @Patch('me') async patchMe(@Uid() uid: string, @Body() b: Record<string, any>) {
     const u = pick(b, ['name', 'nickname', 'avatarUrl', 'locale', 'phone']);
     const p = pick(b.profile, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'goals', 'timezone', 'city', 'settings']);
     if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
@@ -43,14 +45,14 @@ export class CoreController {
     return this.me(uid);
   }
 
-  @Delete('me') async deleteMe(@Uid() uid: string) {
+  @Feature('core.settings') @Delete('me') async deleteMe(@Uid() uid: string) {
     const deleteAfter = new Date(Date.now() + 30 * 86_400_000);
     await this.db.user.update({ where: { id: uid }, data: { deleteAfter } });
     await this.db.session.updateMany({ where: { userId: uid }, data: { revokedAt: new Date() } });
     return { ok: true, deleteAfter };
   }
 
-  @Get('me/export') async export(@Uid() uid: string) {
+  @Feature('core.data') @Get('me/export') async export(@Uid() uid: string) {
     const w = { where: { userId: uid } };
     const [me, tasks, logs, days, notes, todos, goals, tx, moods] = await Promise.all([
       this.me(uid), this.db.userTask.findMany(w), this.db.taskLog.findMany(w), this.db.daySummary.findMany(w), this.db.note.findMany(w),
@@ -59,13 +61,13 @@ export class CoreController {
     return { exportedAt: new Date(), me, tasks, logs, days, notes, todos, goals, transactions: tx, moods };
   }
 
-  @Get('onboarding/starter') async starter(@Query('religion') religion?: string, @Query('profession') profession?: string) {
+  @Feature('core.onboarding') @Get('onboarding/starter') async starter(@Query('religion') religion?: string, @Query('profession') profession?: string) {
     const rows = await this.db.taskTemplate.findMany({ where: { isPublished: true }, orderBy: { sortOrder: 'asc' } });
     const fits = (t: (typeof rows)[number]) => (!t.religionCode || t.religionCode === religion) && (!t.professionCode || t.professionCode === profession);
     return rows.filter(fits).map((t) => ({ ...t, preselected: t.isCore || (!!t.religionCode && t.religionCode === religion) }));
   }
 
-  @Post('me/onboarding') async onboarding(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('core.onboarding') @Post('me/onboarding') async onboarding(@Uid() uid: string, @Body() b: Record<string, any>) {
     const p = pick(b, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'goals']);
     const u = pick(b, ['name', 'nickname', 'locale', 'avatarUrl']);
     if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
@@ -86,14 +88,14 @@ export class CoreController {
 
   // ---- Tasks and days -------------------------------------------------------------------------------------------
 
-  @Get('tasks') tasks(@Uid() uid: string) {
+  @Feature('core.today') @Get('tasks') tasks(@Uid() uid: string) {
     return this.db.userTask.findMany({ where: { userId: uid, active: true }, orderBy: { time: 'asc' } });
   }
-  @Get('tasks/templates') templates() {
+  @Feature('tasks.library') @Get('tasks/templates') templates() {
     return this.db.taskTemplate.findMany({ where: { isPublished: true }, orderBy: { sortOrder: 'asc' } });
   }
   /** One habit over time: current and best streak, the last 30 days and the last 7 days. */
-  @Get('tasks/:id/stats') async taskStats(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('core.today') @Get('tasks/:id/stats') async taskStats(@Uid() uid: string, @Param('id') id: string) {
     const task = await this.db.userTask.findFirst({ where: { id, userId: uid } });
     if (!task) throw new NotFoundException('Task not found');
     const { today } = await this.days.ctx(uid);
@@ -118,7 +120,7 @@ export class CoreController {
       week: days.slice(-7),
     };
   }
-  @Post('tasks') async addTask(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('core.today') @Post('tasks') async addTask(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'title');
     const { today } = await this.days.ctx(uid);
     const title = typeof b.title === 'string' ? { en: b.title, bn: b.title } : b.title;
@@ -132,19 +134,19 @@ export class CoreController {
     await this.days.recompute(uid, today);
     return row;
   }
-  @Patch('tasks/:id') async patchTask(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+  @Feature('core.today') @Patch('tasks/:id') async patchTask(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     const d = pick(b, ['title', 'category', 'timeOfDay', 'time', 'weight', 'icon', 'rrule', 'active']);
     if (typeof d.title === 'string') d.title = { en: d.title, bn: d.title };
     const r = await this.db.userTask.updateMany({ where: { id, userId: uid }, data: d });
     if (!r.count) throw new NotFoundException('Task not found');
     return this.db.userTask.findUnique({ where: { id } });
   }
-  @Delete('tasks/:id') async removeTask(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('core.today') @Delete('tasks/:id') async removeTask(@Uid() uid: string, @Param('id') id: string) {
     await this.db.userTask.updateMany({ where: { id, userId: uid }, data: { active: false } });
     return { ok: true };
   }
   /** Tick, rest, move or undo a task. Safe to send again: the phone replays these after being offline. */
-  @Post('tasks/:id/log') async log(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+  @Feature('core.today') @Post('tasks/:id/log') async log(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     const { today } = await this.days.ctx(uid);
     const date = b?.date ?? today;
     if (!DATE_RE.test(date) || date > addDays(today, 1)) throw new BadRequestException('Bad date');
@@ -157,17 +159,17 @@ export class CoreController {
     return out;
   }
 
-  @Get('days') async history(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
+  @Feature('core.history') @Get('days') async history(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
     const { today } = await this.days.ctx(uid);
     const end = to ?? today;
     return { days: await this.days.range(uid, from ?? addDays(end, -29), end), ...(await this.days.stats(uid, today)) };
   }
-  @Get('days/:date') async day(@Uid() uid: string, @Param('date') date: string) {
+  @Feature('core.history') @Get('days/:date') async day(@Uid() uid: string, @Param('date') date: string) {
     const tasks = await this.days.tasks(uid, date);
     const sum = await this.db.daySummary.findUnique({ where: { userId_date: { userId: uid, date: toDate(date) } } });
     return { date, tasks, ...DayService.score(tasks), closed: sum?.closed ?? false, feel: sum?.feel ?? null, note: sum?.note ?? null };
   }
-  @Post('days/:date/close') async close(@Uid() uid: string, @Param('date') date: string, @Body() b: Record<string, any>) {
+  @Feature('core.score') @Post('days/:date/close') async close(@Uid() uid: string, @Param('date') date: string, @Body() b: Record<string, any>) {
     await this.days.recompute(uid, date);
     const row = await this.db.daySummary.update({
       where: { userId_date: { userId: uid, date: toDate(date) } }, data: { closed: true, feel: b?.feel ?? null, note: b?.note ?? null },
@@ -177,7 +179,7 @@ export class CoreController {
 
   // ---- Home -----------------------------------------------------------------------------------------------------
 
-  @Get('home') async home(@Uid() uid: string) {
+  @Feature('core.today') @Get('home') async home(@Uid() uid: string) {
     const { user, profile, today } = await this.days.ctx(uid);
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: profile.timezone, hour: '2-digit', hour12: false }).format(new Date()));
     const nowHm = new Intl.DateTimeFormat('en-GB', { timeZone: profile.timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
@@ -260,21 +262,21 @@ export class CoreController {
 
   // ---- Inbox, achievements, lessons, survey ---------------------------------------------------------------------
 
-  @Get('notifications') notifications(@Uid() uid: string) {
+  @Feature('core.notifications') @Get('notifications') notifications(@Uid() uid: string) {
     return this.db.notification.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 60 });
   }
-  @Post('notifications/read') async read(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('core.notifications') @Post('notifications/read') async read(@Uid() uid: string, @Body() b: Record<string, any>) {
     await this.db.notification.updateMany({ where: { userId: uid, readAt: null, ...(b?.id ? { id: b.id } : {}) }, data: { readAt: new Date() } });
     return { ok: true };
   }
 
-  @Get('achievements') async achievements(@Uid() uid: string) {
+  @Feature('social.badges') @Get('achievements') async achievements(@Uid() uid: string) {
     const [all, mine] = await Promise.all([this.db.achievement.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.userAchievement.findMany({ where: { userId: uid } })]);
     const got = new Map(mine.map((m) => [m.code, m.earnedAt]));
     return all.map((a) => ({ ...a, earned: got.has(a.code), earnedAt: got.get(a.code) ?? null }));
   }
 
-  @Get('lessons/today') async lesson(@Uid() uid: string) {
+  @Feature('onboarding.firstWeek') @Get('lessons/today') async lesson(@Uid() uid: string) {
     const all = await this.db.dailyLesson.findMany({ where: { status: 'PUBLISHED' }, orderBy: { day: 'asc' } });
     if (!all.length) return null;
     const { today } = await this.days.ctx(uid);
@@ -282,17 +284,17 @@ export class CoreController {
     const done = await this.db.lessonDone.findUnique({ where: { userId_lessonId: { userId: uid, lessonId: all[idx].id } } });
     return { ...all[idx], done: !!done };
   }
-  @Post('lessons/:id/done') async lessonDone(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('onboarding.firstWeek') @Post('lessons/:id/done') async lessonDone(@Uid() uid: string, @Param('id') id: string) {
     await this.db.lessonDone.upsert({ where: { userId_lessonId: { userId: uid, lessonId: id } }, create: { userId: uid, lessonId: id }, update: {} });
     return { ok: true, points: 5 };
   }
 
-  @Get('survey/today') async survey(@Uid() uid: string) {
+  @Feature('onboarding.survey') @Get('survey/today') async survey(@Uid() uid: string) {
     const answered = await this.db.surveyAnswer.findMany({ where: { userId: uid } });
     const q = await this.db.surveyQuestion.findFirst({ where: { id: { notIn: answered.map((a) => a.questionId) } }, orderBy: { day: 'asc' } });
     return { day: Math.min(14, answered.length + 1), total: 14, done: !q, question: q };
   }
-  @Post('survey/:id') async answer(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+  @Feature('onboarding.survey') @Post('survey/:id') async answer(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     need(b, 'value');
     await this.db.surveyAnswer.upsert({ where: { userId_questionId: { userId: uid, questionId: id } }, create: { userId: uid, questionId: id, value: b.value }, update: { value: b.value } });
     const n = await this.db.surveyAnswer.count({ where: { userId: uid } });
@@ -301,7 +303,7 @@ export class CoreController {
   }
 
   /** Friday review (or the review day of the user's tradition): the last 7 days in one page. */
-  @Get('review/weekly') async review(@Uid() uid: string) {
+  @Feature('ai.weeklyReflection') @Get('review/weekly') async review(@Uid() uid: string) {
     const { today } = await this.days.ctx(uid);
     const from = addDays(today, -6);
     const [days, logs, moods, spent, stats] = await Promise.all([

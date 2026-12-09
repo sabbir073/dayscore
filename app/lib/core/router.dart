@@ -20,6 +20,7 @@ import '../screens/shell.dart';
 import '../screens/social.dart';
 import '../screens/tasks.dart';
 import '../ui/kit.dart';
+import 'features.dart';
 import 'state.dart';
 
 final _root = GlobalKey<NavigatorState>();
@@ -38,6 +39,7 @@ int tabFor(String loc) {
 final routerProvider = Provider<GoRouter>((ref) {
   final tick = ValueNotifier(0);
   ref.listen(authProvider, (_, _) => tick.value++);
+  ref.listen(featuresProvider, (_, _) => tick.value++);
   ref.onDispose(tick.dispose);
 
   GoRoute tab(String path, Widget Function(GoRouterState s) b) => GoRoute(path: path, pageBuilder: (c, s) => NoTransitionPage(key: s.pageKey, child: b(s)));
@@ -56,6 +58,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!a.signedIn) return open.contains(loc) ? null : '/welcome';
       if (!a.onboarded) return loc == '/onboarding' ? null : '/onboarding';
       if (loc == '/splash' || loc == '/onboarding' || open.contains(loc)) return '/home';
+      // Control Center: a switched-off feature never shows an error, only the friendly "turned off" page.
+      final key = keyFor(state.uri.path);
+      if (key != null && loc != '/off') {
+        final f = ref.read(featuresProvider)[key];
+        if (f == 'OFF' || f == 'SOON') return '/off?key=$key&s=$f';
+      }
       return null;
     },
     routes: [
@@ -66,6 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/forgot', (_) => const ForgotScreen()),
       full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '')),
       full('/onboarding', (_) => const OnboardingScreen()),
+      full('/off', (s) => FeatureOffScreen(soon: q(s, 's') == 'SOON')),
       ShellRoute(
         navigatorKey: _shell,
         builder: (c, s, child) => AppShell(location: s.uri.path, child: child),
@@ -195,3 +204,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// Shown for a direct link to a feature the admin switched off (Part 2.3): never an error.
+class FeatureOffScreen extends StatelessWidget {
+  const FeatureOffScreen({super.key, this.soon = false});
+  final bool soon;
+  @override
+  Widget build(BuildContext context) => Scaffold(body: SafeArea(child: StateView(
+        icon: soon ? LucideIcons.sparkles : LucideIcons.moon,
+        title: soon ? t('Coming soon', 'শিগগিরই আসছে') : t('This part is turned off right now', 'এই অংশটি এখন বন্ধ আছে'),
+        body: soon ? t('We are getting this ready for you.', 'আমরা এটি আপনার জন্য তৈরি করছি।') : t('Your data is safe and will be here when it is back.', 'আপনার তথ্য নিরাপদ আছে, ফিরে এলে সব আগের মতো পাবেন।'),
+        action: t('Back to home', 'হোমে ফিরুন'), onAction: () => context.go('/home'))));
+}
