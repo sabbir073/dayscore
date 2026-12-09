@@ -22,6 +22,7 @@ dependencies:
   go_router: ^18.1.5
   google_mobile_ads: ^9.2.0
   image_picker: ^1.2.4
+  in_app_purchase: ^3.3.1
   intl: ^0.20.3
   just_audio: ^0.10.6
   latlong2: ^0.10.1

@@ -30,7 +30,7 @@ export function useLoad<T>(path: string | null, deps: any[] = []) {
 }
 export function StatusPill({ v }: { v: any }) {
   const s = String(v);
-  const cls = ['PUBLISHED', 'ACTIVE', 'true', 'SENT', 'PREMIUM', 'HEALTHY'].includes(s) ? 'ok' : ['DRAFT', 'SCHEDULED'].includes(s) ? 'warn' : ['REVIEW'].includes(s) ? 'info' : ['BLOCKED', 'DELETED', 'false'].includes(s) ? 'bad' : '';
+  const cls = ['PUBLISHED', 'ACTIVE', 'true', 'SENT', 'PREMIUM', 'HEALTHY', 'PAID', 'DONE'].includes(s) ? 'ok' : ['DRAFT', 'SCHEDULED', 'PENDING', 'DUE', 'TRIAL', 'GRACE', 'MANUAL', 'PAUSED'].includes(s) ? 'warn' : ['REVIEW'].includes(s) ? 'info' : ['BLOCKED', 'DELETED', 'false', 'FAILED', 'REVOKED', 'EXPIRED', 'REFUNDED', 'ENDED'].includes(s) ? 'bad' : '';
   return <span className={`pill ${cls}`}>{s === 'true' ? t('On', 'চালু') : s === 'false' ? t('Off', 'বন্ধ') : nice(s.toLowerCase())}</span>;
 }
 export function Cell({ k, v }: { k: string; v: any }) {

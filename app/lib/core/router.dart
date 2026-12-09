@@ -25,6 +25,7 @@ import '../screens/kidmode.dart';
 import '../screens/parent.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
+import '../screens/billing.dart';
 import '../screens/social.dart';
 import '../screens/tasks.dart';
 import '../ui/kit.dart';
@@ -238,7 +239,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/finance/shopping', (_) => const ShoppingScreen()),
       full('/finance/market', (_) => const MarketScreen()),
       full('/premium', (_) => const PremiumScreen()),
-      full('/checkout', (s) => CheckoutScreen(plan: q(s, 'plan') ?? 'PREMIUM_YEARLY')),
+      full('/checkout', (s) => CheckoutScreen(plan: q(s, 'plan') ?? 'PREMIUM_YEARLY', invoice: q(s, 'invoice'))),
+      full('/subscription', (_) => const SubscriptionScreen()),
+      full('/org', (_) => const OrgScreen()),
+      full('/org/:id', (s) => OrgAdminScreen(id: s.pathParameters['id']!)),
       full('/profile', (_) => const EditProfileScreen()),
       full('/companion/limit', (_) => const ChatLimitScreen()),
       full('/circles/:id/plan', (s) => CirclePlanScreen(id: s.pathParameters['id']!)),

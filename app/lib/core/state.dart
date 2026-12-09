@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'store.dart';
 import 'i18n.dart';
 
 final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
@@ -54,7 +55,7 @@ class Auth {
   bool get signedIn => user != null;
   String get name => (user?['nickname'] ?? user?['name'] ?? '').toString();
   String get firstName => name.split(' ').first;
-  bool get premium => user?['plan'] == 'PREMIUM';
+  bool get premium => user?['plan'] == 'PREMIUM' || (DateTime.tryParse('${user?['premiumUntil']}')?.isAfter(DateTime.now()) ?? false);
 }
 
 class AuthCtl extends Notifier<Auth> {
@@ -99,6 +100,7 @@ class AuthCtl extends Notifier<Auth> {
     if (loc is String && prefs.getString('locale') == null) ref.read(settingsProvider.notifier).setLocale(loc, sync: false);
     state = Auth(ready: true, user: user, onboarded: onboarded);
     _api.flush();
+    StoreBilling.start(_api);
   }
 
   Map<String, String> get _device => {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name, 'deviceName': kIsWeb ? 'Web browser' : switch (defaultTargetPlatform) { TargetPlatform.android => 'Android phone', TargetPlatform.iOS => 'iPhone', _ => 'This device' }};

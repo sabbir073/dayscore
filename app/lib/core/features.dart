@@ -47,7 +47,7 @@ const routeKeys = <String, String>{
   '/leaderboard': 'social.leaderboard', '/badges': 'social.badges', '/people': 'people.list', '/trips': 'home.trips', '/bazar': 'home.bazarPlanner', '/chores': 'home.chores',
   '/reminders': 'home.reminders', '/health/cycle': 'health.cycle', '/health/medicines': 'health.medicines', '/health/prescriptions': 'health.prescriptions', '/health': 'health.profile',
   '/family': 'family.group', '/family/money': 'family.wallets', '/family/budget': 'family.budgets', '/family/requests': 'family.requests', '/family/bills': 'family.bills', '/family/chores': 'family.routines', '/family/bazar': 'family.bazar', '/family/settle': 'family.contributions', '/family/pocket': 'family.pocketMoney', '/kids': 'kids.profiles', '/kids/s': 'kids.parentControls', '/teen': 'kids.teenLink', '/kid-mode': 'kids.kidMode', '/journey': 'programs.journeyScreen', '/programs': 'programs.list', '/player': 'programs.player',
-  '/personas': 'onboarding.persona', '/routine-templates': 'tasks.routineBuilder', '/privacy': 'platform.privacyCenter', '/org': 'platform.institutions', '/premium': 'monetization.paywall',
+  '/personas': 'onboarding.persona', '/routine-templates': 'tasks.routineBuilder', '/privacy': 'platform.privacyCenter', '/org': 'platform.institutions', '/premium': 'monetization.paywall', '/checkout': 'monetization.plans', '/subscription': 'monetization.plans',
 };
 
 /// The key that guards a location, longest prefix first.
