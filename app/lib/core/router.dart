@@ -18,6 +18,7 @@ import '../screens/player.dart';
 import '../screens/player3.dart';
 import '../screens/journey.dart';
 import '../screens/quran.dart';
+import '../screens/cycle.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
 import '../screens/social.dart';
@@ -162,6 +163,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/quran/page/:p', (s) => QuranReader(page: (int.tryParse(s.pathParameters['p']!) ?? 1).clamp(1, 604))),
           inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
           inner('/hifz', (_) => const HifzScreen()),
+          inner('/health/cycle', (_) => const CycleScreen()),
           inner('/reading-plans', (_) => const ReadingPlansScreen()),
           inner('/dua-book', (_) => const DuaBookScreen()),
           inner('/festivals', (_) => const FestivalsScreen()),
@@ -207,7 +209,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/profile', (_) => const EditProfileScreen()),
       full('/companion/limit', (_) => const ChatLimitScreen()),
       full('/circles/:id/plan', (s) => CirclePlanScreen(id: s.pathParameters['id']!)),
-      full('/play/:slug', (s) => PlayerScreen(slug: s.pathParameters['slug']!, taskId: q(s, 'task'))),
+      full('/play/:slug', (s) => PlayerScreen(slug: s.pathParameters['slug']!, taskId: q(s, 'task'), keep: q(s, 'keep') == '1')),
       full('/run', (_) => const RunScreen()),
       full('/dhikr', (_) => const DhikrScreen()),
     ],

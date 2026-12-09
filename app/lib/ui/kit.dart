@@ -503,9 +503,9 @@ class TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
-    final status = task['status'], done = status == 'DONE', rested = status == 'RESTED' || status == 'MOVED';
+    final status = task['status'], done = status == 'DONE', rested = status == 'RESTED' || status == 'MOVED' || status == 'PAUSED';
     final time = clock(task['time']);
-    final sub = [if (time.isNotEmpty) time, if (waiting) t('Waiting to sync', 'সিঙ্কের অপেক্ষায়') else if (rested) (status == 'MOVED' ? t('Moved to tomorrow', 'আগামীকালে সরানো') : t('Rested', 'বিশ্রাম')) else catName(task['category'])].join(' · ');
+    final sub = [if (time.isNotEmpty) time, if (waiting) t('Waiting to sync', 'সিঙ্কের অপেক্ষায়') else if (rested) (status == 'MOVED' ? t('Moved to tomorrow', 'আগামীকালে সরানো') : status == 'PAUSED' ? t('Paused', 'বিরতি') : t('Rested', 'বিশ্রাম')) else catName(task['category'])].join(' · ');
     return Box(
       pad: const EdgeInsets.fromLTRB(4, 4, 14, 4), onTap: onMore,
       child: Row(children: [

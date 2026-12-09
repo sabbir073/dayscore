@@ -11,9 +11,11 @@ import '../ui/pose.dart';
 /// A step runs: get ready (3-2-1) -> counted reps or a timer per set -> rest -> next set ... -> next exercise preview.
 /// Every pause, -/+ correction, "I can't" and skip is written to the session log.
 class PlayerScreen extends ConsumerStatefulWidget {
-  const PlayerScreen({super.key, required this.slug, this.taskId});
+  const PlayerScreen({super.key, required this.slug, this.taskId, this.keep = false});
   final String slug;
   final String? taskId;
+  /// Keep the original routine on a period day instead of the gentle swap (Phase 3 Part 4.3).
+  final bool keep;
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerState();
 }
@@ -55,7 +57,7 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    ref.read(apiProvider).get('/routines/${widget.slug}').then((v) => setState(() => r = v as Map), onError: (e) => setState(() => err = e));
+    ref.read(apiProvider).get('/routines/${widget.slug}${widget.keep ? '?keep=1' : ''}').then((v) => setState(() => r = v as Map), onError: (e) => setState(() => err = e));
     _voice();
   }
 
@@ -84,7 +86,7 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
   Future<void> start() async {
     setState(() => busy = true);
     try {
-      final s = await ref.api.post('/sessions', {'routine': widget.slug, 'userTaskId': ?widget.taskId}) as Map;
+      final s = await ref.api.post('/sessions', {'routine': r?['slug'] ?? widget.slug, 'userTaskId': ?widget.taskId}) as Map;
       sessionId = s['id'];
       started = DateTime.now();
       setState(() { busy = false; i = 0; set = 0; });
@@ -289,6 +291,16 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
       if (first != null && demoOn) Box(pad: const EdgeInsets.fromLTRB(8, 12, 8, 4), child: PoseDemo(first, height: 180)) else Img(r!['coverKey'] ?? 'art-plank', h: 170, radius: 24),
       Stats([(t('${r!['durationMin']} min', '${n(r!['durationMin'])} মিনিট'), t('Time', 'সময়')), (n(steps.length), t('Steps', 'ধাপ')), (r!['factor'] == 1 || r!['factor'] == 1.0 ? t('Normal', 'স্বাভাবিক') : '×${n(r!['factor'])}', t('Your dose', 'আপনার মাত্রা'))]),
       if (r!['reviewed'] == false) ReviewNote(faith: r!['type'] == 'PRAYER'),
+      if (r!['cycleSwap'] != null) Box(color: ds.primarySoft, shadow: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Icon(LucideIcons.flower2, color: ds.brand), gap8, Expanded(child: Tx(lx(r!['cycleSwap']['reason']), (ty) => ty.bodyM))]),
+        gap8, Btn(t('Do “${lx(r!['cycleSwap']['from']['title'])}” anyway', 'তবুও “${lx(r!['cycleSwap']['from']['title'])}” করুন'), kind: BtnKind.text,
+            onTap: () => context.pushReplacement('/play/${r!['cycleSwap']['from']['slug']}?keep=1${widget.taskId == null ? '' : '&task=${widget.taskId}'}')),
+      ])),
+      if (r!['cycleLight'] == true) Box(color: ds.primarySoft, shadow: false, child: Row(children: [
+        Icon(LucideIcons.flower2, color: ds.brand), gap8,
+        Expanded(child: Tx(t('Period day: about 30% lighter today.', 'পিরিয়ডের দিন: আজ প্রায় ৩০% হালকা।'), (ty) => ty.bodyM)),
+        TextButton(onPressed: () => context.pushReplacement('/play/${widget.slug}?keep=1${widget.taskId == null ? '' : '&task=${widget.taskId}'}'), child: Text(t('Full dose', 'পূর্ণ মাত্রা'))),
+      ])),
       if (safety != null && safety['level'] != 'GREEN') Box(color: red ? ds.dangerSoft : ds.warningSoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SafetyBadge(safety['level']), gap8,
         for (final x in (safety['reasons'] as List? ?? const [])) Padding(padding: const EdgeInsets.only(bottom: 4), child: Tx('• ${lx(x)}', (ty) => ty.bodyM)),

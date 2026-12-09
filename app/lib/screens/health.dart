@@ -75,6 +75,11 @@ class _HealthState extends ConsumerState<HealthProfileScreen> {
       _pick(t('Age', 'বয়স'), 'ageBand', [('UNDER_18', t('Under 18', '১৮-র কম')), ('18_29', '18–29'), ('30_44', '30–44'), ('45_59', '45–59'), ('60_PLUS', '60+')]),
       _pick(t('Sex', 'লিঙ্গ'), 'sex', [('FEMALE', t('Female', 'নারী')), ('MALE', t('Male', 'পুরুষ'))]),
       Row(children: [Expanded(child: Field(t('Height (cm)', 'উচ্চতা (সেমি)'), h, kb: TextInputType.number)), gap12, Expanded(child: Field(t('Weight (kg)', 'ওজন (কেজি)'), w, kb: const TextInputType.numberWithOptions(decimal: true)))]),
+      if (p!['sex'] == 'FEMALE' && p!['consentAt'] != null && ref.routeShown('/health/cycle')) Box(onTap: () => context.push('/health/cycle'), child: Row(children: [
+        IconBadge(LucideIcons.flower2, bg: tone(context, 4).$1, fg: tone(context, 4).$2), gap12,
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t('Period and body', 'পিরিয়ড ও শরীর'), (ty) => ty.label), Tx(t('Private cycle log; your plan follows it if you want.', 'গোপন চক্রের লগ; চাইলে আপনার প্ল্যান সেই অনুযায়ী চলবে।'), (ty) => ty.caption, color: ds.text2)])),
+        Icon(LucideIcons.chevronRight, color: ds.icon),
+      ])),
       if (p!['sex'] == 'FEMALE') _pick(t('Pregnancy', 'গর্ভাবস্থা'), 'pregnancy', [('PREGNANT', t('Pregnant', 'গর্ভবতী')), ('BREASTFEEDING', t('Breastfeeding', 'বুকের দুধ খাওয়াচ্ছেন')), ('NONE', t('No', 'না'))]),
       _pick(t('How active are you?', 'আপনি কতটা সক্রিয়?'), 'activity', [('SEDENTARY', t('Mostly sitting', 'বেশিরভাগ বসে')), ('LIGHT', t('Light', 'হালকা')), ('MODERATE', t('Moderate', 'মাঝারি')), ('ACTIVE', t('Very active', 'খুব সক্রিয়'))]),
       _pick(t('Goal', 'লক্ষ্য'), 'goal', [('WELLNESS', t('Feel well', 'ভালো থাকা')), ('LOSS', t('Lose weight', 'ওজন কমানো')), ('GAIN', t('Gain weight', 'ওজন বাড়ানো')), ('CONTROL', t('Manage a condition', 'রোগ নিয়ন্ত্রণ'))]),

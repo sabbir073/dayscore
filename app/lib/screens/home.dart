@@ -1,6 +1,7 @@
 import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'tasks.dart';
+import 'cycle.dart';
 
 // ---- Ticking tasks -------------------------------------------------------------------------------------------------
 
@@ -211,6 +212,7 @@ class _Home extends ConsumerWidget {
         Expanded(child: Tx(t('Ramadan Mubarak · day ${h['ramadan']['day']}. Your day follows the Ramadan schedule.', 'রমজান মোবারক · ${n(h['ramadan']['day'])}তম দিন। আপনার দিন রমজানের সময়সূচিতে চলছে।'), (ty) => ty.bodyM)),
       ])),
       const ReengageCard(),
+      if (ref.on('health.cycle')) const CycleTile(),
     ];
     final circleRow = circles.isEmpty || !ref.on('social.circles') ? null : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
       for (final c in circles) Padding(padding: const EdgeInsets.only(right: 8), child: Pill('${c['emoji'] ?? '🌱'} ${c['name']}', onTap: () => context.push('/circles/${c['id']}'))),
@@ -310,7 +312,7 @@ class _HistoryState extends ConsumerState<HistoryScreen> {
               return Column(children: [
                 Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
                   for (final (i, x) in tasks.indexed) RowTile(lx(x['title']), icon: x['status'] == 'DONE' ? LucideIcons.check : catIcon(x['category']), toneIndex: i, dim: x['status'] != 'DONE',
-                      sub: switch (x['status']) { 'DONE' => '${t('Done', 'সম্পন্ন')}${x['time'] != null ? ' · ${clock(x['time'])}' : ''}', 'RESTED' => t('Rested', 'বিশ্রাম'), 'MOVED' => t('Moved', 'সরানো হয়েছে'), _ => t('Not done', 'হয়নি') },
+                      sub: switch (x['status']) { 'DONE' => '${t('Done', 'সম্পন্ন')}${x['time'] != null ? ' · ${clock(x['time'])}' : ''}', 'RESTED' => t('Rested', 'বিশ্রাম'), 'PAUSED' => t('Paused', 'বিরতি'), 'MOVED' => t('Moved', 'সরানো হয়েছে'), _ => t('Not done', 'হয়নি') },
                       trailText: x['status'] == 'DONE' ? '+${n(x['points'])}' : '—', trailColor: x['status'] == 'DONE' ? null : ds.disabled),
                 ])),
                 if ((day['note'] ?? '').toString().isNotEmpty) ...[gap16, NoteCard(t('Your note', 'আপনার নোট'), day['note'])],
