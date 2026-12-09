@@ -1,4 +1,5 @@
 import '../core/router.dart';
+import '../core/steps.dart';
 import '../ui/kit.dart';
 
 /// Bottom tab bar on phones, side rail on tablets, with the offline notice on top.
@@ -12,6 +13,8 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ds = context.ds;
+    final steps = ref.read(stepCounterProvider);
+    Future.microtask(steps.start);
     final active = tabFor(location);
     final items = [
       (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layoutGrid, t('Programs', 'প্রোগ্রাম')), (LucideIcons.sparkles, t('Companion', 'সঙ্গী')),

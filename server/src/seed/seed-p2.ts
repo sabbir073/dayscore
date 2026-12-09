@@ -15,14 +15,21 @@ export const flags2 = [
   ['circles', 'Friends, circles and circle chat', 'Everyone', true], ['leaderboard', 'Leaderboards and badges', 'Everyone', true], ['guided_player', 'Guided activity player', 'Everyone', true],
   ['fitness_v2', 'Steps, runs, gym log and exercise library', 'Everyone', true], ['faith_v2', 'Quran reader, duas, reading plans, festivals', 'Everyone', true], ['nutrition', 'Food library, food log and meal plans', 'Everyone', true],
   ['health_profile', 'Health profile and safe personalisation', 'Everyone', true], ['finance_v2', 'Accounts, debts, zakat and savings goals', 'Everyone', true], ['life_os', 'Life areas, people, trips, bazar and reminders', 'Everyone', true],
-  ['share_cards', 'Share cards and invite links', 'Everyone', true], ['ads', 'Ads for free users (AdMob)', 'Nobody yet', false], ['referral_rewards', 'Premium days for referrals', 'Everyone', true],
+  ['share_cards', 'Share cards and invite links', 'Everyone', true], ['ads', 'Ads for free users (AdMob, Google test ads until real ids are set)', 'Free users after week 1', true], ['referral_rewards', 'Premium days for referrals', 'Everyone', true],
 ].map(([key, description, audience, enabled]) => ({ key: key as string, description: description as string, audience: audience as string, enabled: enabled as boolean }));
+
+/** Google's public TEST ad units. Replace them in admin (App settings > ads > units) with the real AdMob ids before going live. */
+export const ADS_TEST_UNITS = {
+  test: true,
+  android: { banner: 'ca-app-pub-3940256099942544/9214589741', rewarded: 'ca-app-pub-3940256099942544/5224354917' },
+  ios: { banner: 'ca-app-pub-3940256099942544/2435281174', rewarded: 'ca-app-pub-3940256099942544/1712485313' },
+};
 
 export const config2: Record<string, unknown> = {
   social: { nudgesPerDay: 3, circleMax: 30, circlesPerUser: 5, chatMax: 500, buddyChangeDays: 7 },
   board: { minDays: 3, minScore: 0, windows: ['WEEK', 'MONTH'] },
   referral: { qualifyDays: 3, rewardDays: 7, monthlyCap: 10 },
-  ads: { maxPerDay: 3, firstDays: 7, rewardedMax: 2, placements: ['HOME_BANNER', 'PROGRESS_NATIVE', 'REWARDED_STREAK'] },
+  ads: { maxPerDay: 3, firstDays: 7, rewardedMax: 2, placements: ['HOME_BANNER', 'PROGRESS_NATIVE', 'REWARDED_STREAK'], units: ADS_TEST_UNITS },
   nutrition: { kcalFloorWomen: 1200, kcalFloorMen: 1500, maxDeficit: 500 },
   zakat: { nisabGoldGram: 87.48, nisabSilverGram: 612.36, goldPricePerGram: 14000, silverPricePerGram: 170, rate: 0.025 },
   conditions, safety: safetySheet, savingsPresets: life.savingsPresets, occasionPresets: life.occasionPresets, routineQuiz: life.routineQuiz, identitySuggestions: life.identitySuggestions.map(([area, en, bn]) => ({ area, text: l(en, bn) })),
@@ -35,6 +42,13 @@ async function put(db: any, model: string, key: string, rows: Record<string, any
 export async function phase2Content(db: any) {
   await put(db, 'featureFlag', 'key', flags2);
   for (const [key, value] of Object.entries(config2)) await db.appConfig.upsert({ where: { key }, create: { key, value }, update: UPDATE ? { value } : {} });
+  // One-time upgrade (Dec 2026): ads go on with Google's test units. Runs only while the ads config has no units yet,
+  // so ids or a switch-off set later in admin are never overwritten.
+  const ads = await db.appConfig.findUnique({ where: { key: 'ads' } });
+  if (ads && !(ads.value as any)?.units) {
+    await db.appConfig.update({ where: { key: 'ads' }, data: { value: { ...(ads.value as object), units: ADS_TEST_UNITS } } });
+    await db.featureFlag.update({ where: { key: 'ads' }, data: { enabled: true, audience: 'Free users after week 1' } });
+  }
   await put(db, 'area', 'code', life.areas);
   await put(db, 'personaTemplate', 'code', life.personas);
   await put(db, 'listTemplate', 'id', life.listTemplates);

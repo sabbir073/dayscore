@@ -1,5 +1,6 @@
 import 'package:url_launcher/url_launcher.dart';
 
+import '../ui/ads.dart';
 import '../ui/kit.dart';
 import '../ui/more.dart';
 
@@ -421,6 +422,7 @@ class ProgressScreen extends ConsumerWidget {
             Tx(t('Daily score · last 2 weeks', 'দৈনিক স্কোর · গত ২ সপ্তাহ'), (ty) => ty.titleS), gap12,
             Bars([for (final d in days) num0(d['score']) / 100], [for (final d in days) n(parseDay(d['date'])!.day)], highlight: days.length - 1),
           ])),
+          const RewardedRestCard(),
           Stats([(n(p['sessions']), t('Guided sessions', 'গাইডেড সেশন')), (p['steps'] == null ? '–' : n(p['steps']), t('Steps a day', 'দিনে স্টেপ')), (n(p['badges']), t('Badges', 'ব্যাজ'))]),
           Sec(t('Tasks done by area', 'দিক অনুযায়ী শেষ কাজ')),
           Box(child: Column(children: [
@@ -430,6 +432,7 @@ class ProgressScreen extends ConsumerWidget {
             ])),
           ])),
           Btn(t('Share my progress', 'অগ্রগতি শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'STREAK', {'streak': p['streak'], 'score': p['avgScore']}, t('${p['streak']} days in a row on DayScore!', 'DayScore-এ টানা ${n(p['streak'])} দিন!'))),
+          const AdBanner('PROGRESS_NATIVE'),
         ]);
       });
 }

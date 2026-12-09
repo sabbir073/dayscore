@@ -307,7 +307,7 @@ export class LifeOsController {
     if (Date.now() - user.createdAt.getTime() < (cfg.firstDays ?? 7) * 86_400_000) return no('NEW_USER');
     if (hp?.ageBand === 'UNDER_18') return no('MINOR');
     if (shown >= (cfg.maxPerDay ?? 3)) return no('CAP');
-    return { show: true, unit: placement };
+    return { show: true, unit: placement, units: cfg.units ?? null };
   }
   @Post('ads/impression') async impression(@Uid() uid: string, @Body() b: { placement: string; rewarded?: boolean }) {
     return this.db.adImpression.create({ data: { userId: uid, placement: b.placement, rewarded: !!b.rewarded, date: toDate(await this.p2.today(uid)) } });

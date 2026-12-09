@@ -3,7 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
+import '../core/steps.dart';
+import 'package:flutter_map/flutter_map.dart' show MapController;
+import 'package:latlong2/latlong.dart' show LatLng;
+
 import '../ui/kit.dart';
+import '../ui/route_map.dart';
 import '../ui/more.dart';
 
 // ---- Guided routines library (Phase 2 Part 4) ----------------------------------------------------------------------
@@ -288,32 +293,63 @@ class MilestonesScreen extends ConsumerWidget {
 
 // ---- Fitness v2: steps, run, gym (Part 13) -------------------------------------------------------------------------
 
-class StepsScreen extends ConsumerWidget {
+class StepsScreen extends ConsumerStatefulWidget {
   const StepsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/fitness', (f) {
-        final today = f['today'] as Map?;
-        final days = (f['steps'] as List);
-        final steps = num0(today?['steps']).toInt(), goal = num0(today?['goal'] ?? 6000).toInt();
+  ConsumerState<StepsScreen> createState() => _StepsState();
+}
+
+class _StepsState extends ConsumerState<StepsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final c = ref.read(stepCounterProvider);
+    Future.microtask(() async {
+      await c.start();
+      await c.send();
+      if (mounted) ref.reload(['/fitness']);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final counter = ref.watch(stepCounterProvider);
+    return Load('/fitness', (f) {
+      final today = f['today'] as Map?;
+      final days = (f['steps'] as List);
+      final goal = num0(today?['goal'] ?? 6000).toInt();
+      return ValueListenableBuilder<int?>(valueListenable: counter.today, builder: (context, live, _) {
+        final steps = [num0(today?['steps']).toInt(), live ?? 0].reduce((a, b) => a > b ? a : b);
+        final auto = counter.supported && !counter.denied;
         return Screen(back: true, title: t('Steps', 'স্টেপ'), children: [
           Box(child: Column(children: [
             Tx(n(steps), (ty) => ty.display), Tx(t('of ${n(goal)} today', 'আজ ${n(goal)}-এর মধ্যে'), (ty) => ty.bodyM, color: context.ds.text2), gap12,
             Bar((steps / (goal == 0 ? 1 : goal)).clamp(0, 1).toDouble(), h: 12), gap8,
-            Tx(t('About ${(num0(today?['distanceM']) / 1000).toStringAsFixed(1)} km', 'প্রায় ${n((num0(today?['distanceM']) / 1000).toStringAsFixed(1))} কিমি'), (ty) => ty.caption, color: context.ds.text2),
+            Tx(t('About ${(steps * 0.75 / 1000).toStringAsFixed(1)} km', 'প্রায় ${n((steps * 0.75 / 1000).toStringAsFixed(1))} কিমি'), (ty) => ty.caption, color: context.ds.text2),
           ])),
           if (days.isNotEmpty) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Last 2 weeks', 'গত ২ সপ্তাহ'), (ty) => ty.titleS), gap12,
             Bars([for (final d in days) (num0(d['steps']) / (goal == 0 ? 1 : goal)).clamp(0, 1.5).toDouble() / 1.5], [for (final d in days) n(parseDay(d['date'])?.day ?? '')], highlight: days.length - 1),
           ])),
-          NoteCard(t('Counting steps', 'স্টেপ গোনা'), t('Type the number from your phone’s health app or watch. Automatic counting comes in a later update.', 'ফোনের হেলথ অ্যাপ বা ঘড়ি থেকে সংখ্যাটি লিখুন। স্বয়ংক্রিয় গণনা পরের আপডেটে আসবে।'), icon: LucideIcons.footprints),
+          if (auto)
+            NoteCard(t('Counting on its own', 'নিজে থেকেই গোনা হচ্ছে'), t('Your phone counts your steps while it is with you. Steps walked before you first opened DayScore today may be missing; you can type a higher number below.', 'ফোন সঙ্গে থাকলে স্টেপ নিজে থেকেই গোনা হয়। আজ DayScore প্রথম খোলার আগের স্টেপ বাদ পড়তে পারে; নিচে বেশি সংখ্যাটি লিখে দিতে পারেন।'), icon: LucideIcons.footprints)
+          else if (counter.supported)
+            NoteCard(t('Turn on step counting', 'স্টেপ গোনা চালু করুন'), t('Allow “Physical activity” so DayScore can count your steps. Or type the number yourself.', '“শারীরিক কার্যকলাপ” অনুমতি দিন, তাহলে DayScore স্টেপ গুনবে। অথবা নিজে সংখ্যা লিখুন।'), icon: LucideIcons.footprints, foot: t('Tap to allow', 'অনুমতি দিতে ট্যাপ করুন'), onTap: () async {
+              await counter.start(ask: true);
+              if (mounted) setState(() {});
+            })
+          else
+            NoteCard(t('Counting steps', 'স্টেপ গোনা'), t('Steps are counted on the phone app. Here you can type the number from your phone or watch.', 'ফোনের অ্যাপে স্টেপ নিজে থেকে গোনা হয়। এখানে ফোন বা ঘড়ির সংখ্যাটি লিখতে পারেন।'), icon: LucideIcons.footprints),
         ], bottom: [
-          Btn(t('Enter today’s steps', 'আজকের স্টেপ লিখুন'), icon: LucideIcons.pencil, onTap: () async {
+          Btn(t('Enter today’s steps', 'আজকের স্টেপ লিখুন'), kind: auto ? BtnKind.secondary : BtnKind.primary, icon: LucideIcons.pencil, onTap: () async {
             final v = await askFields(context, t('Today’s steps', 'আজকের স্টেপ'), [(t('Steps', 'স্টেপ'), TextInputType.number), (t('Daily goal', 'দৈনিক লক্ষ্য'), TextInputType.number)], initial: ['${steps == 0 ? '' : steps}', '$goal']);
             if (v == null || !context.mounted) return;
             if (await attempt(context, () => ref.api.post('/steps', {'steps': int.tryParse(v[0]) ?? 0, 'goal': int.tryParse(v[1]) ?? goal, 'source': 'MANUAL'}))) ref.reload(['/fitness', '/home', '/milestones']);
           }),
         ]);
       });
+    });
+  }
 }
 
 class RunScreen extends ConsumerStatefulWidget {
@@ -328,6 +364,8 @@ class _RunState extends ConsumerState<RunScreen> {
   double meters = 0;
   final splits = <int>[];
   final route = <List<double>>[];
+  final mapCtl = MapController();
+  bool mapReady = false;
   Position? last;
   Timer? timer;
   StreamSubscription<Position>? sub;
@@ -373,6 +411,11 @@ class _RunState extends ConsumerState<RunScreen> {
     }
     last = p;
     if (route.length < 2000) route.add([double.parse(p.latitude.toStringAsFixed(5)), double.parse(p.longitude.toStringAsFixed(5))]);
+    if (mapReady) {
+      try {
+        mapCtl.move(LatLng(p.latitude, p.longitude), mapCtl.camera.zoom);
+      } catch (_) {}
+    }
     setState(() {});
   }
 
@@ -397,9 +440,17 @@ class _RunState extends ConsumerState<RunScreen> {
     }
   }
 
+  void _showRun(BuildContext context, Map x) => showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: context.ds.surface, showDragHandle: true,
+      builder: (c) => Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 28), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Tx(relDay(parseDay(x['date'])!), (ty) => ty.titleM), gap12,
+            RouteMap(x['route'] as List, h: 300), gap16,
+            Stats([(n((num0(x['distanceM']) / 1000).toStringAsFixed(2)), t('km', 'কিমি')), (minSec(x['durationSec']), t('Time', 'সময়')), (x['avgPaceSec'] == null ? '–' : minSec(x['avgPaceSec']), t('min / km', 'মিনিট / কিমি'))]),
+          ])));
+
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
+    if (route.isNotEmpty && !mapReady) WidgetsBinding.instance.addPostFrameCallback((_) => mapReady = true);
     final km = meters / 1000;
     final pace = km > 0.05 ? (sec / km).round() : 0;
     if (!running) {
@@ -411,8 +462,9 @@ class _RunState extends ConsumerState<RunScreen> {
           if (runs.isNotEmpty) ...[
             Sec(t('Recent', 'সাম্প্রতিক')),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-              for (final x in runs) RowTile('${n((num0(x['distanceM']) / 1000).toStringAsFixed(2))} ${t('km', 'কিমি')} · ${minSec(x['durationSec'])}', icon: LucideIcons.footprints,
-                  sub: '${relDay(parseDay(x['date'])!)} · ${x['avgPaceSec'] == null ? '' : '${minSec(x['avgPaceSec'])} /${t('km', 'কিমি')}'}'),
+              for (final x in runs) RowTile('${n((num0(x['distanceM']) / 1000).toStringAsFixed(2))} ${t('km', 'কিমি')} · ${minSec(x['durationSec'])}', icon: (x['route'] as List?)?.isNotEmpty == true ? LucideIcons.map : LucideIcons.footprints,
+                  sub: '${relDay(parseDay(x['date'])!)} · ${x['avgPaceSec'] == null ? '' : '${minSec(x['avgPaceSec'])} /${t('km', 'কিমি')}'}', chev: (x['route'] as List?)?.isNotEmpty == true,
+                  onTap: (x['route'] as List?)?.isNotEmpty == true ? () => _showRun(context, x) : null),
             ])),
           ],
         ], bottom: [Btn(t('Start', 'শুরু করুন'), icon: LucideIcons.play, onTap: start)]);
@@ -420,6 +472,7 @@ class _RunState extends ConsumerState<RunScreen> {
     }
     return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Tx(paused ? t('Paused', 'বিরতি') : t('Moving', 'চলছে'), (ty) => ty.titleM, align: TextAlign.center),
+      if (route.isNotEmpty) ...[gap16, RouteMap(route, h: 200, follow: true, controller: mapCtl)],
       const Spacer(),
       Tx(minSec(sec), (ty) => ty.display.copyWith(fontSize: 64), align: TextAlign.center), gap24,
       Stats([(n(km.toStringAsFixed(2)), t('km', 'কিমি')), (pace == 0 ? '–' : minSec(pace), t('min / km', 'মিনিট / কিমি')), (n(splits.length), t('Splits', 'স্প্লিট'))], colored: true),

@@ -137,7 +137,7 @@ export class GuidedController {
     const steps = Math.max(0, Math.min(100_000, Math.round(Number(b.steps))));
     const key = { userId_date: { userId: uid, date: toDate(date) } };
     const old = await this.db.stepDay.findUnique({ where: key });
-    const row = await this.db.stepDay.upsert({ where: key, create: { userId: uid, date: toDate(date), steps, distanceM: Math.round(steps * 0.75), source: b.source ?? 'MANUAL', goal: b.goal ?? 6000 }, update: { steps: Math.max(old?.steps ?? 0, steps), distanceM: Math.round(Math.max(old?.steps ?? 0, steps) * 0.75), ...(b.goal ? { goal: b.goal } : {}) } });
+    const row = await this.db.stepDay.upsert({ where: key, create: { userId: uid, date: toDate(date), steps, distanceM: Math.round(steps * 0.75), source: b.source ?? 'MANUAL', goal: b.goal ?? 6000 }, update: { steps: Math.max(old?.steps ?? 0, steps), ...(steps > (old?.steps ?? 0) && b.source ? { source: b.source } : {}), distanceM: Math.round(Math.max(old?.steps ?? 0, steps) * 0.75), ...(b.goal ? { goal: b.goal } : {}) } });
     const earned = row.steps >= 10_000 ? await this.p2.award(uid, ['STEPS_10K']) : [];
     return { ...row, date, earned };
   }

@@ -1,3 +1,4 @@
+import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'tasks.dart';
 
@@ -229,11 +230,11 @@ class _Home extends ConsumerWidget {
           gap16,
           Expanded(child: tasks),
         ]),
-        areas, ?surveyCard, lessonCard,
+        areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
       ]);
     }
     return Screen(onRefresh: refresh, top: header, children: [
-      const Img('art-home', h: 130, radius: 24), ...banners, scoreCard, ?circleRow, moodRow, weekRow, ?nextCard, ?msgCard, tasks, areas, ?surveyCard, lessonCard,
+      const Img('art-home', h: 130, radius: 24), ...banners, scoreCard, ?circleRow, moodRow, weekRow, ?nextCard, ?msgCard, tasks, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
     ]);
   }
 }
