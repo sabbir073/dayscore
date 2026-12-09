@@ -11,7 +11,8 @@ val keyProps = Properties().apply { rootProject.file("key.properties").takeIf { 
 
 android {
     namespace = "app.dayscore.dayscore"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler 13 needs API 37 to compile against; targetSdk stays on the Flutter default.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
