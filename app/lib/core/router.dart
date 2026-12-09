@@ -15,6 +15,8 @@ import '../screens/me.dart';
 import '../screens/money2.dart';
 import '../screens/onboarding.dart';
 import '../screens/player.dart';
+import '../screens/player3.dart';
+import '../screens/journey.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
 import '../screens/social.dart';
@@ -29,7 +31,7 @@ final _shell = GlobalKey<NavigatorState>();
 /// Which bottom tab is lit for a given page.
 int tabFor(String loc) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
-  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/steps', '/run', '/gym'])) return 1;
+  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
   if (p(['/companion'])) return 2;
   if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
   if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress'])) return 4;
@@ -141,6 +143,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Phase 2: guided routines and fitness
           inner('/routines', (s) => RoutinesScreen(type: q(s, 'type'))),
           inner('/milestones', (_) => const MilestonesScreen()),
+          inner('/journey', (_) => const JourneyScreen()),
           inner('/steps', (_) => const StepsScreen()),
           inner('/gym', (_) => const GymScreen()),
           // Phase 2: health and food

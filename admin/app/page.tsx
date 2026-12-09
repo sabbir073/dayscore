@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REVIEWERS, Session, api, getSession, signIn, signOut } from '@/lib/api';
 import { FeaturesPage } from './p3/features';
 import { IntegrationsPage } from './p3/integrations';
+import { AnimationsPage } from './p3/animations';
 import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
 
 
@@ -20,6 +21,7 @@ const PAGES: Page[] = [
   { key: 'messages', label: ['Companion messages', 'সঙ্গীর বার্তা'], icon: Sparkles, content: 'messages', sub: ['Short notes shown on the Home screen.', 'হোম স্ক্রিনে দেখানো ছোট বার্তা।'], filter: { field: 'moment', values: ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'LOW_SCORE'] } },
   { reviewer: true, key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
   { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
+  { reviewer: true, key: 'animations', label: ['Exercise animations', 'ব্যায়ামের অ্যানিমেশন'], icon: PlayCircle },
   { key: 'activities', label: ['Activity library', 'অ্যাক্টিভিটি'], icon: Flame, content: 'activities', sub: ['Single moves, breaths and prayer steps used by routines.', 'রুটিনে ব্যবহৃত একক নড়াচড়া, শ্বাস ও নামাজের ধাপ।'], filter: { field: 'kind', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'foods', label: ['Food library', 'খাবারের তালিকা'], icon: Apple, content: 'foods', sub: ['Bangladeshi foods with nutrition per 100 g and condition tags.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি ও রোগভিত্তিক ট্যাগ।'], filter: { field: 'group', values: ['GRAIN', 'PULSE', 'VEGETABLE', 'LEAFY', 'FRUIT', 'FISH', 'MEAT', 'EGG_DAIRY', 'DISH', 'SNACK', 'SWEET', 'DRINK'] } },
   { key: 'conditions', label: ['Health rules', 'স্বাস্থ্য নিয়ম'], icon: HeartPulse, content: 'conditions', sub: ['What the app changes for each condition. Must be approved by a medical reviewer.', 'প্রতিটি রোগে অ্যাপ কী বদলায়। চিকিৎসা-যাচাইকারীর অনুমোদন লাগবে।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
@@ -40,6 +42,7 @@ const MORE: [string, [string, string]][] = [
   ['reading-plans', ['Reading plans', 'পড়ার পরিকল্পনা']], ['festivals', ['Festivals', 'উৎসব']], ['articles', ['Self-care articles', 'নিজের যত্নের লেখা']], ['quotes', ['Quotes', 'উক্তি']],
   ['areas', ['Life areas', 'জীবনের দিক']], ['routine-templates', ['Daily routines', 'দৈনিক রুটিন']], ['list-templates', ['Lists and chores', 'তালিকা ও কাজ']], ['bazar-staples', ['Bazar staples', 'বাজারের জিনিস']],
   ['milestones', ['Milestone rules', 'মাইলস্টোন নিয়ম']], ['share-templates', ['Share cards', 'শেয়ার কার্ড']],
+  ['progression-chains', ['Progression chains', 'অগ্রগতির ধারা']], ['chain-steps', ['Chain levels', 'ধারার লেভেল']], ['goal-ceilings', ['Goal ceilings and limits', 'লক্ষ্যের সীমা']], ['habit-tracks', ['Habit journeys', 'অভ্যাসের যাত্রা']],
 ];
 
 // ---- Sign in --------------------------------------------------------------------------------------------------------
@@ -368,6 +371,7 @@ export default function Admin() {
         {p.key === 'review' && <Review toast={toast} />}
         {p.key === 'integrations' && <IntegrationsPage toast={toast} />}
         {p.key === 'features' && <FeaturesPage me={session.user} toast={toast} />}
+        {p.key === 'animations' && <AnimationsPage toast={toast} />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}
       </main>
