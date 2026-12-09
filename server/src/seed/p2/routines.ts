@@ -107,6 +107,49 @@ routines.push(
   r('quiet-evening', 'BREATHING', ['Quiet evening moment', 'সন্ধ্যার নীরব মুহূর্ত'], ['Gratitude and a calm breath.', 'কৃতজ্ঞতা ও শান্ত শ্বাস।'], 'BEGINNER', ['MIND'], ['quiet-gratitude', 'breath-4-6'], { religionCode: 'NONE' }),
 );
 
+// ---- Faith v2 starter sets (Part 17.2 M16): 10 routines per tradition, each with a full morning and evening routine ---------------
+const H = { religionCode: 'HINDUISM' }, B = { religionCode: 'BUDDHISM' }, C = { religionCode: 'CHRISTIANITY' }, N = { religionCode: 'NONE' }, I = { religionCode: 'ISLAM' };
+routines.push(
+  r('adhkar-morning-full', 'PRAYER', ['Morning adhkar, complete', 'সকালের পূর্ণ আজকার'], ['The main morning remembrances with counters.', 'কাউন্টারসহ সকালের প্রধান জিকিরগুলো।'], 'BEGINNER', ['PRAYER'],
+    ['wake-alhamdulillah', 'ayat-kursi', 'sayyidul-istighfar', 'asbahna-mulk', 'allahumma-bika-asbahna', 'bismillah-protection', 'radeetu-billah', 'afini-fi-badani', 'hasbiyallah', 'adada-khalqihi', 'subhanallah-wabihamdihi'], I),
+  r('adhkar-evening-full', 'PRAYER', ['Evening adhkar, complete', 'সন্ধ্যার পূর্ণ আজকার'], ['The main evening remembrances with counters.', 'কাউন্টারসহ সন্ধ্যার প্রধান জিকিরগুলো।'], 'BEGINNER', ['PRAYER'],
+    ['ayat-kursi', 'sayyidul-istighfar', 'evening-adhkar', 'audhu-kalimat', 'bismillah-protection', 'radeetu-billah', 'afini-fi-badani', 'hasbiyallah', 'afiyah-dunya-akhirah'], I),
+  r('before-sleep-sunnah', 'PRAYER', ['Before sleep', 'ঘুমের আগে'], ['Al-Mulk, the last verses of Al-Baqarah and tasbih.', 'সূরা মুলক, বাকারার শেষ আয়াত ও তাসবিহ।'], 'BEGINNER', ['PRAYER'], ['mulk-before-sleep', 'baqarah-last-two', 'sleep-tasbih'], I),
+  r('daily-dhikr-100', 'PRAYER', ['Daily hundreds', 'দৈনিক একশো'], ['Istighfar and tasbih a hundred times each, spread over the day.', 'ইস্তিগফার ও তাসবিহ একশো বার করে, সারা দিনে।'], 'BEGINNER', ['PRAYER'], ['istighfar-100', 'subhanallah-wabihamdihi', 'la-hawla', 'subhanallahil-azim'], I),
+  r('hindu-surya-morning', 'PRAYER', ['Surya arghya and Om', 'সূর্য অর্ঘ্য ও ওঁ'], ['Water to the sun, then Om chanting.', 'সূর্যকে জল, তারপর ওঁ জপ।'], 'BEGINNER', ['PRAYER'], ['hindu-surya', 'hindu-om'], H),
+  r('hindu-tulsi-evening', 'PRAYER', ['Tulsi and sandhya', 'তুলসী ও সন্ধ্যা'], ['Lamp at the tulsi and evening pranam.', 'তুলসীতলায় প্রদীপ ও সন্ধ্যা প্রণাম।'], 'BEGINNER', ['PRAYER'], ['hindu-tulsi', 'hindu-sandhya'], H),
+  r('hindu-mahamrityunjaya', 'PRAYER', ['Mahamrityunjaya × 11', 'মহামৃত্যুঞ্জয় × ১১'], ['A prayer for wellbeing with the counter.', 'কাউন্টারসহ কল্যাণের প্রার্থনা।'], 'BEGINNER', ['PRAYER'], ['hindu-mahamrityunjaya'], H),
+  r('hindu-peace', 'PRAYER', ['Peace prayer', 'শান্তির প্রার্থনা'], ['Om and the shanti mantra.', 'ওঁ ও শান্তি মন্ত্র।'], 'BEGINNER', ['PRAYER'], ['hindu-om', 'hindu-shanti'], H),
+  r('hindu-gita-reflection', 'PRAYER', ['Gita and reflection', 'গীতা ও ভাবনা'], ['A verse and a quiet minute.', 'একটি শ্লোক ও এক মিনিট নীরবতা।'], 'BEGINNER', ['PRAYER'], ['hindu-gita', 'quiet-reflection'], H),
+  r('hindu-japa-108', 'PRAYER', ['Japa, 108', 'জপ, ১০৮'], ['One full mala with the counter.', 'কাউন্টারে এক মালা।'], 'BEGINNER', ['PRAYER'], [{ itemSlug: 'hindu-japa', count: 108 }], H),
+  r('hindu-morning-full', 'PRAYER', ['Full morning puja', 'পূর্ণ সকালের পূজা'], ['Sankalp, lamp, sun, Gayatri and Gita.', 'সংকল্প, প্রদীপ, সূর্য, গায়ত্রী ও গীতা।'], 'BEGINNER', ['PRAYER'], ['hindu-sankalp', 'hindu-diya', 'hindu-surya', 'hindu-gayatri', 'hindu-gita'], H),
+  r('hindu-evening-full', 'PRAYER', ['Full evening prayer', 'পূর্ণ সন্ধ্যার প্রার্থনা'], ['Tulsi, aarti, japa and peace mantra.', 'তুলসী, আরতি, জপ ও শান্তি মন্ত্র।'], 'BEGINNER', ['PRAYER'], ['hindu-tulsi', 'hindu-sandhya', 'hindu-aarti', 'hindu-japa', 'hindu-shanti'], H),
+  r('buddhist-homage', 'PRAYER', ['Homage and bows', 'বন্দনা ও প্রণাম'], ['Namo tassa and three bows.', 'নমো তস্স ও তিনবার প্রণাম।'], 'BEGINNER', ['PRAYER'], ['buddhist-bows', 'buddhist-vandana'], B),
+  r('buddhist-walking-10', 'PRAYER', ['Walking meditation', 'চংক্রমণ'], ['Ten quiet minutes of mindful walking.', 'সচেতন হাঁটার দশ মিনিট।'], 'BEGINNER', ['PRAYER'], [{ itemSlug: 'buddhist-walking', durationSec: 600 }], B),
+  r('buddhist-anapana-10', 'PRAYER', ['Mindful breathing', 'আনাপানসতি'], ['Ten minutes with the breath.', 'শ্বাসের সাথে দশ মিনিট।'], 'BEGINNER', ['PRAYER'], [{ itemSlug: 'buddhist-anapana', durationSec: 600 }], B),
+  r('buddhist-metta-full', 'PRAYER', ['Loving-kindness', 'মৈত্রী ভাবনা'], ['Homage, metta and sharing merit.', 'বন্দনা, মৈত্রী ও পুণ্য দান।'], 'BEGINNER', ['PRAYER'], ['buddhist-vandana', 'metta', 'buddhist-merit'], B),
+  r('buddhist-meal', 'PRAYER', ['Mindful meal', 'সচেতন খাওয়া'], ['A reflection before eating.', 'খাওয়ার আগে একটি ভাবনা।'], 'BEGINNER', ['PRAYER'], ['buddhist-meal-reflection'], B),
+  r('buddhist-morning-full', 'PRAYER', ['Full morning practice', 'পূর্ণ সকালের অনুশীলন'], ['Bows, homage, refuges, precepts and breathing.', 'প্রণাম, বন্দনা, ত্রিশরণ, পঞ্চশীল ও শ্বাস।'], 'BEGINNER', ['PRAYER'], ['buddhist-bows', 'buddhist-vandana', 'buddhist-refuge', 'buddhist-precepts', 'buddhist-anapana'], B),
+  r('buddhist-evening-full', 'PRAYER', ['Full evening practice', 'পূর্ণ সন্ধ্যার অনুশীলন'], ['Homage, a verse, metta and merit.', 'বন্দনা, গাথা, মৈত্রী ও পুণ্য দান।'], 'BEGINNER', ['PRAYER'], ['buddhist-vandana', 'buddhist-dhammapada', 'metta', 'buddhist-merit'], B),
+  r('buddhist-night', 'PRAYER', ['Before sleep', 'ঘুমের আগে'], ['Breathing and sharing merit.', 'শ্বাস ও পুণ্য দান।'], 'BEGINNER', ['PRAYER'], ['buddhist-anapana', 'buddhist-merit'], B),
+  r('christian-psalm-morning', 'PRAYER', ['Morning offering and Psalm 23', 'সকালের নিবেদন ও গীত ২৩'], ['Offer the day, then read a psalm.', 'দিন নিবেদন, তারপর একটি গীত।'], 'BEGINNER', ['PRAYER'], ['christian-morning-offering', 'christian-psalm23'], C),
+  r('christian-bible-daily', 'PRAYER', ['Daily Bible reading', 'প্রতিদিনের বাইবেল পাঠ'], ['One chapter and one line to keep.', 'একটি অধ্যায় ও মনে রাখার একটি লাইন।'], 'BEGINNER', ['PRAYER'], ['christian-bible-reading'], C),
+  r('christian-examen-evening', 'PRAYER', ['Evening examen', 'সন্ধ্যার আত্মপরীক্ষা'], ['A quiet review of the day.', 'দিনের নীরব পর্যালোচনা।'], 'BEGINNER', ['PRAYER'], ['christian-examen'], C),
+  r('christian-intercession', 'PRAYER', ['Praying for others', 'অন্যের জন্য প্রার্থনা'], ['Three names, then the Lord’s Prayer.', 'তিনটি নাম, তারপর প্রভুর প্রার্থনা।'], 'BEGINNER', ['PRAYER'], ['christian-intercession', 'christian-lords-prayer'], C),
+  r('christian-night', 'PRAYER', ['Night prayer', 'রাতের প্রার্থনা'], ['Thanks and rest.', 'ধন্যবাদ ও বিশ্রাম।'], 'BEGINNER', ['PRAYER'], ['christian-night-prayer'], C),
+  r('christian-grace', 'PRAYER', ['Grace at meals', 'খাবারের আগে প্রার্থনা'], ['A short thanksgiving before eating.', 'খাওয়ার আগে ছোট ধন্যবাদ।'], 'BEGINNER', ['PRAYER'], ['christian-grace'], C),
+  r('christian-morning-full', 'PRAYER', ['Full morning prayer', 'পূর্ণ সকালের প্রার্থনা'], ['Offering, Lord’s Prayer, verse and intercession.', 'নিবেদন, প্রভুর প্রার্থনা, পদ ও অন্যের জন্য প্রার্থনা।'], 'BEGINNER', ['PRAYER'], ['christian-morning-offering', 'christian-lords-prayer', 'christian-verse', 'christian-intercession'], C),
+  r('christian-evening-full', 'PRAYER', ['Full evening prayer', 'পূর্ণ সন্ধ্যার প্রার্থনা'], ['Examen, rosary decade and night prayer.', 'আত্মপরীক্ষা, জপমালার এক দশক ও রাতের প্রার্থনা।'], 'BEGINNER', ['PRAYER'], ['christian-examen', 'christian-rosary', 'christian-night-prayer'], C),
+  r('quiet-intention-morning', 'BREATHING', ['Morning intention', 'সকালের লক্ষ্য'], ['Belly breathing and one word for the day.', 'পেটের শ্বাস ও দিনের একটি শব্দ।'], 'BEGINNER', ['MIND'], ['belly-breathing', 'quiet-intention'], N),
+  r('quiet-three-good-evening', 'BREATHING', ['Three good things', 'তিনটি ভালো জিনিস'], ['Notice what went well today.', 'আজ কী ভালো হলো তা লক্ষ্য করুন।'], 'BEGINNER', ['MIND'], ['quiet-three-good', 'breath-4-6'], N),
+  r('quiet-wind-down', 'BREATHING', ['Wind down for sleep', 'ঘুমের প্রস্তুতি'], ['Screens off, muscles relaxed, slow breath.', 'স্ক্রিন বন্ধ, পেশি শিথিল, ধীর শ্বাস।'], 'BEGINNER', ['MIND'], ['quiet-digital-sunset', 'quiet-body-relax', 'breath-4-6'], N),
+  r('quiet-kindness-day', 'BREATHING', ['A kind day', 'দয়ার একটি দিন'], ['Choose one kind act and breathe.', 'একটি দয়ার কাজ বাছুন, শ্বাস নিন।'], 'BEGINNER', ['MIND'], ['quiet-kindness', 'belly-breathing'], N),
+  r('quiet-nature-break', 'BREATHING', ['Nature break', 'প্রকৃতির বিরতি'], ['One minute outside, one minute breathing.', 'এক মিনিট বাইরে, এক মিনিট শ্বাস।'], 'BEGINNER', ['MIND'], ['quiet-nature', 'box-breathing'], N),
+  r('quiet-plan-evening', 'BREATHING', ['Plan tomorrow', 'আগামীকালের পরিকল্পনা'], ['Three tasks, then a calm breath.', 'তিনটি কাজ, তারপর শান্ত শ্বাস।'], 'BEGINNER', ['MIND'], ['quiet-plan-tomorrow', 'breath-4-6'], N),
+  r('quiet-morning-full', 'BREATHING', ['Full quiet morning', 'পূর্ণ নীরব সকাল'], ['Breathing, intention and a minute with nature.', 'শ্বাস, লক্ষ্য ও প্রকৃতির সাথে এক মিনিট।'], 'BEGINNER', ['MIND'], ['box-breathing', 'quiet-intention', 'quiet-nature', 'quiet-gratitude'], N),
+  r('quiet-evening-full', 'BREATHING', ['Full quiet evening', 'পূর্ণ নীরব সন্ধ্যা'], ['Three good things, plan, relax.', 'তিনটি ভালো জিনিস, পরিকল্পনা, শিথিলতা।'], 'BEGINNER', ['MIND'], ['quiet-three-good', 'quiet-plan-tomorrow', 'quiet-body-relax', 'body-scan'], N),
+);
+
 // ---- Programs: sequences of routines with rest days, plus a lighter Ramadan variant of each ----------------------------------
 export type ProgramRow = {
   id: string; slug: string; category: string; title: L; summary: L; durationDays: number; minutes: number; level: string; imageKey: string; audience: string;

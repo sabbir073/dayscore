@@ -312,4 +312,7 @@ const OTHER: ActivityRow[] = [
   fx('quiet-reflection', 'NONE', ['Reflection prompt', 'ভাবনার প্রশ্ন'], [['Ask yourself: what matters most to me today?', 'নিজেকে জিজ্ঞেস করুন: আজ আমার কাছে সবচেয়ে জরুরি কী?'], ['Sit with the answer for a minute.', 'উত্তর নিয়ে এক মিনিট বসুন।']], ['A pause to choose your direction.', 'দিক ঠিক করার এক মুহূর্ত।'], 'Reflective practice'),
 ];
 
-export const activities: ActivityRow[] = [...E, ...BR, ...FACE, ...KIDS, ...PRAYER, ...OTHER];
+import { moreActivities } from './actpack';
+const BASE = [...E, ...BR, ...FACE, ...KIDS, ...PRAYER, ...OTHER];
+const known = new Set(BASE.map((a) => a.slug));
+export const activities: ActivityRow[] = [...BASE, ...moreActivities.filter((a) => !known.has(a.slug))];
