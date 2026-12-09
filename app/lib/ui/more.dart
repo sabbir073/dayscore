@@ -107,3 +107,26 @@ Future<void> shareCard(BuildContext context, WidgetRef ref, String type, Map<Str
 }
 
 String minSec(int s) => '${n(s ~/ 60)}:${n((s % 60).toString().padLeft(2, '0'))}';
+
+/// Shown on health and faith content a qualified person has not checked yet (owner decision 2026-12-09:
+/// show it now with a clear note; admin marks it reviewed from the review queue).
+class ReviewNote extends StatelessWidget {
+  const ReviewNote({super.key, this.faith = false, this.compact = false});
+  final bool faith, compact;
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    final text = faith
+        ? t('Waiting for review by a qualified scholar. If you are unsure, please check with your imam or teacher.', 'যোগ্য আলেমের যাচাইয়ের অপেক্ষায়। সন্দেহ হলে আপনার ইমাম বা শিক্ষকের কাছে মিলিয়ে নিন।')
+        : t('General guidance, not medical advice. Waiting for a doctor’s review. Follow your own doctor first.', 'সাধারণ পরামর্শ, চিকিৎসা পরামর্শ নয়। ডাক্তারের যাচাইয়ের অপেক্ষায়। আগে নিজের ডাক্তারের কথা মানুন।');
+    if (compact) return Tag(t('Pending review', 'যাচাই বাকি'), i: 3);
+    return Container(
+      width: double.infinity, padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: ds.warningSoft, borderRadius: BorderRadius.circular(14)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(LucideIcons.info, size: 18, color: ds.text), gap8,
+        Expanded(child: Tx(text, (ty) => ty.caption, color: ds.text)),
+      ]),
+    );
+  }
+}

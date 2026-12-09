@@ -118,7 +118,7 @@ class HealthPlanScreen extends ConsumerWidget {
             Icon(p['level'] == 'GREEN' ? LucideIcons.shieldCheck : LucideIcons.shield, color: p['level'] == 'RED' ? Ds.danger : null), gap12,
             Expanded(child: Tx(p['level'] == 'GREEN' ? t('No special limits. Keep the basics.', 'বিশেষ সীমা নেই। মৌলিক অভ্যাস চালিয়ে যান।') : t('Your plan is adjusted for your health.', 'আপনার স্বাস্থ্য অনুযায়ী প্ল্যান বদলানো হয়েছে।'), (ty) => ty.label)),
           ])),
-          if (p['reviewed'] != true) Tx(t('These rules are general and still waiting for a doctor’s review.', 'এই নিয়মগুলো সাধারণ, এখনো ডাক্তারের যাচাইয়ের অপেক্ষায়।'), (ty) => ty.caption, color: ds.text2),
+          if (p['reviewed'] != true) const ReviewNote(),
           Box(onTap: () async { await ref.api.post('/health/sick', {'sick': p['sick'] != true}); ref.reload(['/health/plan', '/home']); }, child: Row(children: [
             const IconBadge(LucideIcons.thermometer), gap12,
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t('I feel unwell today', 'আজ শরীর ভালো নেই'), (ty) => ty.label), Tx(t('Exercise is paused and the day turns gentle.', 'ব্যায়াম বন্ধ থাকবে, দিন হালকা হবে।'), (ty) => ty.caption, color: ds.text2)])),
@@ -184,6 +184,7 @@ class _FoodLibState extends ConsumerState<FoodLibraryScreen> {
         final s = q.text.trim().toLowerCase();
         final list = all.where((x) => (group == 'ALL' || x['group'] == group) && (s.isEmpty || '${x['id']} ${(x['name'] as Map).values.join(' ')} ${(x['synonyms'] as List).join(' ')}'.toLowerCase().contains(s))).toList();
         return Screen(back: true, title: t('Food library', 'খাবারের তালিকা'), sub: t('Bangladeshi foods with nutrition per 100 g.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি।'), actionIcon: LucideIcons.notebookPen, onAction: () => context.push('/food/log'), children: [
+          if (all.any((x) => x['reviewedById'] == null)) const ReviewNote(),
           Field(t('Search', 'খুঁজুন'), q, hint: t('rice, dal, ilish…', 'ভাত, ডাল, ইলিশ…'), onChanged: (_) => setState(() {})),
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
             for (final g in groups) Padding(padding: const EdgeInsets.only(right: 8), child: Pill(g == 'ALL' ? t('All', 'সব') : g[0] + g.substring(1).toLowerCase().replaceAll('_', ' '), selected: group == g, onTap: () => setState(() => group = g))),
@@ -225,6 +226,7 @@ class FoodItemScreen extends ConsumerWidget {
         final v = f['forYou']?['verdict'] as String?;
         String g(String k, String unit) => '${n(p[k] ?? 0)} $unit';
         return Screen(back: true, title: lx(f['name']), sub: t('Per 100 g', 'প্রতি ১০০ গ্রামে'), children: [
+          if (f['reviewedById'] == null) const ReviewNote(),
           Box(color: verdictColor(v).withValues(alpha: .12), shadow: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [Icon(v == 'AVOID' ? LucideIcons.circleX : v == 'LIMIT' ? LucideIcons.circleAlert : LucideIcons.circleCheck, color: verdictColor(v)), gap8, Tx(verdictLabel(v), (ty) => ty.titleS)]),
             for (final r in (f['forYou']?['reasons'] as List? ?? const [])) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('• ${lx(r['reason'])}', (ty) => ty.bodyM)),

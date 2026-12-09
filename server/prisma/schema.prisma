@@ -1093,6 +1093,8 @@ model Dua {
   audioKey     String?
   status       ContentStatus @default(PUBLISHED)
   sortOrder    Int           @default(0)
+  reviewedById String?
+  reviewedAt   DateTime?
 }
 
 model Festival {

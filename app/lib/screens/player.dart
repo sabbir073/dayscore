@@ -183,6 +183,7 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
     return Screen(back: true, title: lx(r!['title']), sub: lx(r!['summary']), children: [
       Img(r!['coverKey'] ?? 'art-plank', h: 170, radius: 24),
       Stats([(t('${r!['durationMin']} min', '${n(r!['durationMin'])} মিনিট'), t('Time', 'সময়')), (n(steps.length), t('Steps', 'ধাপ')), (r!['factor'] == 1 || r!['factor'] == 1.0 ? t('Normal', 'স্বাভাবিক') : '×${n(r!['factor'])}', t('Your dose', 'আপনার মাত্রা'))]),
+      if (r!['reviewed'] == false) ReviewNote(faith: r!['type'] == 'PRAYER'),
       if (safety != null && safety['level'] != 'GREEN') Box(color: red ? ds.dangerSoft : ds.warningSoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SafetyBadge(safety['level']), gap8,
         for (final x in (safety['reasons'] as List? ?? const [])) Padding(padding: const EdgeInsets.only(bottom: 4), child: Tx('• ${lx(x)}', (ty) => ty.bodyM)),

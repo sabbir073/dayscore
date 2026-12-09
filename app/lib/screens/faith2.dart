@@ -56,6 +56,7 @@ class SurahScreen extends ConsumerWidget {
         return Screen(back: true, title: lx(s['name']), sub: lx(s['meaning']), children: [
           Center(child: Text(s['nameAr'] ?? '', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 30, color: ds.brand))),
           if (n_ != 1 && n_ != 9) Center(child: Text('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 22, color: ds.text))),
+          if (ayahs.isNotEmpty && ref.watch(configProvider).value?['review']?['quranTranslation'] != true) const ReviewNote(faith: true),
           if (ayahs.isEmpty) NoteCard(t('Read the full surah', 'পুরো সূরা পড়ুন'), t('The full text of this surah opens on Quran.com with Bangla and English translation.', 'এই সূরার পুরো লেখা Quran.com-এ বাংলা ও ইংরেজি অনুবাদসহ খুলবে।'), icon: LucideIcons.externalLink,
               onTap: () => launchUrl(Uri.parse(s['external'] ?? 'https://quran.com/$n_'), mode: LaunchMode.externalApplication)),
           for (final a in ayahs) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -129,8 +130,9 @@ class _DuaBookState extends ConsumerState<DuaBookScreen> {
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
             for (final s in sits) Padding(padding: const EdgeInsets.only(right: 8), child: Pill(s == 'ALL' ? t('All', 'সব') : s[0] + s.substring(1).toLowerCase().replaceAll('_', ' '), selected: sit == s, onTap: () => setState(() => sit = s))),
           ])),
+          if (all.any((d) => d['reviewedById'] == null)) const ReviewNote(faith: true),
           for (final d in list) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Tx(lx(d['title']), (ty) => ty.titleS), gap12,
+            Row(children: [Expanded(child: Tx(lx(d['title']), (ty) => ty.titleS)), if (d['reviewedById'] == null) const ReviewNote(faith: true, compact: true)]), gap12,
             Text(d['original'] ?? '', textAlign: TextAlign.right, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 22, height: 1.8, color: ds.text)), gap8,
             if (d['translit'] != null) Tx(d['translit'], (ty) => ty.bodyM.copyWith(fontStyle: FontStyle.italic), color: ds.text2),
             gap4, Tx(lx({'en': d['en'], 'bn': d['bn']}), (ty) => ty.bodyM), gap8,

@@ -126,6 +126,7 @@ class ArticleScreen extends ConsumerWidget {
   final String id;
   @override
   Widget build(BuildContext context, WidgetRef ref) => Load('/articles/$id', (a) => Screen(back: true, title: lx(a['title']), children: [
+        if (a['reviewedById'] == null) const ReviewNote(),
         Tx(lx(a['body']), (ty) => ty.bodyL),
         for (final s in (a['sources'] as List? ?? const [])) RowTile(s['name'] ?? '', icon: LucideIcons.link, sub: s['url'], onTap: s['url'] == null ? null : () => launchUrl(Uri.parse(s['url']))),
       ]));

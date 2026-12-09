@@ -30,6 +30,8 @@ export const config2: Record<string, unknown> = {
   board: { minDays: 3, minScore: 0, windows: ['WEEK', 'MONTH'] },
   referral: { qualifyDays: 3, rewardDays: 7, monthlyCap: 10 },
   ads: { maxPerDay: 3, firstDays: 7, rewardedMax: 2, placements: ['HOME_BANNER', 'PROGRESS_NATIVE', 'REWARDED_STREAK'], units: ADS_TEST_UNITS },
+  // Turn quranTranslation on in admin once a scholar has checked the Bangla and English meanings.
+  review: { quranTranslation: false },
   nutrition: { kcalFloorWomen: 1200, kcalFloorMen: 1500, maxDeficit: 500 },
   zakat: { nisabGoldGram: 87.48, nisabSilverGram: 612.36, goldPricePerGram: 14000, silverPricePerGram: 170, rate: 0.025 },
   conditions, safety: safetySheet, savingsPresets: life.savingsPresets, occasionPresets: life.occasionPresets, routineQuiz: life.routineQuiz, identitySuggestions: life.identitySuggestions.map(([area, en, bn]) => ({ area, text: l(en, bn) })),

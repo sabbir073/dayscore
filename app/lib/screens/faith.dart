@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:adhan_dart/adhan_dart.dart';
 
 import '../ui/kit.dart';
+import '../ui/more.dart' show ReviewNote;
 import 'faith2.dart' show RamadanCard;
 import 'home.dart' show logTask;
 
@@ -168,6 +169,7 @@ class _DuasState extends ConsumerState<DuasScreen> {
           Tx(t('Short prayers for every part of the day.', 'দিনের প্রতিটি সময়ের জন্য ছোট ছোট দোয়া।'), (ty) => ty.bodyM, color: ds.text2),
           Chips([t('All', 'সব'), for (final c in cats) cn(c)], isOn: (i) => i == 0 ? cat == null : cats[i - 1] == cat, onTap: (i) => setState(() => cat = i == 0 ? null : cats[i - 1])),
           const Img('tasbih', h: 120),
+          if (all.any((d) => d['reviewedById'] == null)) const ReviewNote(faith: true),
           if (list.isEmpty) Empty(t('Nothing here yet', 'এখানে এখনো কিছু নেই'), t('More will be added after review.', 'পর্যালোচনার পর আরও যোগ হবে।')),
           for (final d in list) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(lx(d['title']), (ty) => ty.titleS), gap8,

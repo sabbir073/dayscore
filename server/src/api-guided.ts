@@ -54,6 +54,8 @@ export class GuidedController {
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
     return {
       ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null,
+      // Content not yet checked by a qualified reviewer is still shown, with a note (owner decision 2026-12-09).
+      reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
       steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null })),
     };
   }
