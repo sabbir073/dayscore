@@ -13,6 +13,8 @@ enum Role {
   MODERATOR
   ADMIN
   SUPER_ADMIN
+  REVIEWER_MEDICAL
+  REVIEWER_FAITH
 }
 
 enum PlanCode {
@@ -58,6 +60,7 @@ enum LogStatus {
 enum TxType {
   EXPENSE
   INCOME
+  TRANSFER
 }
 
 enum FaithType {
@@ -86,6 +89,25 @@ model User {
   deleteAfter  DateTime?
   createdAt    DateTime  @default(now())
   lastActiveAt DateTime  @default(now())
+
+  // Phase 2 (all additive)
+  inviteCode        String?   @unique
+  alias             String?
+  country           String    @default("BD")
+  district          String?
+  allowAsExample    Boolean   @default(true)
+  allowShareInCards Boolean   @default(false)
+  boardCountry      Boolean   @default(false)
+  boardGlobal       Boolean   @default(false)
+  boardHidden       Boolean   @default(false)
+  boardHiddenReason String?
+  coachStyle        String    @default("GENTLE")
+  personaCode       String?
+  easyMode          Boolean   @default(true)
+  areasOn           Json      @default("[]")
+  recoveryUntil     DateTime? @db.Date
+  activityState     String    @default("ACTIVE")
+  lastReengageAt    DateTime?
 
   profile  Profile?
   sessions Session[]
@@ -165,6 +187,11 @@ model UserTask {
   icon         String    @default("check")
   rrule        String    @default("FREQ=DAILY")
   enrollmentId String?
+  areaId       String?
+  circleId     String?
+  planBlockId  String?
+  routineId    String?
+  adjusted     Json?
   startDate    DateTime  @default(now()) @db.Date
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
@@ -212,6 +239,10 @@ model Program {
   imageKey     String        @default("")
   status       ContentStatus @default(PUBLISHED)
   sortOrder    Int           @default(0)
+  areaId       String?
+  schedule     Json          @default("[]")
+  variantOf    String?
+  audience     String        @default("ALL")
   steps        ProgramStep[]
 }
 
@@ -430,6 +461,8 @@ model ImportantDate {
   kind         String   @default("PERSONAL")
   greeting     String?
   repeatYearly Boolean  @default(true)
+  personId     String?
+  giftBudget   Decimal? @db.Decimal(12, 2)
 
   @@index([userId])
 }
@@ -453,8 +486,16 @@ model Transaction {
   note       String   @default("")
   date       DateTime @db.Date
   createdAt  DateTime @default(now())
+  accountId   String?
+  toAccountId String?
+  fee         Decimal? @db.Decimal(12, 2)
+  tags        String[] @default([])
+  recurringId String?
+  occasionId  String?
+  photoKey    String?
 
   @@index([userId, date])
+  @@index([userId, categoryId, date])
 }
 
 model Budget {
@@ -480,11 +521,14 @@ model Bill {
 }
 
 model SavingsGoal {
-  id     String  @id @default(cuid())
-  userId String
-  title  String
-  target Decimal @db.Decimal(12, 2)
-  saved  Decimal @default(0) @db.Decimal(12, 2)
+  id       String    @id @default(cuid())
+  userId   String
+  title    String
+  target   Decimal   @db.Decimal(12, 2)
+  saved    Decimal   @default(0) @db.Decimal(12, 2)
+  deadline DateTime? @db.Date
+  preset   String?
+  icon     String    @default("piggy-bank")
 
   @@index([userId])
 }
@@ -558,6 +602,18 @@ model Achievement {
   title     Json
   icon      String @default("flame")
   sortOrder Int    @default(0)
+  tier      String @default("BRONZE")
+  kind      String @default("GENERAL")
+  criteria  Json?
+  detail    Json?
+}
+
+model UserBadgeContext {
+  userId  String
+  code    String
+  context Json
+
+  @@id([userId, code])
 }
 
 model UserAchievement {
@@ -589,4 +645,857 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// =====================================================================================================================
+// Phase 2. Everything below is additive: no Phase 1 table or column is removed or renamed.
+// Bilingual texts are Json { en, bn }, like the rest of the schema.
+// =====================================================================================================================
+
+// ---- Life areas, personas, reminders --------------------------------------------------------------------------------
+
+model Area {
+  code      String @id
+  name      Json
+  icon      String
+  sortOrder Int    @default(0)
+}
+
+model PersonaTemplate {
+  code        String @id
+  name        Json
+  summary     Json
+  icon        String @default("user")
+  skeleton    Json   @default("[]")
+  areas       String[]
+  starter     Json   @default("{}")
+  coachScript Json   @default("[]")
+  sortOrder   Int    @default(0)
+}
+
+model Reminder {
+  id           String    @id @default(cuid())
+  userId       String
+  area         String    @default("HEALTH")
+  kind         String    @default("CUSTOM")
+  title        String
+  note         String    @default("")
+  times        String[]
+  days         String[]  @default([])
+  channel      String    @default("PUSH")
+  active       Boolean   @default(true)
+  snoozedUntil DateTime?
+  refId        String?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ---- Social: friends, invites, referrals ------------------------------------------------------------------------------
+
+model Friendship {
+  id            String    @id @default(cuid())
+  userId        String
+  friendId      String
+  status        String    @default("PENDING")
+  buddy         Boolean   @default(false)
+  buddyCircleId String?
+  buddySince    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@unique([userId, friendId])
+  @@index([friendId])
+}
+
+model Referral {
+  id          String    @id @default(cuid())
+  inviterId   String
+  inviteeId   String    @unique
+  source      String    @default("CODE")
+  cardId      String?
+  qualifiedAt DateTime?
+  rewardedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([inviterId])
+}
+
+// ---- Circles ----------------------------------------------------------------------------------------------------------
+
+model Circle {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  emoji     String   @default("🌱")
+  purpose   String   @default("CUSTOM")
+  target    Json     @default("{}")
+  rules     Json     @default("{}")
+  leaderId  String
+  status    String   @default("ACTIVE")
+  showRanks Boolean  @default(true)
+  pinned    String?
+  checkIn   String?
+  createdAt DateTime @default(now())
+
+  members CircleMember[]
+}
+
+model CircleMember {
+  id             String    @id @default(cuid())
+  circleId       String
+  circle         Circle    @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  userId         String
+  role           String    @default("MEMBER")
+  status         String    @default("ACTIVE")
+  buddyId        String?
+  buddyRequestTo String?
+  buddyChangedAt DateTime?
+  muted          Boolean   @default(false)
+  joinedAt       DateTime  @default(now())
+  leftAt         DateTime?
+
+  @@unique([circleId, userId])
+  @@index([userId])
+}
+
+model CirclePlan {
+  id          String    @id @default(cuid())
+  circleId    String    @unique
+  version     Int       @default(0)
+  publishedAt DateTime?
+  blocks      PlanBlock[]
+}
+
+model PlanBlock {
+  id        String     @id @default(cuid())
+  planId    String
+  plan      CirclePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  weekdays  String[]   @default([])
+  startMin  Int
+  type      String
+  title     Json
+  icon      String     @default("check")
+  routineId String?
+  foodRef   String?
+  amount    Int?
+  weight    Int        @default(6)
+  order     Int        @default(0)
+}
+
+model CircleMessage {
+  id           String   @id @default(cuid())
+  circleId     String
+  userId       String
+  body         String
+  kind         String   @default("TEXT")
+  targetUserId String?
+  refId        String?
+  createdAt    DateTime @default(now())
+
+  @@index([circleId, createdAt])
+}
+
+model CircleDayStat {
+  id       String   @id @default(cuid())
+  circleId String
+  date     DateTime @db.Date
+  avgScore Int
+  fullDays Int
+
+  @@unique([circleId, date])
+}
+
+model CircleTemplate {
+  id        String @id
+  purpose   String
+  emoji     String @default("🌱")
+  title     Json
+  summary   Json
+  target    Json   @default("{}")
+  blocks    Json   @default("[]")
+  sortOrder Int    @default(0)
+}
+
+// ---- Guided Activity Player ---------------------------------------------------------------------------------------------
+
+model ActivityItem {
+  id                String        @id @default(cuid())
+  slug              String        @unique
+  kind              String
+  name              Json
+  steps             Json          @default("[]")
+  formCue           Json?
+  mistake           Json?
+  dose              Json          @default("{}")
+  benefits          Json          @default("[]")
+  safetyNote        Json?
+  contraindications String[]      @default([])
+  bodyAreas         String[]      @default([])
+  equipment         String[]      @default([])
+  difficulty        Int           @default(1)
+  met               Float?
+  mediaKey          String?
+  minAge            Int?
+  original          String?
+  translit          String?
+  safetyLevel       String        @default("GREEN")
+  status            ContentStatus @default(PUBLISHED)
+  sources           Json          @default("[]")
+  reviewedById      String?
+  reviewedAt        DateTime?
+}
+
+model GuidedRoutine {
+  id                String        @id @default(cuid())
+  slug              String        @unique
+  type              String
+  title             Json
+  summary           Json
+  durationMin       Int           @default(10)
+  difficulty        String        @default("BEGINNER")
+  equipment         String[]      @default([])
+  targetAreas       String[]      @default([])
+  audience          String        @default("ALL")
+  contraindications String[]      @default([])
+  coverKey          String        @default("")
+  premium           Boolean       @default(false)
+  religionCode      String?
+  mode              String?
+  status            ContentStatus @default(PUBLISHED)
+  sortOrder         Int           @default(0)
+  steps             RoutineStep[]
+}
+
+model RoutineStep {
+  id          String        @id @default(cuid())
+  routineId   String
+  routine     GuidedRoutine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  order       Int
+  itemSlug    String
+  reps        Int?
+  sets        Int?
+  durationSec Int?
+  restSec     Int?
+  count       Int?
+  side        String        @default("NONE")
+}
+
+model ActivitySession {
+  id          String    @id @default(cuid())
+  userId      String
+  routineId   String
+  userTaskId  String?
+  date        DateTime  @db.Date
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  stepsDone   Int       @default(0)
+  stepsTotal  Int       @default(0)
+  minutes     Int       @default(0)
+  skipped     Json      @default("[]")
+  feedback    String?
+  caloriesEst Int?
+  source      String    @default("PLAYER")
+
+  @@index([userId, date])
+}
+
+// ---- Milestones ---------------------------------------------------------------------------------------------------
+
+model UserBaseline {
+  userId          String   @id
+  computedAt      DateTime @default(now())
+  avgScore        Int
+  stepsPerDay     Int?
+  sessionsPerWeek Float
+  sleepHours      Float?
+  prayersPerDay   Float?
+  waterPerDay     Int?
+  weightKg        Float?
+}
+
+model MilestoneRule {
+  id           String  @id @default(cuid())
+  code         String  @unique
+  type         String
+  title        Json
+  formula      Json
+  copy         Json    @default("{}")
+  icon         String  @default("trophy")
+  safetyReview Boolean @default(false)
+  isActive     Boolean @default(true)
+  sortOrder    Int     @default(0)
+}
+
+model UserMilestone {
+  id        String    @id @default(cuid())
+  userId    String
+  ruleCode  String
+  key       String
+  target    Json
+  reason    Json
+  progress  Float     @default(0)
+  status    String    @default("NEXT")
+  reachedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, ruleCode, key])
+  @@index([userId])
+}
+
+// ---- Leaderboards ---------------------------------------------------------------------------------------------------
+
+model BoardEntry {
+  id          String  @id @default(cuid())
+  userId      String
+  scope       String
+  window      String
+  periodKey   String
+  score       Int
+  consistency Int
+  days        Int     @default(0)
+  rank        Int?
+  hidden      Boolean @default(false)
+
+  @@unique([userId, scope, window, periodKey])
+  @@index([scope, window, periodKey, score(sort: Desc)])
+}
+
+// ---- Fitness v2 ---------------------------------------------------------------------------------------------------
+
+model GymExercise {
+  id          String @id @default(cuid())
+  slug        String @unique
+  name        Json
+  muscleGroup String
+  equipment   String
+  cues        Json   @default("[]")
+  mistakes    Json   @default("[]")
+  mediaKey    String?
+}
+
+model GymLog {
+  id         String   @id @default(cuid())
+  userId     String
+  exerciseId String
+  date       DateTime @db.Date
+  sets       Json
+  oneRm      Float?
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([userId, date])
+}
+
+model StepDay {
+  userId    String
+  date      DateTime @db.Date
+  steps     Int
+  distanceM Int      @default(0)
+  goal      Int      @default(6000)
+  source    String   @default("MANUAL")
+
+  @@id([userId, date])
+}
+
+model RunSession {
+  id          String   @id @default(cuid())
+  userId      String
+  date        DateTime @db.Date
+  startedAt   DateTime @default(now())
+  durationSec Int
+  distanceM   Int
+  avgPaceSec  Int
+  route       Json?
+  splits      Json     @default("[]")
+  caloriesEst Int?
+  planCode    String?
+
+  @@index([userId, date])
+}
+
+model VitalLog {
+  id     String   @id @default(cuid())
+  userId String
+  date   DateTime @db.Date
+  kind   String
+  value  Float
+  value2 Float?
+
+  @@index([userId, kind, date])
+}
+
+// ---- Faith v2 ------------------------------------------------------------------------------------------------------
+
+model QuranSurah {
+  number     Int    @id
+  nameAr     String
+  name       Json
+  meaning    Json
+  ayahs      Int
+  revelation String
+}
+
+model QuranAyah {
+  id     String  @id
+  surah  Int
+  ayah   Int
+  arabic String
+  bn     String
+  en     String
+  page   Int     @default(0)
+  juz    Int     @default(30)
+  audio  String?
+
+  @@unique([surah, ayah])
+}
+
+model QuranBookmark {
+  userId    String
+  surah     Int
+  ayah      Int
+  createdAt DateTime @default(now())
+
+  @@id([userId, surah, ayah])
+}
+
+model ReadingPlan {
+  id           String @id
+  religionCode String
+  title        Json
+  summary      Json
+  units        Json
+  days         Int
+  sortOrder    Int    @default(0)
+}
+
+model UserReadingPlan {
+  id        String   @id @default(cuid())
+  userId    String
+  planId    String
+  dayIndex  Int      @default(0)
+  startedAt DateTime @default(now())
+  lastAt    DateTime?
+  active    Boolean  @default(true)
+
+  @@unique([userId, planId])
+}
+
+model Dua {
+  id           String        @id
+  religionCode String        @default("ISLAM")
+  situation    String
+  title        Json
+  original     String
+  translit     String        @default("")
+  bn           String
+  en           String
+  reference    String
+  audioKey     String?
+  status       ContentStatus @default(PUBLISHED)
+  sortOrder    Int           @default(0)
+  reviewedById String?
+  reviewedAt   DateTime?
+}
+
+model Festival {
+  id           String   @id
+  religionCode String?
+  title        Json
+  date         DateTime @db.Date
+  endDate      DateTime? @db.Date
+  kind         String   @default("FESTIVAL")
+  mode         String?
+  note         Json?
+}
+
+// ---- Lifestyle v2 and motivation ----------------------------------------------------------------------------------------
+
+model RoutineTemplate {
+  id        String  @id @default(cuid())
+  userId    String?
+  scope     String  @default("DAY")
+  persona   String?
+  name      Json
+  summary   Json?
+  items     Json    @default("[]")
+  isActive  Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  @@index([userId])
+}
+
+model SelfCareArticle {
+  id           String        @id
+  area         String        @default("MIND")
+  title        Json
+  body         Json
+  minutes      Int           @default(2)
+  sources      Json          @default("[]")
+  status       ContentStatus @default(PUBLISHED)
+  reviewedById String?
+  sortOrder    Int           @default(0)
+}
+
+model IdentityStatement {
+  id     String @id @default(cuid())
+  userId String
+  text   String
+  area   String?
+  order  Int    @default(0)
+
+  @@index([userId])
+}
+
+model Quote {
+  id            String   @id
+  text          Json
+  author        String
+  source        String
+  religionScope String[] @default([])
+  tone          String   @default("ALL")
+  isActive      Boolean  @default(true)
+}
+
+// ---- Food and nutrition ---------------------------------------------------------------------------------------------
+
+model FoodItem {
+  id            String        @id
+  name          Json
+  synonyms      String[]      @default([])
+  group         String
+  per100g       Json
+  gi            String?
+  conditionTags Json          @default("[]")
+  portions      Json          @default("[]")
+  season        Int[]         @default([])
+  priceBand     String        @default("MID")
+  benefits      Json          @default("[]")
+  cautions      Json          @default("[]")
+  sources       Json          @default("[]")
+  status        ContentStatus @default(PUBLISHED)
+  reviewedById  String?
+}
+
+model Dish {
+  id         String        @id
+  name       Json
+  components Json
+  per100g    Json          @default("{}")
+  servingG   Int           @default(250)
+  status     ContentStatus @default(PUBLISHED)
+}
+
+model FoodLog {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime @db.Date
+  slot       String
+  foodItemId String?
+  dishId     String?
+  title      String
+  grams      Int
+  kcal       Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, date])
+}
+
+// ---- Health profile (sensitive) -------------------------------------------------------------------------------------
+
+model HealthProfile {
+  userId          String    @id
+  ageBand         String?
+  sex             String?
+  heightCm        Int?
+  weightKg        Float?
+  pregnancy       String?
+  conditions      String[]  @default([])
+  medicinesEnc    String?
+  allergies       String[]  @default([])
+  restrictionsEnc String?
+  smoking         Boolean?
+  canFast         Boolean?
+  activity        String    @default("LIGHT")
+  goal            String    @default("WELLNESS")
+  edFlag          Boolean   @default(false)
+  sick            Boolean   @default(false)
+  sickSince       DateTime?
+  consentAt       DateTime?
+  updatedAt       DateTime  @updatedAt
+}
+
+model ChildProfile {
+  id           String   @id @default(cuid())
+  parentUserId String
+  name         String
+  birthYear    Int
+  conditions   String[] @default([])
+  heights      Json     @default("[]")
+  weights      Json     @default("[]")
+  createdAt    DateTime @default(now())
+
+  @@index([parentUserId])
+}
+
+model ConditionRule {
+  id           String        @id
+  condition    String        @unique
+  title        Json
+  food         Json          @default("{}")
+  exercise     Json          @default("{}")
+  hydration    Json          @default("{}")
+  fasting      Json          @default("{}")
+  redFlags     Json          @default("[]")
+  tone         Json          @default("{}")
+  doctorWhen   Json?
+  sources      Json          @default("[]")
+  safetyLevel  String        @default("AMBER")
+  status       ContentStatus @default(DRAFT)
+  reviewedById String?
+  reviewedAt   DateTime?
+}
+
+model PlanDecision {
+  id           String   @id @default(cuid())
+  userId       String
+  date         DateTime @db.Date
+  rulesApplied String[]
+  safetyLevel  String
+  summary      Json
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, date])
+}
+
+// ---- Finance v2 ---------------------------------------------------------------------------------------------------
+
+model Account {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  kind      String   @default("CASH")
+  opening   Decimal  @default(0) @db.Decimal(12, 2)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Debt {
+  id        String    @id @default(cuid())
+  userId    String
+  direction String
+  person    String
+  amount    Decimal   @db.Decimal(12, 2)
+  dueDate   DateTime? @db.Date
+  note      String    @default("")
+  closed    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  payments  DebtPayment[]
+
+  @@index([userId])
+}
+
+model DebtPayment {
+  id     String   @id @default(cuid())
+  debtId String
+  debt   Debt     @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  amount Decimal  @db.Decimal(12, 2)
+  date   DateTime @db.Date
+}
+
+model OccasionBudget {
+  id        String   @id @default(cuid())
+  userId    String
+  occasion  String
+  title     String
+  amount    Decimal  @db.Decimal(12, 2)
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+
+  @@index([userId])
+}
+
+model RecurringRule {
+  id         String   @id @default(cuid())
+  userId     String
+  type       TxType   @default(EXPENSE)
+  title      String
+  amount     Decimal  @db.Decimal(12, 2)
+  categoryId String?
+  accountId  String?
+  freq       String   @default("MONTHLY")
+  day        Int      @default(1)
+  nextDate   DateTime @db.Date
+  autoPost   Boolean  @default(false)
+  active     Boolean  @default(true)
+
+  @@index([userId])
+}
+
+model SavingsDeposit {
+  id     String   @id @default(cuid())
+  userId String
+  goalId String
+  amount Decimal  @db.Decimal(12, 2)
+  date   DateTime @db.Date
+
+  @@index([goalId])
+}
+
+model ZakatCalc {
+  id        String   @id @default(cuid())
+  userId    String
+  inputs    Json
+  nisab     Decimal  @db.Decimal(14, 2)
+  zakat     Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AdImpression {
+  id            String   @id @default(cuid())
+  userId        String
+  placement     String
+  date          DateTime @db.Date
+  rewarded      Boolean  @default(false)
+  rewardGranted Boolean  @default(false)
+  reward        String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId, date])
+}
+
+// ---- Household, people, trips ---------------------------------------------------------------------------------------
+
+model Person {
+  id          String    @id @default(cuid())
+  userId      String
+  name        String
+  relation    String    @default("FAMILY")
+  phone       String?
+  birthday    DateTime? @db.Date
+  anniversary DateTime? @db.Date
+  city        String?
+  notes       String    @default("")
+  lastContact DateTime? @db.Date
+  callEvery   Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Trip {
+  id          String     @id @default(cuid())
+  userId      String
+  destination String
+  purpose     String     @default("FAMILY")
+  startDate   DateTime   @db.Date
+  endDate     DateTime   @db.Date
+  budget      Decimal?   @db.Decimal(12, 2)
+  notes       String     @default("")
+  circleId    String?
+  createdAt   DateTime   @default(now())
+  items       TripItem[]
+
+  @@index([userId])
+}
+
+model TripItem {
+  id        String  @id @default(cuid())
+  tripId    String
+  trip      Trip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  group     String  @default("PACK")
+  title     String
+  day       Int?
+  done      Boolean @default(false)
+  sortOrder Int     @default(0)
+}
+
+model ListTemplate {
+  id        String @id
+  kind      String
+  title     Json
+  summary   Json?
+  items     Json
+  sortOrder Int    @default(0)
+}
+
+model BazarStaple {
+  id          String @id
+  name        Json
+  unit        String
+  perPerson   Float
+  run         String @default("MONTHLY")
+  pricePerUnit Int   @default(0)
+  group       String @default("DRY")
+  sortOrder   Int    @default(0)
+}
+
+model BazarPlan {
+  id         String      @id @default(cuid())
+  userId     String
+  month      String
+  familySize Int         @default(4)
+  budget     Decimal     @default(0) @db.Decimal(12, 2)
+  createdAt  DateTime    @default(now())
+  items      BazarItem[]
+
+  @@unique([userId, month])
+}
+
+model BazarItem {
+  id        String    @id @default(cuid())
+  planId    String
+  plan      BazarPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  stapleId  String?
+  name      String
+  qty       Float
+  unit      String
+  run       String    @default("MONTHLY")
+  price     Int       @default(0)
+  done      Boolean   @default(false)
+  sortOrder Int       @default(0)
+}
+
+model PriceMemory {
+  userId    String
+  item      String
+  unitPrice Int
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, item])
+}
+
+// ---- Share cards ----------------------------------------------------------------------------------------------------
+
+model ShareCard {
+  id        String    @id
+  userId    String
+  type      String
+  theme     String    @default("light")
+  payload   Json
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  @@index([userId])
+}
+
+model ShareCardTemplate {
+  id        String  @id
+  type      String
+  headlines Json
+  active    Boolean @default(true)
+}
+
+model ShareEvent {
+  id      String   @id @default(cuid())
+  cardId  String?
+  code    String?
+  channel String   @default("OTHER")
+  event   String
+  at      DateTime @default(now())
+
+  @@index([event, at])
 }

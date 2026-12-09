@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../ui/kit.dart';
 import 'life.dart' show today;
+import 'money2.dart' show MoneyMoreGrid;
 
 const _fin = '/finance/summary';
 Map? _cat(List cats, dynamic id) => cats.where((c) => c['id'] == id).firstOrNull;
@@ -79,6 +80,7 @@ class FinanceScreen extends ConsumerWidget {
           (LucideIcons.shoppingCart, t('Shopping list', 'বাজারের তালিকা'), '/finance/shopping'), (LucideIcons.list, t('Transactions', 'সব লেনদেন'), '/finance/transactions'),
         ];
         return Screen(back: true, over: _month(s['month']), title: t('Money', 'হিসাব'), actionIcon: LucideIcons.plus, onAction: () => showAddMoney(context, ref, cats), onRefresh: () => ref.refresh(getProvider(_fin).future), children: [
+          const MoneyMoreGrid(),
           Box(color: ds.primarySoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Img('art-money', h: 120, tint: Colors.transparent, fit: BoxFit.contain), gap12,
             Tx(t('SPENT THIS MONTH', 'এ মাসের খরচ'), (ty) => ty.caption, color: ds.brand), gap4,
@@ -312,7 +314,7 @@ class SavingsScreen extends ConsumerWidget {
             final v = await askText(context, g['title'], t('Add money (৳)', 'টাকা যোগ করুন (৳)'), number: true, hint: '500');
             final add = num.tryParse(v ?? '');
             if (add == null || !context.mounted) return;
-            await attempt(context, () => ref.api.patch('/r/savings/${g['id']}', {'saved': num0(g['saved']) + add}));
+            await attempt(context, () => ref.api.post('/finance/savings/${g['id']}/deposit', {'amount': add}));
             _reloadMoney(ref);
           }, child: Column(children: [
             RowTile(g['title'], icon: LucideIcons.piggyBank, toneIndex: i, sub: t('${taka(g['saved'])} of ${taka(g['target'])}', '${taka(g['target'])}-এর মধ্যে ${taka(g['saved'])}'), trailText: '${n(g['percent'])}%'), gap8,

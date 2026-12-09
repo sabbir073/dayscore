@@ -14,6 +14,8 @@ Future<void> showTaskActions(BuildContext context, WidgetRef ref, Map task, Stri
       return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(lx(task['title']), (ty) => ty.titleM), gap4,
         Tx('${catName(task['category'])}${time.isEmpty ? '' : ' · ${t('today', 'আজ')}, $time'} · +${n(task['weight'])}', (ty) => ty.caption, color: ds.text2), gap12,
+        if (task['routineId'] != null && !done) row(LucideIcons.play, t('Start guided session', 'গাইডেড সেশন শুরু'), t('Timer and steps; marks it done at the end', 'টাইমার ও ধাপসহ; শেষে নিজেই সম্পন্ন হবে'), () => context.push('/play/${task['routineId']}?task=${task['id']}'), tn: 2, chev: true),
+        if (task['circleId'] != null) row(LucideIcons.usersRound, t('Open circle', 'সার্কেল খুলুন'), null, () => context.push('/circles/${task['circleId']}'), chev: true),
         row(done ? LucideIcons.undo2 : LucideIcons.check, done ? t('Mark as not done', 'হয়নি হিসেবে চিহ্নিত করুন') : t('Mark as done', 'সম্পন্ন হিসেবে চিহ্নিত করুন'), null, () => logTask(ref, task['id'], done ? 'PENDING' : 'DONE', date: date), tn: 1),
         row(LucideIcons.calendar, t('Move to tomorrow', 'আগামীকালে সরান'), t('It leaves today’s score', 'আজকের স্কোর থেকে বাদ যাবে'), () => logTask(ref, task['id'], 'MOVED', date: date)),
         row(LucideIcons.moon, t('Rest today', 'আজ বিশ্রাম'), t('Does not hurt your consistency', 'আপনার ধারাবাহিকতায় প্রভাব ফেলে না'), () => logTask(ref, task['id'], 'RESTED', date: date), tn: 3),

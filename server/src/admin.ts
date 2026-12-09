@@ -25,6 +25,28 @@ export const CONTENT: Record<string, Content> = {
   help: { model: 'helpResource', id: 'id', order: { sortOrder: 'asc' }, editors: EDIT },
   achievements: { model: 'achievement', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
   broadcasts: { model: 'broadcast', id: 'id', order: { createdAt: 'desc' }, editors: EDIT },
+  // Phase 2 content
+  activities: { model: 'activityItem', id: 'slug', order: { kind: 'asc' } },
+  routines: { model: 'guidedRoutine', id: 'slug', order: { sortOrder: 'asc' } },
+  'routine-steps': { model: 'routineStep', id: 'id', order: { order: 'asc' } },
+  foods: { model: 'foodItem', id: 'id', order: { id: 'asc' } },
+  dishes: { model: 'dish', id: 'id', order: { id: 'asc' } },
+  conditions: { model: 'conditionRule', id: 'id', order: { condition: 'asc' } },
+  duas: { model: 'dua', id: 'id', order: { sortOrder: 'asc' } },
+  ayahs: { model: 'quranAyah', id: 'id', order: { surah: 'asc' } },
+  'reading-plans': { model: 'readingPlan', id: 'id', order: { sortOrder: 'asc' } },
+  festivals: { model: 'festival', id: 'id', order: { date: 'asc' } },
+  gym: { model: 'gymExercise', id: 'slug', order: { muscleGroup: 'asc' } },
+  articles: { model: 'selfCareArticle', id: 'id', order: { sortOrder: 'asc' } },
+  quotes: { model: 'quote', id: 'id', order: { id: 'asc' } },
+  personas: { model: 'personaTemplate', id: 'code', order: { sortOrder: 'asc' } },
+  areas: { model: 'area', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
+  'circle-templates': { model: 'circleTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'routine-templates': { model: 'routineTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'list-templates': { model: 'listTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'bazar-staples': { model: 'bazarStaple', id: 'id', order: { sortOrder: 'asc' } },
+  milestones: { model: 'milestoneRule', id: 'code', order: { sortOrder: 'asc' } },
+  'share-templates': { model: 'shareCardTemplate', id: 'id', order: { type: 'asc' } },
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 
@@ -51,6 +73,20 @@ export class AdminController {
       return { date: d, activeUsers: rows.length, avgScore: rows.length ? Math.round(rows.reduce((s, r) => s + r.score, 0) / rows.length) : 0 };
     });
     return { users, premium, newThisWeek: fresh, activeToday: perDay[6].activeUsers, avgScoreToday: perDay[6].avgScore, flagsOn: flags, perDay, recent };
+  }
+
+  /** Phase 2 numbers: social, guided sessions, sharing and the review queue. */
+  @Get('overview2') async overview2() {
+    const today = toDate(todayStr());
+    const [circles, members, friends, sessions, sessionsToday, cards, opens, referrals, qualified, drafts, ads] = await Promise.all([
+      this.db.circle.count({ where: { status: 'ACTIVE' } }), this.db.circleMember.count({ where: { status: 'ACTIVE' } }), this.db.friendship.count({ where: { status: 'ACCEPTED' } }),
+      this.db.activitySession.count({ where: { endedAt: { not: null } } }), this.db.activitySession.count({ where: { date: today, endedAt: { not: null } } }),
+      this.db.shareCard.count(), this.db.shareEvent.count({ where: { event: 'OPEN' } }), this.db.referral.count(), this.db.referral.count({ where: { qualifiedAt: { not: null } } }),
+      this.db.conditionRule.count({ where: { status: { not: 'PUBLISHED' } } }), this.db.adImpression.count({ where: { date: today } }),
+    ]);
+    const top = await this.db.activitySession.groupBy({ by: ['routineId'], _count: { _all: true }, orderBy: { _count: { routineId: 'desc' } }, take: 5 });
+    const names = new Map((await this.db.guidedRoutine.findMany({ where: { id: { in: top.map((t) => t.routineId) } }, select: { id: true, title: true } })).map((r) => [r.id, r.title]));
+    return { circles, members, friendships: friends / 2, sessions, sessionsToday, shareCards: cards, linkOpens: opens, referrals, referralsQualified: qualified, reviewQueue: drafts, adsToday: ads, topRoutines: top.map((t) => ({ title: names.get(t.routineId), count: t._count._all })) };
   }
 
   @Get('users') async users(@Query() q: Record<string, string>) {
@@ -138,7 +174,7 @@ export class AdminController {
   @Get('c/:name') list(@Param('name') name: string, @Query() q: Record<string, string>) {
     const { c, m } = this.content(name);
     const where: Record<string, unknown> = {};
-    for (const k of ['status', 'religionCode', 'type', 'moment', 'category', 'programId']) if (q[k]) where[k] = q[k];
+    for (const k of ['status', 'religionCode', 'type', 'moment', 'category', 'programId', 'kind', 'group', 'situation', 'routineId', 'tone']) if (q[k]) where[k] = q[k];
     return m.findMany({ where, orderBy: c.order, take: 500 });
   }
   @Post('c/:name') async create(@Me() me: AuthUser, @Param('name') name: string, @Body() body: Record<string, any>) {

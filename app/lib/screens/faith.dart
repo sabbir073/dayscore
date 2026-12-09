@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:adhan_dart/adhan_dart.dart';
 
 import '../ui/kit.dart';
+import '../ui/more.dart' show ReviewNote;
+import 'faith2.dart' show RamadanCard;
 import 'home.dart' show logTask;
 
 const _prayerKeys = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
@@ -66,8 +68,11 @@ class FaithScreen extends ConsumerWidget {
             Tx(lx(daily['body']), (ty) => ty.bodyL), gap8,
             Tx(daily['reference'] ?? '', (ty) => ty.caption, color: ds.brand),
           ])),
+          const RamadanCard(),
           Grid2([
-            for (final (i, x) in [(LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.bookHeart, t('Duas', 'দোয়া'), '/duas'), (LucideIcons.bookOpen, t('Daily verse', 'আজকের আয়াত'), '/verse'),
+            for (final (i, x) in [(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'), (LucideIcons.circleDot, t('Dhikr counter', 'জিকির কাউন্টার'), '/dhikr'),
+              (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'),
+              (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas'), (LucideIcons.bookOpen, t('Daily verse', 'আজকের আয়াত'), '/verse'),
               if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.settings, t('Prayer settings', 'নামাজের সেটিংস'), '/prayer-settings'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection')].indexed)
               Box(pad: const EdgeInsets.all(12), radius: 16, onTap: () => context.push(x.$3), child: Row(children: [IconBadge(x.$1, size: 36, bg: tone(context, i).$1, fg: tone(context, i).$2), gap8, Expanded(child: Tx(x.$2, (ty) => ty.label, max: 2))])),
           ]),
@@ -164,6 +169,7 @@ class _DuasState extends ConsumerState<DuasScreen> {
           Tx(t('Short prayers for every part of the day.', 'দিনের প্রতিটি সময়ের জন্য ছোট ছোট দোয়া।'), (ty) => ty.bodyM, color: ds.text2),
           Chips([t('All', 'সব'), for (final c in cats) cn(c)], isOn: (i) => i == 0 ? cat == null : cats[i - 1] == cat, onTap: (i) => setState(() => cat = i == 0 ? null : cats[i - 1])),
           const Img('tasbih', h: 120),
+          if (all.any((d) => d['reviewedById'] == null)) const ReviewNote(faith: true),
           if (list.isEmpty) Empty(t('Nothing here yet', 'এখানে এখনো কিছু নেই'), t('More will be added after review.', 'পর্যালোচনার পর আরও যোগ হবে।')),
           for (final d in list) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(lx(d['title']), (ty) => ty.titleS), gap8,
