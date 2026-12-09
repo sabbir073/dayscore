@@ -1,5 +1,5 @@
 import { Features } from '../features';
-import { phase3Accounts, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Kids, phase3KidsDemo, phase3Parent, phase3ParentDemo, phase3Progression } from './seed-p3';
+import { phase3Accounts, phase3Billing, phase3BillingDemo, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Kids, phase3KidsDemo, phase3Parent, phase3ParentDemo, phase3Progression } from './seed-p3';
 import { phase3Quran, phase3Tafsir } from './seed-quran';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
@@ -36,7 +36,8 @@ async function content() {
   await upsertAll('surveyQuestion', 'id', c.survey);
   await upsertAll('finCategory', 'id', c.finCategories);
   await upsertAll('featureFlag', 'key', c.flags);
-  await upsertAll('planDef', 'code', c.plans);
+  // Plans are create-only since M33: prices, trials and store ids are edited by the finance admin.
+  for (const row of c.plans) if (!(await any.planDef.findUnique({ where: { code: row.code } }))) await any.planDef.create({ data: row });
   await upsertAll('helpResource', 'id', c.help);
   await upsertAll('achievement', 'code', c.achievements);
   for (const [key, value] of Object.entries(c.config)) await db.appConfig.upsert({ where: { key }, create: { key, value: value as any }, update: {} });
@@ -126,18 +127,21 @@ async function main() {
   await phase3Family(db);
   await phase3Kids(db);
   await phase3Parent(db);
+  await phase3Billing(db);
   // Test accounts are only created when their passwords are supplied through the environment.
   const adminPass = process.env.ADMIN_PASSWORD;
   const demoPass = process.env.DEMO_PASSWORD;
   if (!adminPass || !demoPass) { console.log('Seed finished. Content upserted; no test accounts (ADMIN_PASSWORD and DEMO_PASSWORD not set).'); return; }
   await account(process.env.ADMIN_EMAIL ?? 'admin@dayscore.app', 'DayScore Admin', adminPass, 'SUPER_ADMIN', 'PREMIUM');
   await phase3Accounts(db, process.env.REVIEWER_PASSWORD ?? adminPass);
+  await phase3Billing(db);
   const demo = await account(process.env.DEMO_EMAIL ?? 'demo@dayscore.app', 'Rafi Ahmed', demoPass, 'USER');
   if (demo.fresh) await demoData(demo.user.id);
   await phase2Demo(db, demo.user.id);
   await phase3FamilyDemo(db, demo.user.id);
   await phase3KidsDemo(db, demo.user.id);
   await phase3ParentDemo(db, demo.user.id);
+  await phase3BillingDemo(db, demo.user.id);
   for (const u of await db.user.findMany({ where: { inviteCode: null }, select: { id: true } })) await db.user.update({ where: { id: u.id }, data: { inviteCode: inviteCode() } }).catch(() => undefined);
   console.log(`Seed finished. Content upserted; demo user ${demo.fresh ? 'created with history' : 'already present'}.`);
 }

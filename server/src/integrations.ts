@@ -8,6 +8,7 @@ import { AuthUser, Me, Roles } from './common';
 import { Db } from './db';
 import { FeatureExempt, Features } from './features';
 import { INTEGRATIONS, mask, open, seal } from './integrations-def';
+import { appleStatus, googleToken } from './payments';
 export { INTEGRATIONS };
 
 @Injectable()
@@ -96,6 +97,8 @@ export class IntegrationsAdminController {
         const r = await fetch(`${host}/tokenized/checkout/token/grant`, { method: 'POST', headers: { 'content-type': 'application/json', username: v.values.username, password: v.values.password }, body: JSON.stringify({ app_key: v.values.appKey, app_secret: v.values.appSecret }) });
         const j: any = await r.json().catch(() => ({})); ok = !!j.id_token; message = ok ? 'bKash gave a token.' : `bKash: ${j.statusMessage ?? r.status}`;
       }
+      if (ok && id === 'googlePlay') { await googleToken({ mode: v.mode, values: v.values }); message = 'Google accepted the service account.'; }
+      if (ok && id === 'appStore') { await appleStatus('0', { mode: v.mode, values: v.values }).catch((e) => { if (!/App Store: (4040010|Transaction id not found|no subscription|.*not found)/i.test(e.message) && /401|Unauthenticated/i.test(e.message)) throw e; }); message = 'Apple accepted the API key.'; }
     } catch (e: any) { ok = false; message = `Could not reach the provider: ${e.message}`; }
     await this.db.integration.update({ where: { id }, data: { lastTestAt: new Date(), lastTestOk: ok } });
     return { ok, message };

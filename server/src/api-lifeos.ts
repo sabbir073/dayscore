@@ -59,9 +59,11 @@ export class LifeOsController {
   }
 
   // ---- Routine templates, quiz, articles, identity, quotes (Part 8, 11) ----------------------------------------------------
-  @Feature('tasks.routineBuilder') @Get('routine-templates') templates(@Uid() uid: string) { return this.db.routineTemplate.findMany({ where: { isActive: true, OR: [{ userId: null }, { userId: uid }] }, orderBy: { sortOrder: 'asc' } }); }
+  @Feature('tasks.routineBuilder') @Get('routine-templates') async templates(@Uid() uid: string) { return this.db.routineTemplate.findMany({ where: { isActive: true, OR: [{ userId: null, orgId: null }, { userId: uid }, { orgId: { in: await this.orgIds(uid) } }] }, orderBy: { sortOrder: 'asc' } }); }
+  /** Institutions whose own templates this person may use (M33). */
+  private async orgIds(uid: string) { return (await this.db.orgSeat.findMany({ where: { userId: uid, status: 'ACTIVE' }, select: { orgId: true } })).map((s) => s.orgId); }
   @Feature('tasks.routineBuilder') @Post('routine-templates/:id/apply') async applyTemplate(@Uid() uid: string, @Param('id') id: string, @Body() b: { days?: string[] } = {}) {
-    const t = await this.db.routineTemplate.findFirst({ where: { id, OR: [{ userId: null }, { userId: uid }] } });
+    const t = await this.db.routineTemplate.findFirst({ where: { id, isActive: true, OR: [{ userId: null, orgId: null }, { userId: uid }, { orgId: { in: await this.orgIds(uid) } }] } });
     if (!t) throw new NotFoundException('Template not found');
     const rrule = b.days?.length ? `FREQ=WEEKLY;BYDAY=${b.days.join(',')}` : t.scope === 'WEEKEND' ? 'FREQ=WEEKLY;BYDAY=FR,SA' : 'FREQ=DAILY';
     return { added: await this.addTasks(uid, (t.items as any[]).map((i) => ({ ...i, rrule })), await this.p2.today(uid)) };

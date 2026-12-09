@@ -1,6 +1,7 @@
 import { FeatureExempt } from './features';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { ADMIN_ROLES, AuthUser, Me, Roles, addDays, dstr, pick, toDate, todayStr } from './common';
+import { Billing } from './api-billing';
 import { DayService } from './days';
 import { Db } from './db';
 
@@ -69,7 +70,7 @@ const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1â€
 @Roles(...ADMIN_ROLES)
 @Controller('admin')
 export class AdminController {
-  constructor(private db: Db, private days: DayService) {}
+  constructor(private db: Db, private days: DayService, private billing: Billing) {}
 
   private audit(actorId: string, action: string, entity: string, entityId: string, before: unknown, after: unknown) {
     return this.db.auditLog.create({ data: { actorId, action, entity, entityId, before: (before ?? undefined) as any, after: (after ?? undefined) as any } });
@@ -147,7 +148,15 @@ export class AdminController {
     const d = pick(b, ['plan', 'premiumUntil', 'status', 'role']);
     if (d.role !== undefined && me.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only the owner can change roles');
     if (typeof d.premiumUntil === 'string') d.premiumUntil = new Date(d.premiumUntil);
-    const after = await this.db.user.update({ where: { id }, data: d, select: { role: true, plan: true, premiumUntil: true, status: true } });
+    // Plan changes go through the Manual provider (M33) so the entitlement service stays the one source of truth.
+    const plan = d.plan; delete d.plan;
+    if (plan === 'PREMIUM' && !(await this.db.subscription.findFirst({ where: { userId: id, provider: 'MANUAL', status: 'ACTIVE' } }))) {
+      await this.db.subscription.create({ data: { userId: id, planCode: 'PREMIUM_MONTHLY', provider: 'MANUAL', status: 'ACTIVE', endsAt: null, meta: { by: me.id, via: 'user page' } } });
+    }
+    if (plan === 'FREE') await this.db.subscription.updateMany({ where: { userId: id, provider: { in: ['MANUAL', 'TRIAL', 'PROMO'] }, status: { in: ['ACTIVE', 'TRIAL'] } }, data: { status: 'REVOKED', endsAt: new Date() } });
+    if (Object.keys(d).length) await this.db.user.update({ where: { id }, data: d });
+    await this.billing.refresh(id);
+    const after = await this.db.user.findUnique({ where: { id }, select: { role: true, plan: true, premiumUntil: true, status: true } });
     await this.audit(me.id, 'update', 'user', id, before, after);
     return after;
   }

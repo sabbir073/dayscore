@@ -108,11 +108,13 @@ export class Features {
     this.users.set(uid, { at: Date.now(), ctx });
     return { ...ctx, platform: hdr.platform ?? null, appVersion: hdr.appVersion ?? null };
   }
-  /** Family plan and institution seats (filled in by M31/M33 tables when they exist). */
+  /** Family plan and institution seats (M31/M33 tables): a live family subscription, or an active seat in an active institution. */
   async entitlements(uid: string): Promise<{ family: boolean; b2b: boolean }> {
-    const db = this.db as any;
-    const family = db.familyMember ? !!(await db.familyMember.findFirst({ where: { userId: uid, family: { plan: 'FAMILY' } } }).catch(() => null)) : false;
-    const b2b = db.orgSeat ? !!(await db.orgSeat.findFirst({ where: { userId: uid, status: 'ACTIVE' } }).catch(() => null)) : false;
+    const now = new Date();
+    const fams = (await this.db.familyMember.findMany({ where: { userId: uid }, select: { familyId: true } }).catch(() => [])).map((f) => f.familyId);
+    const family = fams.length ? !!(await this.db.subscription.findFirst({ where: { familyId: { in: fams }, status: { in: ['TRIAL', 'ACTIVE', 'GRACE', 'CANCELED'] }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] } }).catch(() => null)) : false;
+    const seats = await this.db.orgSeat.findMany({ where: { userId: uid, status: 'ACTIVE' }, select: { orgId: true } }).catch(() => []);
+    const b2b = seats.length ? !!(await this.db.organization.findFirst({ where: { id: { in: seats.map((s) => s.orgId) }, status: 'ACTIVE', OR: [{ endsAt: null }, { endsAt: { gt: now } }] } }).catch(() => null)) : false;
     return { family, b2b };
   }
 

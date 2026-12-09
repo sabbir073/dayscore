@@ -654,11 +654,20 @@ model FeaturePreset {
 }
 
 model PlanDef {
-  code     String @id
-  title    Json
-  priceBdt Int
-  period   String
-  features Json
+  code      String  @id
+  title     Json
+  priceBdt  Int
+  period    String
+  features  Json
+  /// Phase 3 (M33): PERSONAL | FAMILY | SEAT
+  kind      String  @default("PERSONAL")
+  trialDays Int     @default(0)
+  /// per-country prices { "BD": { "amount": 299, "currency": "BDT" }, ... }; BD falls back to priceBdt
+  prices    Json    @default("{}")
+  /// store product ids { "googlePlay": "premium_monthly", "appStore": "..." }
+  storeIds  Json    @default("{}")
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
 }
 
 model HelpResource {
@@ -806,6 +815,8 @@ model Circle {
   leaderId  String
   status    String   @default("ACTIVE")
   showRanks Boolean  @default(true)
+  /// Phase 3 (M33): private circle of an institution; only its seat holders can join
+  orgId     String?
   pinned    String?
   checkIn   String?
   createdAt DateTime @default(now())
@@ -1194,6 +1205,8 @@ model Festival {
 model RoutineTemplate {
   id        String  @id @default(cuid())
   userId    String?
+  /// Phase 3 (M33): an institution's own template, shown to its seat holders
+  orgId     String?
   scope     String  @default("DAY")
   persona   String?
   name      Json
@@ -2511,4 +2524,176 @@ model RewardIdea {
   ageBand   String  @default("ALL")
   status    String  @default("PUBLISHED")
   sortOrder Int     @default(0)
+}
+
+// ---- Payments and institutions (Phase 3, M33) ------------------------------------------------------------------
+
+/// One entitlement period from a store, a gateway, a promo, a trial or an admin grant. The User row's `plan` mirrors the
+/// best active one (Billing.refresh); `premiumUntil` stays for grants that are days, not subscriptions (referrals, promos).
+model Subscription {
+  id         String   @id @default(cuid())
+  userId     String?
+  familyId   String?
+  orgId      String?
+  planCode   String
+  /// GOOGLE_PLAY | APP_STORE | BKASH | NAGAD | SSLCOMMERZ | MANUAL | TRIAL | PROMO
+  provider   String
+  /// TRIAL | ACTIVE | GRACE | ON_HOLD | PAUSED | CANCELED | EXPIRED | REVOKED
+  status     String   @default("ACTIVE")
+  startsAt   DateTime @default(now())
+  endsAt     DateTime?
+  autoRenew  Boolean  @default(false)
+  /// store purchase token / original transaction id
+  externalId String?  @unique
+  productId  String?
+  meta       Json     @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([orgId])
+}
+
+model Payment {
+  id         String    @id @default(cuid())
+  userId     String
+  planCode   String
+  provider   String
+  amount     Int
+  currency   String    @default("BDT")
+  country    String    @default("BD")
+  /// PENDING | PAID | FAILED | CANCELED | REFUNDED | PARTLY_REFUNDED
+  status     String    @default("PENDING")
+  externalId String?
+  trxId      String?
+  promoCode  String?
+  discount   Int       @default(0)
+  familyId   String?
+  orgId      String?
+  invoiceId  String?
+  sandbox    Boolean   @default(false)
+  failReason String?
+  refunded   Int       @default(0)
+  reviewedAt DateTime?
+  createdAt  DateTime  @default(now())
+  paidAt     DateTime?
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status])
+  @@index([userId])
+  @@index([externalId])
+}
+
+/// Callbacks, webhooks and store notifications as received (no secrets), for support and audits.
+model PaymentEvent {
+  id             String   @id @default(cuid())
+  paymentId      String?
+  subscriptionId String?
+  provider       String
+  kind           String
+  data           Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  @@index([paymentId])
+}
+
+model Refund {
+  id          String   @id @default(cuid())
+  paymentId   String
+  amount      Int
+  reason      String   @default("")
+  byId        String
+  /// DONE (provider refunded) | MANUAL (refunded outside, logged here) | FAILED
+  status      String
+  providerRef String?
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([paymentId])
+}
+
+model PromoCode {
+  code      String    @id
+  /// PERCENT | AMOUNT | FREE_DAYS
+  kind      String
+  value     Int
+  /// plan codes it works on; empty = all paid plans
+  plans     String[]  @default([])
+  maxUses   Int?
+  perUser   Int       @default(1)
+  used      Int       @default(0)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  active    Boolean   @default(true)
+  note      String    @default("")
+  createdAt DateTime  @default(now())
+}
+
+model PromoRedemption {
+  id        String   @id @default(cuid())
+  code      String
+  userId    String
+  paymentId String?
+  createdAt DateTime @default(now())
+
+  @@index([code, userId])
+}
+
+model Organization {
+  id           String    @id @default(cuid())
+  name         String
+  /// SCHOOL | COLLEGE | MADRASA | OFFICE | NGO | OTHER
+  kind         String    @default("OTHER")
+  code         String    @unique
+  seats        Int       @default(10)
+  seatPriceBdt Int       @default(100)
+  vatPct       Int       @default(15)
+  vatNo        String    @default("")
+  address      String    @default("")
+  contactEmail String    @default("")
+  /// ACTIVE | PAUSED | ENDED
+  status       String    @default("ACTIVE")
+  endsAt       DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+}
+
+model OrgSeat {
+  id       String    @id @default(cuid())
+  orgId    String
+  userId   String
+  /// MEMBER | ADMIN
+  role     String    @default("MEMBER")
+  group    String    @default("")
+  /// ACTIVE | REMOVED
+  status   String    @default("ACTIVE")
+  joinedAt DateTime  @default(now())
+  endedAt  DateTime?
+
+  @@unique([orgId, userId])
+  @@index([userId])
+}
+
+model OrgInvoice {
+  id         String    @id @default(cuid())
+  orgId      String
+  number     String    @unique
+  seats      Int
+  unitBdt    Int
+  months     Int       @default(1)
+  subtotal   Int
+  vatPct     Int
+  vat        Int
+  total      Int
+  /// DUE | PAID | VOID
+  status     String    @default("DUE")
+  periodFrom DateTime
+  periodTo   DateTime
+  note       String    @default("")
+  paymentId  String?
+  issuedAt   DateTime  @default(now())
+  paidAt     DateTime?
+
+  @@index([orgId])
 }

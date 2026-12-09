@@ -34,6 +34,10 @@ export const BUILT: string[] = [
   'area.kids', 'kids.profiles', 'kids.growth', 'kids.vaccines', 'kids.milestones',
   // M38 parent controls and Kid Mode
   'kids.parentControls', 'kids.kidMode', 'kids.childPlans', 'kids.proof', 'kids.stars', 'kids.rewards', 'kids.praise', 'kids.homework', 'kids.readingLog', 'kids.teenLink',
+  // M33 payments and institutions. Gateways and stores stay OFF by themselves until their keys are saved (GATED);
+  // monetization.familyPlan stays off until a payment method works, so no family is limited without a way to pay.
+  'monetization.gateways', 'monetization.gateways.bkash', 'monetization.gateways.nagad', 'monetization.gateways.sslcommerz', 'monetization.playBilling', 'monetization.appStore',
+  'monetization.promoCodes', 'monetization.b2bSeats', 'platform.institutions',
 ];
 
 export async function phase3Content(db: any) {
@@ -339,4 +343,82 @@ export async function phase3ParentDemo(db: any, userId: string) {
   await db.starLedger.create({ data: { subjectKey: tsk, delta: 40, reason: 'TASK', refId: 'demo-week' } });
   await db.reward.create({ data: { subjectKey: tsk, title: { en: 'Cinema with friends', bn: 'বন্ধুদের সাথে সিনেমা' }, emoji: '🎟️', stars: 100, createdById: userId } });
   void ds;
+}
+
+/**
+ * M33: prices from the Phase 3 PRD (২৯৯ / ২,৯৯৯) replace the Phase 1 placeholders once, family plans are added, store
+ * product ids get defaults, and anyone already PREMIUM gets a Manual subscription so the entitlement service keeps them.
+ */
+export async function phase3Billing(db: any) {
+  const L = (en: string, bn: string) => ({ en, bn });
+  const m = await db.planDef.findUnique({ where: { code: 'PREMIUM_MONTHLY' } });
+  if (m && m.priceBdt === 99) await db.planDef.update({ where: { code: 'PREMIUM_MONTHLY' }, data: { priceBdt: 299 } });
+  const y = await db.planDef.findUnique({ where: { code: 'PREMIUM_YEARLY' } });
+  if (y && y.priceBdt === 999) await db.planDef.update({ where: { code: 'PREMIUM_YEARLY' }, data: { priceBdt: 2999, features: [L('Everything in Premium', 'প্রিমিয়ামের সবকিছু'), L('2 months free', '২ মাস ফ্রি')] } });
+  const extra = [
+    { code: 'PREMIUM_MONTHLY', storeIds: { googlePlay: 'premium_monthly', appStore: 'app.dayscore.premium.monthly' }, sortOrder: 1, trialDays: 7 },
+    { code: 'PREMIUM_YEARLY', storeIds: { googlePlay: 'premium_yearly', appStore: 'app.dayscore.premium.yearly' }, sortOrder: 2, trialDays: 7 },
+  ];
+  for (const e of extra) { const p = await db.planDef.findUnique({ where: { code: e.code } }); if (p && !Object.keys(p.storeIds ?? {}).length) await db.planDef.update({ where: { code: e.code }, data: { storeIds: e.storeIds, sortOrder: e.sortOrder, trialDays: e.trialDays } }); }
+  const fam = [
+    { code: 'FAMILY_MONTHLY', title: L('Family, monthly', 'ফ্যামিলি, মাসিক'), priceBdt: 499, period: 'MONTH', kind: 'FAMILY', sortOrder: 3, storeIds: { googlePlay: 'family_monthly', appStore: 'app.dayscore.family.monthly' },
+      features: [L('Premium for up to 6 family members', '৬ জন পর্যন্ত পরিবারের সদস্যের জন্য প্রিমিয়াম'), L('Unlimited family wallets and budgets', 'যত খুশি পারিবারিক ওয়ালেট ও বাজেট'), L('One bill for everyone', 'সবার জন্য একটি বিল')] },
+    { code: 'FAMILY_YEARLY', title: L('Family, yearly', 'ফ্যামিলি, বার্ষিক'), priceBdt: 4999, period: 'YEAR', kind: 'FAMILY', sortOrder: 4, storeIds: { googlePlay: 'family_yearly', appStore: 'app.dayscore.family.yearly' },
+      features: [L('Everything in Family', 'ফ্যামিলির সবকিছু'), L('2 months free', '২ মাস ফ্রি')] },
+    { code: 'ORG_SEAT', title: L('Institution seat', 'প্রতিষ্ঠানের সিট'), priceBdt: 100, period: 'MONTH', kind: 'SEAT', sortOrder: 9, storeIds: {}, active: true,
+      features: [L('Premium and no ads for every member', 'প্রত্যেক সদস্যের জন্য প্রিমিয়াম ও বিজ্ঞাপনহীন'), L('Private circles and templates', 'নিজস্ব সার্কেল ও টেমপ্লেট'), L('Group reports, never personal data', 'দলের রিপোর্ট, ব্যক্তিগত তথ্য কখনো নয়')] },
+  ];
+  for (const f of fam) if (!(await db.planDef.findUnique({ where: { code: f.code } }))) await db.planDef.create({ data: f });
+  await db.appConfig.upsert({ where: { key: 'billing' }, create: { key: 'billing', value: { familyMax: 6, gatewaysInApp: false, pendingMinutes: 90, webAppUrl: '' } }, update: {} });
+  // Safe to repeat: only PREMIUM users with no subscription at all (set before M33, or seeded staff) get one.
+  for (const u of await db.user.findMany({ where: { plan: 'PREMIUM' }, select: { id: true } })) {
+    if (!(await db.subscription.findFirst({ where: { userId: u.id } }))) await db.subscription.create({ data: { userId: u.id, planCode: 'PREMIUM_MONTHLY', provider: 'MANUAL', status: 'ACTIVE', endsAt: null, meta: { note: 'Premium before payments went live (M33 migration)' } } });
+  }
+  const t = (await db.appConfig.findUnique({ where: { key: 'texts' } }))?.value ?? {};
+  if (t['premium.note'] && /billing is live|চালু না হওয়া/i.test(JSON.stringify(t['premium.note']))) {
+    await db.appConfig.update({ where: { key: 'texts' }, data: { value: { ...t, 'premium.note': L('Cancel any time. Store plans renew until you cancel in Google Play or the App Store; bKash, Nagad and card plans don\'t renew by themselves.', 'যেকোনো সময় বাতিল করুন। স্টোরের প্ল্যান বাতিল না করা পর্যন্ত নবায়ন হয়; বিকাশ, নগদ ও কার্ডের প্ল্যান নিজে থেকে নবায়ন হয় না।') } } });
+  }
+}
+
+/**
+ * M33 demo (runs once): a promo code and a demo school where Rafi is the admin, with 14 students in two classes and a
+ * month of day summaries, so the institution report has something to show (Class 9 has 4 people and stays hidden).
+ */
+export async function phase3BillingDemo(db: any, userId: string) {
+  if (!(await db.promoCode.findUnique({ where: { code: 'EID50' } }))) await db.promoCode.create({ data: { code: 'EID50', kind: 'PERCENT', value: 50, maxUses: 500, perUser: 1, note: 'Demo: half price' } });
+  if (!(await db.promoCode.findUnique({ where: { code: 'TRY30' } }))) await db.promoCode.create({ data: { code: 'TRY30', kind: 'FREE_DAYS', value: 30, maxUses: 100, perUser: 1, note: 'Demo: 30 free days' } });
+  if (await db.organization.findUnique({ where: { code: 'DSDEMO' } })) return;
+  const now = new Date();
+  const ends = new Date(now); ends.setUTCMonth(ends.getUTCMonth() + 12);
+  const org = await db.organization.create({ data: { name: 'Dhaka Demo School', kind: 'SCHOOL', code: 'DSDEMO', seats: 20, seatPriceBdt: 100, vatPct: 15, vatNo: '000000000-0101', address: 'Dhanmondi, Dhaka', contactEmail: 'office@demo.dayscore.app', createdById: userId, endsAt: ends } });
+  await db.orgSeat.create({ data: { orgId: org.id, userId, role: 'ADMIN', group: 'Teachers', joinedAt: new Date(now.getTime() - 40 * 86_400_000) } });
+  const hash = (await db.user.findUnique({ where: { id: userId }, select: { passwordHash: true } }))?.passwordHash;
+  let n = 7;
+  const r = () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const names = ['Arif', 'Nabila', 'Sakib', 'Tasnim', 'Rumana', 'Fahad', 'Ishrat', 'Tanvir', 'Mehnaz', 'Rakib', 'Sumaiya', 'Jubayer', 'Afsana', 'Shihab'];
+  for (let i = 0; i < names.length; i++) {
+    const email = `student${i + 1}@demo.dayscore.app`;
+    const u = (await db.user.findUnique({ where: { email } })) ?? (await db.user.create({ data: { email, name: names[i], passwordHash: hash, locale: 'bn', profile: { create: { onboardingDone: true } } } }));
+    await db.orgSeat.create({ data: { orgId: org.id, userId: u.id, group: i < 10 ? 'Class 8' : 'Class 9', joinedAt: new Date(now.getTime() - 35 * 86_400_000) } });
+    const keen = r();
+    for (let d = 0; d < 30; d++) {
+      if (r() > 0.35 + keen * 0.5) continue;
+      const date = new Date(`${new Date(now.getTime() - d * 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`);
+      const total = 6, done = Math.min(total, Math.round(total * (0.3 + r() * 0.7)));
+      await db.daySummary.upsert({ where: { userId_date: { userId: u.id, date } }, create: { userId: u.id, date, total, done, score: Math.round((done / total) * 100) }, update: {} });
+    }
+  }
+  const cid = await db.circle.create({ data: { code: 'DSC8AA', name: 'Class 8 morning walk', emoji: '🏫', leaderId: userId, orgId: org.id } });
+  await db.circleMember.create({ data: { circleId: cid.id, userId, role: 'LEADER' } });
+  await db.circlePlan.create({ data: { circleId: cid.id } });
+  const L = (s: string) => ({ en: s, bn: s });
+  await db.routineTemplate.create({ data: { orgId: org.id, scope: 'DAY', name: { en: 'School day', bn: 'স্কুলের দিন' }, items: [
+    { time: '06:30', title: { en: 'Wake up and wash', bn: 'ঘুম থেকে উঠে হাত-মুখ ধোয়া' }, category: 'SLEEP', weight: 4, icon: 'sunrise' },
+    { time: '07:00', title: L('Breakfast'), category: 'FOOD', weight: 4, icon: 'utensils' },
+    { time: '16:30', title: { en: 'Play outside 30 min', bn: 'বাইরে ৩০ মিনিট খেলা' }, category: 'FITNESS', weight: 5, icon: 'dumbbell' },
+    { time: '19:00', title: { en: 'Homework', bn: 'বাড়ির কাজ' }, category: 'STUDY', weight: 6, icon: 'book' },
+    { time: '22:00', title: { en: 'Sleep on time', bn: 'সময়মতো ঘুম' }, category: 'SLEEP', weight: 5, icon: 'bed' },
+  ] } });
+  const from = new Date(now.getTime() - 30 * 86_400_000);
+  await db.orgInvoice.create({ data: { orgId: org.id, number: 'DS-DEMO-00001', seats: 20, unitBdt: 100, months: 12, subtotal: 24000, vatPct: 15, vat: 3600, total: 27600, status: 'PAID', periodFrom: from, periodTo: ends, paidAt: from, note: 'Demo: bank transfer' } });
 }

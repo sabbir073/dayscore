@@ -174,6 +174,8 @@ export class SocialController {
     need(b, 'code');
     const c = await this.db.circle.findUnique({ where: { code: b.code.trim().toUpperCase() } });
     if (!c || c.status !== 'ACTIVE') throw new NotFoundException('No circle has that code');
+    // An institution's circle is private to its seat holders (M33).
+    if (c.orgId && !(await this.db.orgSeat.findFirst({ where: { orgId: c.orgId, userId: uid, status: 'ACTIVE' } }))) throw new ForbiddenException('This circle is only for members of its institution');
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'social' } }))?.value ?? {}) as any;
     if ((await this.db.circleMember.count({ where: { circleId: c.id, status: 'ACTIVE' } })) >= (cfg.circleMax ?? 30)) throw new BadRequestException('This circle is full');
     await this.db.circleMember.upsert({ where: { circleId_userId: { circleId: c.id, userId: uid } }, create: { circleId: c.id, userId: uid }, update: { status: 'ACTIVE', leftAt: null } });
