@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,13 +26,32 @@ class SettingsCtl extends Notifier<Settings> {
     final p = ref.watch(prefsProvider);
     final s = Settings(p.getString('locale') ?? 'bn', ThemeMode.values[p.getInt('theme') ?? 0]);
     Lang.code = s.locale;
+    _dict(s.locale);
+    if (Lang.other) Future.microtask(() => _fetch(s.locale));
     return s;
+  }
+
+  /// Saved translations for hi/ur (and any later admin-added language).
+  void _dict(String code) {
+    if (code == 'bn' || code == 'en') { Lang.load(const {}); return; }
+    try { Lang.load((jsonDecode(ref.read(prefsProvider).getString('i18n.$code') ?? '{}') as Map).cast<String, String>()); } catch (_) { Lang.load(const {}); }
+  }
+
+  Future<void> _fetch(String code) async {
+    try {
+      final r = await ref.read(apiProvider).send('GET', '/i18n/$code', null, false, false) as Map;
+      final strings = (r['strings'] as Map? ?? const {}).map((k, v) => MapEntry('$k', '$v'));
+      ref.read(prefsProvider).setString('i18n.$code', jsonEncode(strings));
+      if (Lang.code == code) { Lang.load(strings); state = Settings(code, state.mode); }
+    } catch (_) {}
   }
 
   void setLocale(String code, {bool sync = true}) {
     Lang.code = code;
+    _dict(code);
     ref.read(prefsProvider).setString('locale', code);
     state = Settings(code, state.mode);
+    if (Lang.other) _fetch(code);
     if (sync && ref.read(authProvider).signedIn) ref.read(apiProvider).patch('/me', {'locale': code}).ignore();
   }
 

@@ -27,7 +27,8 @@ class _ActivityVideoState extends State<ActivityVideo> {
     c.initialize().then((_) async {
       if (!mounted) return;
       if (loop) { await c.setLooping(true); await c.setVolume(0); }
-      if (widget.playing && loop) await c.play();
+      // reduced motion: the loop waits for a tap instead of playing by itself
+      if (widget.playing && loop && !MediaQuery.of(context).disableAnimations) await c.play();
       setState(() {});
     }).catchError((_) { if (mounted) setState(() => failed = true); });
   }
@@ -35,7 +36,7 @@ class _ActivityVideoState extends State<ActivityVideo> {
   @override
   void didUpdateWidget(ActivityVideo old) {
     super.didUpdateWidget(old);
-    if (loop && c.value.isInitialized) widget.playing ? c.play() : c.pause();
+    if (loop && c.value.isInitialized) widget.playing && !MediaQuery.of(context).disableAnimations ? c.play() : c.pause();
   }
 
   @override
@@ -48,7 +49,7 @@ class _ActivityVideoState extends State<ActivityVideo> {
     if (!c.value.isInitialized) return SizedBox(height: widget.height, child: Center(child: CircularProgressIndicator(strokeWidth: 2.5, color: ds.accent)));
     return ClipRRect(borderRadius: BorderRadius.circular(20), child: Container(height: widget.height, color: Colors.black, child: Stack(alignment: Alignment.center, children: [
       Center(child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c))),
-      if (!loop) ValueListenableBuilder(valueListenable: c, builder: (_, v, _) => Material(color: Colors.black38, shape: const CircleBorder(), child: IconButton(
+      if (!loop || MediaQuery.of(context).disableAnimations) ValueListenableBuilder(valueListenable: c, builder: (_, v, _) => Material(color: Colors.black38, shape: const CircleBorder(), child: IconButton(
         tooltip: v.isPlaying ? t('Pause', 'বিরতি') : t('Play', 'চালু'), iconSize: 36, color: Colors.white,
         icon: Icon(v.isPlaying ? LucideIcons.pause : LucideIcons.play), onPressed: () => v.isPlaying ? c.pause() : c.play()))),
     ])));

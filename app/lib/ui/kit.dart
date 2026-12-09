@@ -271,10 +271,10 @@ class CheckDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
-    return AnimatedContainer(duration: const Duration(milliseconds: 160), width: size, height: size, alignment: Alignment.center,
+    return Semantics(checked: on, child: AnimatedContainer(duration: const Duration(milliseconds: 160), width: size, height: size, alignment: Alignment.center,
         decoration: BoxDecoration(color: on ? Ds.success : Colors.transparent, borderRadius: BorderRadius.circular(square ? 7 : size),
             border: on ? null : Border.all(color: ds.borderStrong, width: 2)),
-        child: on ? Icon(LucideIcons.check, size: size * .62, color: Colors.white) : null);
+        child: on ? Icon(LucideIcons.check, size: size * .62, color: Colors.white) : null));
   }
 }
 
@@ -511,7 +511,8 @@ class TaskCard extends StatelessWidget {
     return Box(
       pad: const EdgeInsets.fromLTRB(4, 4, 14, 4), onTap: onMore,
       child: Row(children: [
-        InkWell(customBorder: const CircleBorder(), onTap: onToggle, child: Padding(padding: const EdgeInsets.all(12), child: CheckDot(done))),
+        Semantics(button: true, checked: done, label: done ? t('Done: ${lx(task['title'])}. Tap to undo', 'হয়েছে: ${lx(task['title'])}। ফেরাতে চাপুন') : t('Mark done: ${lx(task['title'])}', 'হয়েছে চিহ্ন দিন: ${lx(task['title'])}'),
+            excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: onToggle, child: Padding(padding: const EdgeInsets.all(12), child: CheckDot(done)))),
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(lx(task['title']), (ty) => ty.bodyM.copyWith(fontWeight: FontWeight.w600), color: rested ? ds.disabled : null),
           const SizedBox(height: 2),
@@ -536,21 +537,45 @@ class StepBar extends StatelessWidget {
 }
 
 class CircleBtn extends StatelessWidget {
-  const CircleBtn(this.icon, {super.key, this.onTap, this.filled = false, this.size = 40, this.dot = false});
+  const CircleBtn(this.icon, {super.key, this.onTap, this.filled = false, this.size = 40, this.dot = false, this.label});
   final IconData icon;
+  /// Screen-reader label; common icons get one automatically.
+  final String? label;
   final VoidCallback? onTap;
   final bool filled, dot;
   final double size;
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
-    return Stack(children: [
+    return Semantics(button: true, label: label ?? iconLabel(icon), excludeSemantics: true, child: Stack(children: [
       Material(color: filled ? ds.primary : ds.surface, shape: filled ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : const CircleBorder(), elevation: 0,
           child: InkWell(customBorder: filled ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : const CircleBorder(), onTap: onTap,
               child: SizedBox.square(dimension: size, child: Icon(icon, size: 20, color: filled ? Colors.white : ds.icon)))),
       if (dot) Positioned(right: 9, top: 9, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: Ds.danger, shape: BoxShape.circle, border: Border.all(color: ds.surface, width: 1.5)))),
-    ]);
+    ]));
   }
+}
+
+/// Spoken names for icon-only buttons (screen readers).
+String? iconLabel(IconData i) {
+  if (i == LucideIcons.chevronLeft || i == LucideIcons.arrowLeft) return t('Back', 'পেছনে');
+  if (i == LucideIcons.x) return t('Close', 'বন্ধ');
+  if (i == LucideIcons.plus) return t('Add', 'যোগ করুন');
+  if (i == LucideIcons.bell) return t('Notifications', 'নোটিফিকেশন');
+  if (i == LucideIcons.settings) return t('Settings', 'সেটিংস');
+  if (i == LucideIcons.search) return t('Search', 'খুঁজুন');
+  if (i == LucideIcons.pencil || i == LucideIcons.pen) return t('Edit', 'সম্পাদনা');
+  if (i == LucideIcons.trash2) return t('Delete', 'মুছুন');
+  if (i == LucideIcons.share2) return t('Share', 'শেয়ার');
+  if (i == LucideIcons.play) return t('Play', 'চালান');
+  if (i == LucideIcons.pause) return t('Pause', 'থামান');
+  if (i == LucideIcons.skipForward) return t('Next', 'পরেরটি');
+  if (i == LucideIcons.skipBack) return t('Previous', 'আগেরটি');
+  if (i == LucideIcons.volume2) return t('Read aloud', 'পড়ে শোনান');
+  if (i == LucideIcons.ellipsis || i == LucideIcons.ellipsisVertical) return t('More options', 'আরও');
+  if (i == LucideIcons.calendar) return t('Calendar', 'ক্যালেন্ডার');
+  if (i == LucideIcons.refreshCw) return t('Refresh', 'রিফ্রেশ');
+  return null;
 }
 
 // ---- Page shells ---------------------------------------------------------------------------------------------------

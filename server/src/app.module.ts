@@ -22,6 +22,9 @@ import { Billing, BillingAdminController, BillingController, BillingHooksControl
 import { Cycle } from './cycle-service';
 import { Meds, MedsController, SmsAdminController, SmsController, SmsPatterns } from './api-meds';
 import { Ai } from './ai';
+import { Privacy, PrivacyController } from './api-privacy';
+import { ExperimentsAdminController } from './experiments';
+import { I18nController, LocalesAdminController } from './api-i18n';
 import { ChatPhotoController, ChatPhotos, ChatPhotosAdminController, FoodPhotoController, VideoFilesController, Videos, VideosAdminController } from './api-media';
 import { PilgrimageController, QadaController } from './api-faith3';
 import { LifeOsController } from './api-lifeos';
@@ -42,7 +45,7 @@ import { ResourceController } from './resources';
     JwtModule.register({ secret: process.env.JWT_SECRET ?? randomBytes(32).toString('hex'), signOptions: { expiresIn: '15m' } }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 240 }]),
   ],
-  controllers: [HealthController, AuthController, CoreController, LifeController, SmsController, MoneyController2, MoneyController, SocialController, GuidedController, JourneyController, AnimationsAdminController, HealthController2, FaithController2, QuranController, QuranAdminController, CycleController, FamilyController, KidsController, KidsAdminController, ParentController, TeenController, KidController, BillingController, BillingHooksController, OrgController, BillingAdminController, MedsController, SmsAdminController, VideoFilesController, VideosAdminController, ChatPhotoController, ChatPhotosAdminController, FoodPhotoController, PilgrimageController, QadaController, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
-  providers: [Db, AuthService, DayService, P2, Features, Integrations, Journey, Quran, Cycle, GrowthTables, Kids, Parent, Billing, Orgs, Ai, Meds, SmsPatterns, Videos, ChatPhotos, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
+  controllers: [HealthController, AuthController, CoreController, LifeController, SmsController, MoneyController2, MoneyController, SocialController, GuidedController, JourneyController, AnimationsAdminController, HealthController2, FaithController2, QuranController, QuranAdminController, CycleController, FamilyController, KidsController, KidsAdminController, ParentController, TeenController, KidController, BillingController, BillingHooksController, OrgController, BillingAdminController, MedsController, SmsAdminController, VideoFilesController, VideosAdminController, ChatPhotoController, ChatPhotosAdminController, FoodPhotoController, PrivacyController, ExperimentsAdminController, I18nController, LocalesAdminController, PilgrimageController, QadaController, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
+  providers: [Db, AuthService, DayService, P2, Features, Integrations, Journey, Quran, Cycle, GrowthTables, Kids, Parent, Billing, Orgs, Ai, Meds, SmsPatterns, Videos, ChatPhotos, Privacy, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
 })
 export class AppModule {}

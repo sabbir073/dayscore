@@ -1,3 +1,4 @@
+import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleInit, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -328,6 +329,8 @@ export class FoodPhotoController {
 
   @Feature('food.photo') @Post() async suggest(@Uid() uid: string, @Body() b: { mime: string; data: string; consent?: boolean }) {
     if (!b?.consent) throw new BadRequestException('Please agree first: the photo is sent to the AI helper and deleted after 24 hours');
+    const last = await this.db.consentLog.findFirst({ where: { userId: uid, kind: 'FOOD_PHOTO' }, orderBy: { createdAt: 'desc' } });
+    if (!last?.granted) await logConsent(this.db, uid, 'FOOD_PHOTO', true);
     const { hp } = await this.p2.conditions(uid);
     if (hp?.ageBand === 'UNDER_18' || hp?.edFlag) throw new ForbiddenException('Food photo is not available for your profile');
     if (!IMG.includes(b.mime)) throw new BadRequestException('Only photos');

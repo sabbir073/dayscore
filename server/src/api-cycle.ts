@@ -1,3 +1,4 @@
+import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { Cycle } from './cycle-service';
 import { DayService } from './days';
@@ -51,6 +52,7 @@ export class CycleController {
     if (b.lastStart && (!DATE_RE.test(b.lastStart) || b.lastStart > (await this.today(uid)))) throw new BadRequestException('Last period date must be today or earlier');
     const prefs = cleanPrefs(b);
     const data = { enabled: true, consentAt: new Date(), dataEnc: sealPrefs(prefs) };
+    await logConsent(this.db, uid, 'CYCLE', true);
     await this.db.cycleSettings.upsert({ where: { userId: uid }, create: { userId: uid, ...data }, update: data });
     return this.todayView(uid);
   }

@@ -1,3 +1,4 @@
+import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { L, Public, Uid, addDays, dstr, need, pick, toDate } from './common';
 import { Feature } from './features';
@@ -27,7 +28,7 @@ export class HealthController2 {
     const d: any = pick(b, ['ageBand', 'sex', 'heightCm', 'weightKg', 'pregnancy', 'conditions', 'allergies', 'smoking', 'canFast', 'activity', 'goal', 'edFlag']);
     if (b.medicines !== undefined) d.medicinesEnc = enc(String(b.medicines).slice(0, 1000));
     if (b.restrictions !== undefined) d.restrictionsEnc = enc(String(b.restrictions).slice(0, 1000));
-    if (b.consent) d.consentAt = new Date();
+    if (b.consent) { d.consentAt = new Date(); await logConsent(this.db, uid, 'HEALTH', true); }
     if (d.weightKg && (d.weightKg < 20 || d.weightKg > 300)) throw new BadRequestException('Check the weight');
     await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, ...d }, update: d });
     if (d.weightKg) await this.db.vitalLog.create({ data: { userId: uid, date: toDate(await this.p2.today(uid)), kind: 'WEIGHT', value: Number(d.weightKg) } });

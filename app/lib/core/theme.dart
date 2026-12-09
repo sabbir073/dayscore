@@ -31,6 +31,17 @@ class Ds extends ThemeExtension<Ds> {
     icon: Color(0xFFD3C9E6), accent: Color(0xFFC9B6F2), dark: true,
   );
 
+  /// High-contrast variant (accessibility pack): darkest text, strong borders, deeper purple.
+  Ds contrast() => dark
+      ? Ds(canvas: const Color(0xFF000000), surface: const Color(0xFF15111C), muted: const Color(0xFF2A2433), primary: const Color(0xFF6A4BD0), primaryPressed: primaryPressed,
+          primarySoft: const Color(0xFF2E2350), successSoft: successSoft, warningSoft: warningSoft, infoSoft: infoSoft, dangerSoft: dangerSoft,
+          text: const Color(0xFFFFFFFF), text2: const Color(0xFFF0EAFB), disabled: const Color(0xFFC9BEDC), brand: const Color(0xFFE6DAFF), textSuccess: const Color(0xFFE9F7EE),
+          border: const Color(0xFFB9ACD0), borderStrong: const Color(0xFFE6DAFF), icon: const Color(0xFFFFFFFF), accent: const Color(0xFFE6DAFF), dark: true)
+      : Ds(canvas: const Color(0xFFFFFFFF), surface: const Color(0xFFFFFFFF), muted: const Color(0xFFEDE6F8), primary: const Color(0xFF4B2E99), primaryPressed: const Color(0xFF38217A),
+          primarySoft: const Color(0xFFE4D9FA), successSoft: successSoft, warningSoft: warningSoft, infoSoft: infoSoft, dangerSoft: dangerSoft,
+          text: const Color(0xFF000000), text2: const Color(0xFF2A2433), disabled: const Color(0xFF5E5470), brand: const Color(0xFF38217A), textSuccess: const Color(0xFF1F5536),
+          border: const Color(0xFF6B6080), borderStrong: const Color(0xFF26212F), icon: const Color(0xFF000000), accent: const Color(0xFF4B2E99), dark: false);
+
   List<BoxShadow> get cardShadow => dark ? const [] : const [BoxShadow(color: Color(0x1426212F), offset: Offset(0, 4), blurRadius: 16)];
   List<BoxShadow> get raisedShadow => const [BoxShadow(color: Color(0x1F26212F), offset: Offset(0, 8), blurRadius: 28)];
 
@@ -42,19 +53,22 @@ class Ds extends ThemeExtension<Ds> {
 
 extension DsX on BuildContext {
   Ds get ds => Theme.of(this).extension<Ds>()!;
-  Ty get ty => Ty(Localizations.localeOf(this).languageCode == 'bn', ds);
+  Ty get ty { final c = Localizations.localeOf(this).languageCode; return Ty(c == 'bn', ds, other: c != 'bn' && c != 'en'); }
 }
 
 /// Text styles from the Figma text styles: en/* uses Nunito, bn/* uses Hind Siliguri with taller lines.
 class Ty {
-  const Ty(this.bn, this.ds);
+  const Ty(this.bn, this.ds, {this.other = false});
   final bool bn;
   final Ds ds;
+  /// Hindi, Urdu and later languages: the phone's own Devanagari/Nastaliq font, with the taller Bangla line heights.
+  final bool other;
   TextStyle _s(double en, double enH, int enW, double b, double bH, int bW, [Color? c]) {
+    final tall = bn || other;
     final size = bn ? b : en, w = bn ? bW : enW;
     return TextStyle(
       fontFamily: bn ? 'HindSiliguri' : 'Nunito', fontFamilyFallback: [bn ? 'Nunito' : 'HindSiliguri'],
-      fontSize: size, height: (bn ? bH : enH) / size, fontWeight: FontWeight.values[(w ~/ 100) - 1],
+      fontSize: size, height: (tall ? bH * (other ? 1.1 : 1) : enH) / size, fontWeight: FontWeight.values[(w ~/ 100) - 1],
       fontVariations: bn ? null : [FontVariation('wght', w.toDouble())], color: c ?? ds.text, letterSpacing: 0,
     );
   }
@@ -73,8 +87,9 @@ extension TsX on TextStyle {
   TextStyle c(Color color) => copyWith(color: color);
 }
 
-ThemeData buildTheme(Ds ds, bool bn) {
-  final ty = Ty(bn, ds);
+ThemeData buildTheme(Ds ds, String code) {
+  final bn = code == 'bn';
+  final ty = Ty(bn, ds, other: !bn && code != 'en');
   final scheme = ColorScheme.fromSeed(seedColor: ds.primary, brightness: ds.dark ? Brightness.dark : Brightness.light).copyWith(
     primary: ds.primary, onPrimary: Ds.onPrimary, surface: ds.surface, onSurface: ds.text, error: Ds.danger, outline: ds.border,
   );

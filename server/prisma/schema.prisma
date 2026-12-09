@@ -2878,3 +2878,53 @@ model QadaLog {
 
   @@index([userId, date])
 }
+
+/// M36: every consent given or taken back, with the date (privacy center consent log).
+model ConsentLog {
+  id        String   @id @default(cuid())
+  userId    String
+  /// TERMS, HEALTH, CYCLE, FOOD_PHOTO, AI, ADS_PERSONAL, CHILD_DATA, NOTIFICATIONS
+  kind      String
+  granted   Boolean
+  source    String   @default("app")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// M36: an A/B split on one feature key. Arm B gets the feature, arm A (control) does not.
+model Experiment {
+  id           String    @id @default(cuid())
+  featureKey   String
+  name         String
+  hypothesis   String    @default("")
+  /// RETENTION_D7, RETENTION_D30, CONVERSION, TASK_COMPLETION
+  goal         String
+  /// share of users in arm B (feature ON), 1-99
+  splitPercent Int       @default(50)
+  /// DRAFT, RUNNING, STOPPED
+  status       String    @default("DRAFT")
+  startedAt    DateTime?
+  endedAt      DateTime?
+  winner       String?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([featureKey, status])
+}
+
+/// M36: an interface language managed from admin. `strings` maps the English UI text to its translation.
+model UiLocale {
+  code        String    @id
+  name        String
+  nativeName  String
+  rtl         Boolean   @default(false)
+  /// DRAFT, REVIEW, PUBLISHED
+  status      String    @default("REVIEW")
+  featureKey  String?
+  strings     Json      @default("{}")
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+}

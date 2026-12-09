@@ -1,3 +1,4 @@
+import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
@@ -45,6 +46,7 @@ export class AuthService {
         profile: { create: {} },
       },
     });
+    await logConsent(this.db, user.id, 'TERMS', true, 'signup');
     return { user: this.publicUser(user), onboardingDone: false, ...(await this.issue(user, b)) };
   }
 

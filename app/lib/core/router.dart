@@ -7,6 +7,7 @@ import '../screens/companion.dart';
 import '../screens/faith.dart';
 import '../screens/faith2.dart';
 import '../screens/faith3.dart';
+import '../screens/privacy.dart';
 import '../screens/finance.dart';
 import '../screens/health.dart';
 import '../screens/home.dart';
@@ -143,6 +144,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/dates', (_) => const DatesScreen()),
           inner('/devices', (_) => const DevicesScreen()),
           inner('/data', (_) => const DataScreen()),
+          inner('/me/privacy', (_) => const PrivacyCenterScreen()),
+          inner('/me/accessibility', (_) => const AccessibilityScreen()),
           inner('/help', (_) => const HelpScreen()),
           inner('/notes', (_) => const NotesScreen()),
           inner('/todos', (s) => TodosScreen(tab: int.tryParse(q(s, 'tab') ?? '') ?? 0)),

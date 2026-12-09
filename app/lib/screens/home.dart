@@ -1,3 +1,5 @@
+import '../core/a11y.dart';
+import '../core/native.dart';
 import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'tasks.dart';
@@ -98,7 +100,13 @@ class _Home extends ConsumerWidget {
       return Padding(padding: const EdgeInsets.only(bottom: 16), child: Column(children: [
         Row(children: [Expanded(child: Tx(label, (ty) => ty.titleS)), Tx(t('$dn of ${list.length}', '${n(dn)}/${n(list.length)}'), (ty) => ty.caption, color: ds.text2)]),
         for (final x in list) Padding(padding: const EdgeInsets.only(top: 10), child: TaskCard(x, waiting: waiting.containsKey(x['id']),
-            onToggle: () => logTask(ref, x['id'], x['status'] == 'DONE' ? 'PENDING' : 'DONE', date: h['date']), onMore: () => showTaskActions(context, ref, x, h['date']))),
+            onToggle: () {
+              final done = x['status'] != 'DONE';
+              logTask(ref, x['id'], done ? 'DONE' : 'PENDING', date: h['date']);
+              // voice-first: say what just happened and what is left
+              final rest = left + (done ? -1 : 1);
+              Voice.speak(done ? '${t('Done', 'হয়েছে')}: ${lx(x['title'])}. ${rest <= 0 ? t('All done for today.', 'আজকের সব শেষ।') : t('$rest left.', '${n(rest)}টি বাকি।')}' : '${t('Undone', 'ফেরানো হয়েছে')}: ${lx(x['title'])}');
+            }, onMore: () => showTaskActions(context, ref, x, h['date']))),
       ]));
     }
 
@@ -109,10 +117,12 @@ class _Home extends ConsumerWidget {
         Tx('$hello, $name', (ty) => ty.titleM, max: 1),
         if (h['identity'] != null) Tx('“${h['identity']}”', (ty) => ty.caption.copyWith(fontStyle: FontStyle.italic), color: ds.brand, max: 1),
       ])),
+      if (ref.watch(a11yProvider).voiceFirst && ref.on('platform.a11y.voiceFirst')) ...[CircleBtn(LucideIcons.volume2, label: t('Read my day aloud', 'আমার দিন পড়ে শোনান'), onTap: () => Voice.speak(
+          '$hello, $name. ${t('Your score is ${sc.score}.', 'আপনার স্কোর ${n(sc.score)}।')} ${leftLine()} ${pending.take(5).map((x) => lx(x['title'])).join('. ')}', force: true)), gap8],
       CircleBtn(LucideIcons.search, onTap: () => context.push('/search')), gap8,
       CircleBtn(LucideIcons.bell, dot: (h['unread'] ?? 0) > 0, onTap: () => context.push('/inbox')), gap8,
-      InkWell(customBorder: const CircleBorder(), onTap: () => context.go('/me'), child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle),
-          child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleS, color: Colors.white))),
+      Semantics(button: true, label: t('Me and settings', 'আমি ও সেটিংস'), excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: () => context.go('/me'), child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle),
+          child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleS, color: Colors.white)))),
     ]);
 
     final scoreCard = Box(onTap: () => context.push('/score'), child: Row(children: [

@@ -33,7 +33,13 @@ const verNum = (v?: string | null) => (v ?? '0').split(/[.+]/).slice(0, 3).reduc
 export const bucket = (uid: string, key: string) => createHash('sha1').update(`${uid}:${key}`).digest().readUInt16BE(0) % 100;
 
 /** Pure resolution, shared by the guard, the app map, preview-as-user and tests. */
-export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Date(), festivals: Map<string, { date: Date; endDate: Date | null }> = new Map(), notReady: Set<string> = new Set()): Record<string, Eff> {
+export type ExpRow = { id: string; featureKey: string; splitPercent: number };
+/** Which arm of a running experiment a user is in: B gets the feature, A (control) does not. Stable per user and experiment. */
+export const armOf = (uid: string, e: { id: string; splitPercent: number }): 'A' | 'B' => (bucket(uid, `exp:${e.id}`) < e.splitPercent ? 'B' : 'A');
+/** Health, faith and Quran keys never run as experiments (their meaning must not vary between users). */
+export const NO_EXPERIMENT = /^(health|faith|quran|kids|family\.children)\b/;
+
+export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Date(), festivals: Map<string, { date: Date; endDate: Date | null }> = new Map(), notReady: Set<string> = new Set(), experiments: Map<string, ExpRow> = new Map()): Record<string, Eff> {
   const out: Record<string, Eff> = {};
   const off = (r: FlagRow): Eff => (r.offBehavior === 'SHOW_COMING_SOON' ? 'SOON' : r.offBehavior === 'READ_ONLY' ? 'RO' : 'OFF');
   const own = (r: FlagRow): Eff => {
@@ -56,6 +62,8 @@ export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Dat
     if (miss(t.platforms, u.platform) || miss(t.countries, u.country) || miss(t.personas, u.persona) || miss(t.religions, u.religion) || miss(t.ageBands, u.ageBand) || miss(t.languages, u.locale)) return off(r);
     if (t.minAppVersion && u.platform !== 'web' && verNum(u.appVersion) < verNum(t.minAppVersion)) return off(r);
     if (r.rolloutPercent < 100 && !staff && (!u.id || bucket(u.id, r.key) >= r.rolloutPercent)) return off(r);
+    const x = experiments.get(r.key);
+    if (x && !staff && (!u.id || armOf(u.id, x) === 'A')) return off(r);
     if (r.tier === 'PREMIUM_ONLY' && u.plan !== 'PREMIUM' && !u.family && !u.b2b) return 'LOCKED';
     if (r.tier === 'FAMILY_PLAN' && !u.family) return 'LOCKED';
     if (r.tier === 'B2B_ONLY' && !u.b2b) return 'LOCKED';
@@ -80,18 +88,19 @@ export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Dat
 
 @Injectable()
 export class Features {
-  private cache: { at: number; rows: Map<string, FlagRow>; festivals: Map<string, { date: Date; endDate: Date | null }>; notReady: Set<string> } | null = null;
+  private cache: { at: number; rows: Map<string, FlagRow>; festivals: Map<string, { date: Date; endDate: Date | null }>; notReady: Set<string>; experiments: Map<string, ExpRow> } | null = null;
   private users = new Map<string, { at: number; ctx: UserCtx }>();
   version = Date.now();
   constructor(private db: Db) {}
 
   async rows() {
     if (this.cache && Date.now() - this.cache.at < 60_000) return this.cache;
-    const [all, fest, ints] = await Promise.all([
+    const [all, fest, ints, exps] = await Promise.all([
       this.db.featureFlag.findMany({ where: { level: { not: null } } }), this.db.festival.findMany({ select: { id: true, date: true, endDate: true } }), this.db.integration.findMany(),
+      this.db.experiment.findMany({ where: { status: 'RUNNING' }, select: { id: true, featureKey: true, splitPercent: true } }).catch(() => []),
     ]);
     const notReady = new Set(Object.entries(GATED).filter(([, id]) => !integrationReady(id, ints.find((i) => i.id === id))).map(([k]) => k));
-    this.cache = { at: Date.now(), rows: new Map(all.map((r) => [r.key, r as unknown as FlagRow])), festivals: new Map(fest.map((f) => [f.id, f])), notReady };
+    this.cache = { at: Date.now(), rows: new Map(all.map((r) => [r.key, r as unknown as FlagRow])), festivals: new Map(fest.map((f) => [f.id, f])), notReady, experiments: new Map(exps.map((e) => [e.featureKey, e])) };
     return this.cache;
   }
   /** Flag changes call this; the next request (and the app's next poll) sees the new map. */
@@ -119,8 +128,8 @@ export class Features {
   }
 
   async resolve(uid: string | null, hdr: { platform?: string; appVersion?: string } = {}) {
-    const { rows, festivals, notReady } = await this.rows();
-    return resolveAll(rows, await this.userCtx(uid, hdr), new Date(), festivals, notReady);
+    const { rows, festivals, notReady, experiments } = await this.rows();
+    return resolveAll(rows, await this.userCtx(uid, hdr), new Date(), festivals, notReady, experiments);
   }
   async isOn(uid: string | null, key: string) {
     const m = await this.resolve(uid);

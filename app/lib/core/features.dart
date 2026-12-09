@@ -38,7 +38,7 @@ final featuresProvider = NotifierProvider<FeaturesCtl, Map<String, String>>(Feat
 /// Route prefix -> feature key. A direct link to an off feature lands on the friendly "turned off" page.
 const routeKeys = <String, String>{
   '/quran': 'faith.quran.reader', '/hifz': 'faith.quran.hifz', '/reading-plans': 'faith.quran.plans', '/duas': 'faith.duas', '/dua-book': 'faith.duas', '/qibla': 'faith.qibla',
-  '/festivals': 'faith.hijri', '/dhikr': 'faith.adhkar', '/prayer-settings': 'faith.prayerTimes', '/verse': 'faith.dailyVerse', '/hajj-umrah': 'faith.hajjUmrah', '/qada': 'faith.qadaPrayer',
+  '/festivals': 'faith.hijri', '/dhikr': 'faith.adhkar', '/prayer-settings': 'faith.prayerTimes', '/verse': 'faith.dailyVerse', '/hajj-umrah': 'faith.hajjUmrah', '/me/privacy': 'platform.privacyCenter', '/me/accessibility': 'platform.a11y', '/qada': 'faith.qadaPrayer',
   '/faith': 'area.faith', '/fitness': 'fitness.hub', '/workouts': 'fitness.routines', '/steps': 'fitness.steps', '/run': 'fitness.run', '/gym': 'fitness.gym', '/routines': 'fitness.routines',
   '/food': 'food.library', '/water': 'food.water', '/meal-plan': 'food.mealPlanner', '/study': 'work.study', '/notes': 'work.notes', '/todos': 'work.todos',
   '/finance/accounts': 'money.accounts', '/finance/debts': 'money.debts', '/finance/zakat': 'money.zakat', '/finance/occasions': 'money.occasions', '/finance/budget': 'money.budgets',

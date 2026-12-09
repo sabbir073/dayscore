@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
+import '../core/native.dart';
+import 'privacy.dart';
 import 'finance.dart' show askText;
 import 'life.dart' show today;
 
@@ -57,6 +59,10 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a = ref.watch(authProvider);
     final s = ref.watch(settingsProvider);
+    // Interface languages: Bangla and English always; admin-managed ones (Hindi, Urdu, ...) when switched on.
+    final extra = ((ref.watch(getProvider('/i18n')).value as List?) ?? const []).cast<Map>();
+    final langs = <(String, String, bool)>[('bn', 'বাংলা', false), ('en', 'English', false),
+      for (final l in extra) if (ref.on('platform.languages') && (l['featureKey'] == null || ref.on('${l['featureKey']}'))) ('${l['code']}', '${l['nativeName']}', l['status'] != 'PUBLISHED')];
     final modeName = switch (s.mode) { ThemeMode.light => t('Light', 'লাইট'), ThemeMode.dark => t('Dark', 'ডার্ক'), _ => t('Same as phone', 'ফোনের মতো') };
     return Screen(back: true, title: t('Settings', 'সেটিংস'), children: [
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
@@ -66,15 +72,22 @@ class SettingsScreen extends ConsumerWidget {
           for (final (m, label) in [(ThemeMode.system, t('Same as phone', 'ফোনের মতো')), (ThemeMode.light, t('Light', 'লাইট')), (ThemeMode.dark, t('Dark', 'ডার্ক'))])
             RowTile(label, trail: RadioDot(s.mode == m), onTap: () { ref.read(settingsProvider.notifier).setMode(m); Navigator.pop(c); }),
         ]))),
-        RowTile(t('Language', 'ভাষা'), icon: LucideIcons.languages, toneIndex: 3, sub: s.locale == 'bn' ? 'বাংলা' : 'English', chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (code, label) in [('bn', 'বাংলা'), ('en', 'English')]) RowTile(label, trail: RadioDot(s.locale == code), onTap: () { Navigator.pop(c); ref.read(settingsProvider.notifier).setLocale(code); ref.invalidate(getProvider); }),
+        RowTile(t('Language', 'ভাষা'), icon: LucideIcons.languages, toneIndex: 3, sub: langs.firstWhere((l) => l.$1 == s.locale, orElse: () => (s.locale, s.locale, false)).$2, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (code, label, review) in langs) RowTile(label, sub: review ? t('Being reviewed. Some screens stay in English.', 'যাচাই চলছে। কিছু স্ক্রিন ইংরেজিতে থাকবে।') : null, trail: RadioDot(s.locale == code),
+              onTap: () { Navigator.pop(c); ref.read(settingsProvider.notifier).setLocale(code); ref.invalidate(getProvider); }),
         ]))),
+        if (ref.on('platform.a11y')) RowTile(t('Easier to use', 'সহজে ব্যবহার'), icon: LucideIcons.accessibility, toneIndex: 1, sub: t('Large text, high contrast, voice', 'বড় লেখা, উচ্চ কনট্রাস্ট, ভয়েস'), chev: true, onTap: () => context.push('/me/accessibility')),
+        if (AppleHealth.supported && ref.on('platform.appleHealth')) RowTile(t('Apple Health', 'অ্যাপল হেলথ'), icon: LucideIcons.heartPulse, toneIndex: 2, sub: t('Read steps and sleep from the last week', 'গত সপ্তাহের হাঁটা ও ঘুম পড়ুন'), chev: true, onTap: () async {
+          final n = await syncAppleHealth(ref);
+          if (context.mounted) toast(context, n == 0 ? t('Nothing to read, or access is off in the Health app.', 'পড়ার কিছু নেই, বা হেলথ অ্যাপে অনুমতি বন্ধ।') : t('Updated from Apple Health.', 'অ্যাপল হেলথ থেকে হালনাগাদ হয়েছে।'));
+          ref.invalidate(getProvider);
+        }),
       ])),
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
         RowTile(t('Prayer settings', 'নামাজের সেটিংস'), icon: LucideIcons.moon, chev: true, onTap: () => context.push('/prayer-settings')),
         RowTile(t('Subscription', 'সাবস্ক্রিপশন'), icon: LucideIcons.crown, toneIndex: 2, sub: a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান'), chev: true, onTap: () => context.push('/subscription')),
         RowTile(t('Devices', 'ডিভাইস'), icon: LucideIcons.smartphone, toneIndex: 3, chev: true, onTap: () => context.push('/devices')),
-        RowTile(t('Privacy and data', 'গোপনীয়তা ও তথ্য'), icon: LucideIcons.shield, toneIndex: 1, chev: true, onTap: () => context.push('/data')),
+        RowTile(t('Privacy and data', 'গোপনীয়তা ও তথ্য'), icon: LucideIcons.shield, toneIndex: 1, chev: true, onTap: () => context.push(ref.on('platform.privacyCenter') ? '/me/privacy' : '/data')),
         RowTile(t('Help and about', 'সাহায্য ও পরিচিতি'), icon: LucideIcons.circleQuestionMark, chev: true, onTap: () => context.push('/help')),
       ])),
       Btn(t('Sign out', 'সাইন আউট'), kind: BtnKind.secondary, onTap: () async {

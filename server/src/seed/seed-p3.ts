@@ -45,6 +45,10 @@ export const BUILT: string[] = [
   'health.medicines', 'health.caregiver', 'health.prescriptions', 'health.refills', 'health.doctorVisits', 'health.interactions', 'money.smsImport',
   // M35 media and faith completions (food photo stays OFF by itself until the AI key is saved)
   'fitness.videos', 'social.circles.chatPhotos', 'food.photo', 'faith.hajjUmrah', 'faith.qadaPrayer',
+  // M36 privacy center, accessibility pack, extra languages and experiments. iOS and Apple Health stay OFF until an
+  // iPhone build has passed TestFlight (the code is in the app; nobody has run it on a device yet).
+  'platform.privacyCenter', 'platform.a11y', 'platform.a11y.largeText', 'platform.a11y.highContrast', 'platform.a11y.voiceFirst', 'platform.a11y.reducedMotion',
+  'platform.languages', 'platform.languages.hi', 'platform.languages.ur', 'growth.experiments',
 ];
 
 export async function phase3Content(db: any) {
@@ -464,4 +468,23 @@ export async function phase3FaithDemo(db: any, userId: string) {
   if (await db.qadaPrayer.findFirst({ where: { userId } })) return;
   await db.qadaPrayer.create({ data: { userId, prayer: 'FAJR', owed: 40, made: 12, perDay: 1 } });
   await db.qadaPrayer.create({ data: { userId, prayer: 'ISHA', owed: 15, made: 9, perDay: 1 } });
+}
+
+/** M36: Hindi and Urdu interface languages. Create-only per string: admin edits are never overwritten. */
+export async function phase3Locales(db: any) {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const langs = [
+    { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', rtl: false, featureKey: 'platform.languages.hi' },
+    { code: 'ur', name: 'Urdu', nativeName: 'اردو', rtl: true, featureKey: 'platform.languages.ur' },
+  ];
+  for (const l of langs) {
+    const f = join(process.cwd(), 'data', 'i18n', `${l.code}.json`);
+    const strings: Record<string, string> = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+    const old = await db.uiLocale.findUnique({ where: { code: l.code } });
+    if (!old) { await db.uiLocale.create({ data: { ...l, status: 'REVIEW', strings } }); continue; }
+    const cur = old.strings as Record<string, string>;
+    const add = Object.fromEntries(Object.entries(strings).filter(([k]) => !(k in cur)));
+    if (Object.keys(add).length) await db.uiLocale.update({ where: { code: l.code }, data: { strings: { ...cur, ...add } } });
+  }
 }
