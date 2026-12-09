@@ -1,6 +1,7 @@
 /** Life OS, social and motivation content packs (Phase 2 PRD Parts 2, 3, 5, 8, 11, 20, 21). */
 import { TEMPLATES } from './lifepack-templates';
 import { moreQuotes, moreIdentity, moreCoach } from './lifepack-motivation';
+import { longArticles } from './articlepack';
 import { l } from '../../common';
 
 type P = [string, string];
@@ -276,7 +277,7 @@ export const quotes = [...baseQuotes, ...moreQuotes];
 
 // ---- Self-care articles (Part 8): short, sourced 2-minute reads -------------------------------------------------------------
 type A = [string, string, string, string, string, string, { name: string; url: string }[]];
-export const articles = ([
+const shortArticles = ([
   ['sc-sleep', 'HEALTH', 'Why a fixed sleep time helps', 'নির্দিষ্ট সময়ে ঘুম কেন সাহায্য করে',
     'Your body runs on an internal clock. Going to bed and waking up at about the same time each day, even on weekends, helps that clock stay steady, so falling asleep gets easier. Adults generally need 7 to 9 hours. Dim screens an hour before bed, keep the room dark and cool, and avoid heavy meals and tea late at night. If you lie awake for more than 20 minutes, get up, do something calm in low light, and return when sleepy.',
     'শরীর একটি ভেতরের ঘড়ি মেনে চলে। প্রতিদিন, এমনকি ছুটির দিনেও, প্রায় একই সময়ে ঘুমাতে যাওয়া ও ওঠা সেই ঘড়িকে স্থির রাখে, ফলে ঘুম আসা সহজ হয়। প্রাপ্তবয়স্কদের সাধারণত ৭ থেকে ৯ ঘণ্টা ঘুম দরকার। ঘুমের এক ঘণ্টা আগে স্ক্রিন কমান, ঘর অন্ধকার ও ঠান্ডা রাখুন, রাতে ভারী খাবার ও চা এড়িয়ে চলুন। ২০ মিনিটের বেশি জেগে শুয়ে থাকলে উঠে কম আলোয় শান্ত কিছু করুন, ঘুম পেলে ফিরে আসুন।',
@@ -326,6 +327,9 @@ export const articles = ([
     'একটি পরিচিত গবেষণায় দেখা গেছে, নতুন দৈনিক অভ্যাস স্বয়ংক্রিয় মনে হতে মানুষের গড়ে প্রায় ৬৬ দিন লেগেছে, যদিও ব্যক্তিভেদে অনেক পার্থক্য ছিল। এক দিন বাদ পড়লেও অগ্রগতি নষ্ট হয়নি। নতুন অভ্যাসকে আগের কোনো অভ্যাসের সাথে জুড়ে দিন, ছোট রাখুন, পরদিন আবার ফিরে আসুন।',
     [{ name: 'Lally et al., European Journal of Social Psychology (2010)', url: 'https://doi.org/10.1002/ejsp.674' }]],
 ] as A[]).map(([id, area, en, bn, ben, bbn, sources], i) => ({ id, area, title: l(en, bn), body: l(ben, bbn), minutes: 2, sources, status: 'PUBLISHED' as const, sortOrder: i }));
+// The long versions replace the short ones by id; the short list stays as the fallback text.
+const longById = new Map(longArticles.map((a) => [a.id, a]));
+export const articles = [...shortArticles.map((a) => longById.get(a.id) ?? a), ...longArticles.filter((a) => !shortArticles.some((s) => s.id === a.id))];
 
 // ---- Share card headline variants (Part 21) -----------------------------------------------------------------------------
 export const shareTemplates = [

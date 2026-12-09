@@ -63,6 +63,12 @@ export async function phase2Content(db: any) {
     const add = (config2.identitySuggestions as any[]).filter((x: any) => !have.has(x.text.en));
     if (add.length) await db.appConfig.update({ where: { key: 'identitySuggestions' }, data: { value: [...(idCfg.value as any[]), ...add] } });
   }
+  // One-time upgrade (Dec 2026): short self-care articles get their long versions, unless a reviewer already touched them.
+  for (const a of life.articles) {
+    const cur = await db.selfCareArticle.findUnique({ where: { id: a.id } });
+    const len = String((cur?.body as any)?.en ?? '').split(/\s+/).length;
+    if (cur && !cur.reviewedById && len < 250 && a.body.en.split(/\s+/).length > len) await db.selfCareArticle.update({ where: { id: a.id }, data: { body: a.body, minutes: a.minutes, sources: a.sources } });
+  }
   // One-time upgrade (Dec 2026): new condition codes join the existing list without touching admin edits.
   const condCfg = await db.appConfig.findUnique({ where: { key: 'conditions' } });
   if (condCfg && Array.isArray(condCfg.value)) {
