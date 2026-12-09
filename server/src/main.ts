@@ -10,6 +10,8 @@ async function bootstrap() {
   if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('JWT_SECRET is required in production');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.setGlobalPrefix('v1');
+  // Quran imports (whole editions, word sets) arrive as one JSON body.
+  app.useBodyParser('json', { limit: '30mb' });
   // The admin dashboard is a static site that starts itself with small inline scripts, so those are allowed.
   app.use(helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },

@@ -193,6 +193,7 @@ model UserTask {
   circleId     String?
   planBlockId  String?
   routineId    String?
+  hifzId       String?
   adjusted     Json?
   startDate    DateTime  @default(now()) @db.Date
   active       Boolean   @default(true)
@@ -1098,26 +1099,33 @@ model VitalLog {
 // ---- Faith v2 ------------------------------------------------------------------------------------------------------
 
 model QuranSurah {
-  number     Int    @id
+  number     Int     @id
   nameAr     String
   name       Json
   meaning    Json
   ayahs      Int
   revelation String
+  wbwEnabled Boolean @default(true)
 }
 
 model QuranAyah {
-  id     String  @id
-  surah  Int
-  ayah   Int
-  arabic String
-  bn     String
-  en     String
-  page   Int     @default(0)
-  juz    Int     @default(30)
-  audio  String?
+  id        String  @id
+  surah     Int
+  ayah      Int
+  arabic    String
+  bn        String
+  en        String
+  page      Int     @default(0)
+  juz       Int     @default(30)
+  audio     String?
+  hizb      Int     @default(0)
+  editionId String?
+  version   Int     @default(1)
+  plain     String  @default("")
 
   @@unique([surah, ayah])
+  @@index([juz])
+  @@index([page])
 }
 
 model QuranBookmark {
@@ -1672,4 +1680,216 @@ model FitnessTest {
   date    DateTime @default(now())
 
   @@index([userId, chainId])
+}
+
+// ---- Phase 3 M29: Quran CMS --------------------------------------------------------------------------------------------
+// status: DRAFT -> REVIEW (first faith reviewer) -> PUBLISHED (second reviewer). Nothing publishes without licence + source.
+
+model QuranEdition {
+  id          String    @id
+  name        Json
+  source      String
+  sourceUrl   String
+  licence     String
+  isDefault   Boolean   @default(false)
+  checksum    String    @default("")
+  locked      Boolean   @default(false)
+  ayahCount   Int       @default(0)
+  status      String    @default("DRAFT")
+  approvals   Json      @default("[]")
+  importedAt  DateTime  @default(now())
+  lastCheckAt DateTime?
+  lastCheckOk Boolean?
+}
+
+model QuranEditionAyah {
+  editionId String
+  surah     Int
+  ayah      Int
+  text      String
+
+  @@id([editionId, surah, ayah])
+}
+
+model QuranTranslation {
+  id         String   @id
+  language   String
+  name       Json
+  translator String
+  source     String
+  sourceUrl  String
+  licence    String
+  enabled    Boolean  @default(true)
+  isDefault  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  status     String   @default("DRAFT")
+  approvals  Json     @default("[]")
+  count      Int      @default(0)
+  importedAt DateTime @default(now())
+}
+
+model QuranTranslationText {
+  translationId String
+  surah         Int
+  ayah          Int
+  text          String
+
+  @@id([translationId, surah, ayah])
+}
+
+model QuranWordSet {
+  id         String   @id
+  name       Json
+  source     String
+  sourceUrl  String
+  licence    String
+  status     String   @default("DRAFT")
+  approvals  Json     @default("[]")
+  count      Int      @default(0)
+  importedAt DateTime @default(now())
+  staged     Json?
+}
+
+model QuranWord {
+  id         String    @id @default(cuid())
+  surah      Int
+  ayah       Int
+  position   Int
+  arabic     String
+  translit   String    @default("")
+  bn         String    @default("")
+  en         String    @default("")
+  root       String?
+  lemma      String?
+  version    Int       @default(1)
+  reviewedAt DateTime?
+
+  @@unique([surah, ayah, position])
+  @@index([root])
+}
+
+model QuranWordEdit {
+  id        String    @id @default(cuid())
+  wordId    String
+  before    Json
+  after     Json
+  reason    String    @default("")
+  byId      String
+  approvals Json      @default("[]")
+  status    String    @default("PENDING")
+  reportId  String?
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+
+  @@index([status])
+}
+
+model Reciter {
+  id        String  @id
+  name      Json
+  style     String  @default("MURATTAL")
+  source    String
+  sourceUrl String
+  licence   String
+  baseUrl   String
+  enabled   Boolean @default(true)
+  isDefault Boolean @default(false)
+  sortOrder Int     @default(0)
+  status    String  @default("DRAFT")
+  approvals Json    @default("[]")
+}
+
+model ReciterAudio {
+  reciterId  String
+  surah      Int
+  ayah       Int
+  url        String
+  durationMs Int?
+
+  @@id([reciterId, surah, ayah])
+}
+
+model AudioTiming {
+  id           String @id @default(cuid())
+  reciterId    String
+  surah        Int
+  ayah         Int
+  wordPosition Int
+  startMs      Int
+  endMs        Int
+
+  @@index([reciterId, surah, ayah])
+}
+
+model TafsirNote {
+  id        String   @id @default(cuid())
+  surah     Int
+  ayah      Int
+  text      Json
+  source    String
+  status    String   @default("DRAFT")
+  approvals Json     @default("[]")
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@unique([surah, ayah])
+}
+
+model QuranReport {
+  id           String    @id @default(cuid())
+  userId       String
+  surah        Int
+  ayah         Int
+  wordPosition Int?
+  kind         String
+  message      String    @default("")
+  status       String    @default("OPEN")
+  reason       String?
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+  seenAt       DateTime?
+
+  @@index([status])
+  @@index([userId])
+}
+
+model UserQuranState {
+  userId     String   @id
+  lastSurah  Int      @default(1)
+  lastAyah   Int      @default(1)
+  highlights Json     @default("[]")
+  notes      Json     @default("[]")
+  khatms     Int      @default(0)
+  khatmLog   Json     @default("[]")
+  settings   Json     @default("{}")
+  updatedAt  DateTime @updatedAt
+}
+
+model HifzItem {
+  id           String   @id @default(cuid())
+  userId       String
+  surah        Int
+  fromAyah     Int
+  toAyah       Int
+  stage        Int      @default(0)
+  ease         Float    @default(2.5)
+  intervalDays Int      @default(0)
+  nextReviewAt DateTime @default(now())
+  lastResult   String?
+  history      Json     @default("[]")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([userId, nextReviewAt])
+}
+
+model QuranSchedule {
+  id    String   @id @default(cuid())
+  date  DateTime @db.Date
+  kind  String
+  surah Int
+  ayah  Int      @default(1)
+  note  Json?
+
+  @@unique([date, kind])
 }

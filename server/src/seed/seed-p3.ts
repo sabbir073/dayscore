@@ -16,6 +16,8 @@ export const BUILT: string[] = [
   'programs.progression', 'programs.progression.startTest', 'programs.progression.retest', 'programs.progression.maintain', 'programs.journeyScreen',
   'progression.walking', 'progression.quran', 'progression.study', 'progression.water', 'progression.saving', 'progression.sleep', 'progression.kidsReading', 'progression.strength',
   'platform.a11y.reducedMotion',
+  // M29 Quran CMS (tajweed colours stay off until a tajweed source is reviewed)
+  'faith.quran.wordByWord', 'faith.quran.tafsir', 'faith.quran.hifz', 'faith.quran.report', 'faith.quran.mushaf', 'faith.quran.search', 'faith.quran.audio',
 ];
 
 export async function phase3Content(db: any) {

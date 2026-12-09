@@ -1,5 +1,6 @@
 import { Features } from '../features';
 import { phase3Accounts, phase3Content, phase3Progression } from './seed-p3';
+import { phase3Quran, phase3Tafsir } from './seed-quran';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { addDays, dow, l, toDate, todayStr } from '../common';
@@ -119,6 +120,8 @@ async function main() {
   await phase2Content(db);
   await phase3Content(db);
   await phase3Progression(db);
+  await phase3Quran(db);
+  await phase3Tafsir(db);
   // Test accounts are only created when their passwords are supplied through the environment.
   const adminPass = process.env.ADMIN_PASSWORD;
   const demoPass = process.env.DEMO_PASSWORD;

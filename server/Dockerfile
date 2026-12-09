@@ -25,6 +25,7 @@ COPY --from=build /app/prisma ./prisma
 COPY --from=admin /admin/out ./admin
 COPY server/package.json server/prisma.config.ts ./
 COPY server/media ./media
+COPY server/data ./data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD node -e "fetch('http://127.0.0.1:3000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

@@ -6,7 +6,7 @@ import { CATEGORY_KEY, Features } from './features';
 export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
   status: 'PENDING' | 'DONE' | 'RESTED' | 'MOVED'; points: number; enrollmentId: string | null;
-  areaId?: string | null; circleId?: string | null; routineId?: string | null; adjusted?: unknown; hidden?: boolean;
+  areaId?: string | null; circleId?: string | null; routineId?: string | null; hifzId?: string | null; adjusted?: unknown; hidden?: boolean;
 };
 
 const STREAK_BADGES: [number, string][] = [[3, 'STREAK_3'], [7, 'STREAK_7'], [30, 'STREAK_30']];
@@ -34,14 +34,14 @@ export class DayService {
     const keyOff = (t: { category: string; routineId: string | null; circleId: string | null; enrollmentId: string | null }) =>
       off.has(CATEGORY_KEY[t.category] ?? '') || (!!t.routineId && off.has('programs.player')) || (!!t.circleId && off.has('social.circles')) || (!!t.enrollmentId && off.has('programs.list'));
     return tasks
-      .filter((t) => ruleMatches(t.rrule, dstr(t.startDate), date) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
+      .filter((t) => (ruleMatches(t.rrule, dstr(t.startDate), date) || (t.rrule === 'FREQ=DUE' && byTask.has(t.id))) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
       .map((t) => {
         const log = byTask.get(t.id);
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
           status: log?.status ?? 'PENDING', points: log?.points ?? 0, enrollmentId: t.enrollmentId,
-          areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, adjusted: t.adjusted,
+          areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
         };
       });
   }

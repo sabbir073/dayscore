@@ -9,32 +9,7 @@ import { P2 } from './p2';
 export class FaithController2 {
   constructor(private db: Db, private days: DayService, private p2: P2) {}
 
-  @Feature('faith.quran.reader') @Get('quran/surahs') surahs() { return this.db.quranSurah.findMany({ orderBy: { number: 'asc' } }); }
-
-  /** Text we hold locally (short surahs, reviewed). For longer surahs the app opens the reviewed external reader. */
-  @Feature('faith.quran.reader') @Get('quran/surahs/:n') async surah(@Uid() uid: string, @Param('n') n: string) {
-    const s = await this.db.quranSurah.findUnique({ where: { number: Number(n) } });
-    if (!s) throw new NotFoundException('Surah not found');
-    const [ayahs, marks] = await Promise.all([
-      this.db.quranAyah.findMany({ where: { surah: s.number }, orderBy: { ayah: 'asc' } }),
-      this.db.quranBookmark.findMany({ where: { userId: uid, surah: s.number } }),
-    ]);
-    return { ...s, ayahs, bookmarks: marks.map((m) => m.ayah), external: ayahs.length < s.ayahs ? `https://quran.com/${s.number}` : null };
-  }
-  @Feature('faith.quran.bookmarks') @Get('quran/bookmarks') async bookmarks(@Uid() uid: string) {
-    const rows = await this.db.quranBookmark.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' } });
-    const names = new Map((await this.db.quranSurah.findMany({ where: { number: { in: rows.map((r) => r.surah) } } })).map((s) => [s.number, s.name]));
-    return rows.map((r) => ({ ...r, name: names.get(r.surah) }));
-  }
-  @Feature('faith.quran.bookmarks') @Post('quran/bookmarks') async mark(@Uid() uid: string, @Body() b: { surah: number; ayah: number }) {
-    const key = { userId_surah_ayah: { userId: uid, surah: Number(b.surah), ayah: Number(b.ayah) } };
-    await this.db.quranBookmark.upsert({ where: key, create: { userId: uid, surah: Number(b.surah), ayah: Number(b.ayah) }, update: {} });
-    return { ok: true };
-  }
-  @Feature('faith.quran.bookmarks') @Delete('quran/bookmarks/:surah/:ayah') async unmark(@Uid() uid: string, @Param('surah') surah: string, @Param('ayah') ayah: string) {
-    await this.db.quranBookmark.deleteMany({ where: { userId: uid, surah: Number(surah), ayah: Number(ayah) } });
-    return { ok: true };
-  }
+  // Quran reader, bookmarks, hifz and admin moved to api-quran.ts (M29).
 
   @Feature('faith.quran.plans') @Get('reading-plans') async plans(@Uid() uid: string) {
     const { profile } = await this.days.ctx(uid);
