@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
@@ -176,25 +178,37 @@ class FoodLibraryScreen extends ConsumerStatefulWidget {
 
 class _FoodLibState extends ConsumerState<FoodLibraryScreen> {
   final q = TextEditingController();
-  String group = 'ALL';
+  String group = 'ALL', query = '';
+  Timer? wait;
+  static const groups = ['ALL', 'GRAIN', 'PULSE', 'FISH', 'MEAT', 'EGG_DAIRY', 'VEGETABLE', 'LEAFY', 'FRUIT', 'NUT', 'OIL_FAT', 'SWEET', 'SNACK', 'DRINK', 'DISH', 'SPICE'];
+
   @override
-  Widget build(BuildContext context) => Load('/foods', (rows) {
-        final all = rows as List;
-        final groups = ['ALL', ...{for (final x in all) x['group'] as String}];
-        final s = q.text.trim().toLowerCase();
-        final list = all.where((x) => (group == 'ALL' || x['group'] == group) && (s.isEmpty || '${x['id']} ${(x['name'] as Map).values.join(' ')} ${(x['synonyms'] as List).join(' ')}'.toLowerCase().contains(s))).toList();
-        return Screen(back: true, title: t('Food library', 'খাবারের তালিকা'), sub: t('Bangladeshi foods with nutrition per 100 g.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি।'), actionIcon: LucideIcons.notebookPen, onAction: () => context.push('/food/log'), children: [
-          if (all.any((x) => x['reviewedById'] == null)) const ReviewNote(),
-          Field(t('Search', 'খুঁজুন'), q, hint: t('rice, dal, ilish…', 'ভাত, ডাল, ইলিশ…'), onChanged: (_) => setState(() {})),
-          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-            for (final g in groups) Padding(padding: const EdgeInsets.only(right: 8), child: Pill(g == 'ALL' ? t('All', 'সব') : g[0] + g.substring(1).toLowerCase().replaceAll('_', ' '), selected: group == g, onTap: () => setState(() => group = g))),
-          ])),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final x in list.take(80)) RowTile(lx(x['name']), sub: '${n(x['per100g']?['kcal'])} kcal · ${t('GI', 'জিআই')} ${x['gi'] ?? '–'}', chev: true, onTap: () => context.push('/food/item/${x['id']}')),
-          ])),
-          if (list.isEmpty) Empty(t('No match', 'মেলেনি'), t('Try another word.', 'অন্য শব্দ দিয়ে দেখুন।'), icon: LucideIcons.search),
-        ]);
-      });
+  void dispose() {
+    wait?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = '/foods?${[if (group != 'ALL') 'group=$group', if (query.isNotEmpty) 'q=${Uri.encodeQueryComponent(query)}'].join('&')}';
+    return Screen(back: true, title: t('Food library', 'খাবারের তালিকা'), sub: t('1,000+ Bangladeshi foods with nutrition per 100 g.', '১,০০০+ বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি।'), actionIcon: LucideIcons.notebookPen, onAction: () => context.push('/food/log'), children: [
+      const ReviewNote(),
+      Field(t('Search', 'খুঁজুন'), q, hint: t('rice, dal, ilish…', 'ভাত, ডাল, ইলিশ…'), onChanged: (v) {
+        wait?.cancel();
+        wait = Timer(const Duration(milliseconds: 400), () => setState(() => query = v.trim()));
+      }),
+      SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+        for (final g in groups) Padding(padding: const EdgeInsets.only(right: 8), child: Pill(g == 'ALL' ? t('All', 'সব') : g[0] + g.substring(1).toLowerCase().replaceAll('_', ' & '), selected: group == g, onTap: () => setState(() => group = g))),
+      ])),
+      Load(path, (rows) {
+        final list = rows as List;
+        if (list.isEmpty) return Empty(t('No match', 'মেলেনি'), t('Try another word.', 'অন্য শব্দ দিয়ে দেখুন।'), icon: LucideIcons.search);
+        return Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+          for (final x in list) RowTile(lx(x['name']), sub: '${n(x['per100g']?['kcal'])} kcal · ${t('GI', 'জিআই')} ${x['gi'] ?? '–'}', chev: true, onTap: () => context.push('/food/item/${x['id']}')),
+        ]));
+      }, bare: true),
+    ]);
+  }
 }
 
 Future<void> logFoodSheet(BuildContext context, WidgetRef ref, Map f, {bool dish = false}) async {

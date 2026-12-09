@@ -32,6 +32,14 @@ export const config2: Record<string, unknown> = {
   ads: { maxPerDay: 3, firstDays: 7, rewardedMax: 2, placements: ['HOME_BANNER', 'PROGRESS_NATIVE', 'REWARDED_STREAK'], units: ADS_TEST_UNITS },
   // Turn quranTranslation on in admin once a scholar has checked the Bangla and English meanings.
   review: { quranTranslation: false },
+  // Household measures people say, in grams (Part 9.1 portion vocabulary).
+  portionWords: [
+    { key: 'muttho', label: { en: '1 handful', bn: '১ মুঠো' }, grams: 30 }, { key: 'cup', label: { en: '1 cup', bn: '১ কাপ' }, grams: 150 },
+    { key: 'bati', label: { en: '1 bowl', bn: '১ বাটি' }, grams: 200 }, { key: 'plate', label: { en: '1 plate', bn: '১ প্লেট' }, grams: 250 },
+    { key: 'piece', label: { en: '1 piece', bn: '১ পিস' }, grams: 60 }, { key: 'cha-chamoch', label: { en: '1 teaspoon', bn: '১ চা-চামচ' }, grams: 5 },
+    { key: 'tebil-chamoch', label: { en: '1 tablespoon', bn: '১ টেবিল-চামচ' }, grams: 15 }, { key: 'glass', label: { en: '1 glass', bn: '১ গ্লাস' }, grams: 250 },
+    { key: 'hata', label: { en: '1 ladle', bn: '১ হাতা' }, grams: 100 }, { key: 'chimti', label: { en: '1 pinch', bn: '১ চিমটি' }, grams: 1 },
+  ],
   nutrition: { kcalFloorWomen: 1200, kcalFloorMen: 1500, maxDeficit: 500 },
   zakat: { nisabGoldGram: 87.48, nisabSilverGram: 612.36, goldPricePerGram: 14000, silverPricePerGram: 170, rate: 0.025 },
   conditions, safety: safetySheet, savingsPresets: life.savingsPresets, occasionPresets: life.occasionPresets, routineQuiz: life.routineQuiz, identitySuggestions: life.identitySuggestions.map(([area, en, bn]) => ({ area, text: l(en, bn) })),

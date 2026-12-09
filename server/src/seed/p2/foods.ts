@@ -5,6 +5,10 @@
  * stay DRAFT until a REVIEWER_MEDICAL approves them (the app shows GREEN, general information until then).
  */
 import { L, l } from '../../common';
+import { MORE, MORE2 } from './foodpack/more';
+import { OTHER } from './foodpack/other';
+import { PLANTS } from './foodpack/plants';
+import { PROTEIN } from './foodpack/protein';
 
 export const FCT = { name: 'Food Composition Table for Bangladesh (INFS, University of Dhaka, 2013)', url: 'http://www.fao.org/fileadmin/templates/food_composition/documents/FCT_10_2_14_final_version.pdf' };
 export const USDA = { name: 'USDA FoodData Central', url: 'https://fdc.nal.usda.gov/' };
@@ -240,7 +244,14 @@ export type FoodRow = {
   id: string; name: L; synonyms: string[]; group: string; per100g: Record<string, number>; gi: string; conditionTags: Tag[]; portions: { label: L; grams: number }[];
   season: number[]; priceBand: string; benefits: L[]; cautions: L[]; sources: { name: string; url: string }[]; status: 'PUBLISHED';
 };
-export const foods: FoodRow[] = RAW.trim().split('\n').map((line) => {
+const seen = new Set<string>();
+const LINES = [RAW, PROTEIN, PLANTS, OTHER, MORE, MORE2].flatMap((b) => b.trim().split('\n')).filter((line) => {
+  const id = line.split('|')[0];
+  if (!id || seen.has(id)) return false;
+  seen.add(id);
+  return true;
+});
+function row(line: string): FoodRow {
   const [id, en, bn, group, kcal, protein, carb, fat, fibre, sugar, sodium, potassium, calcium, iron, vitC, gi, price, syn] = line.split('|');
   const n = { kcal: +kcal, protein: +protein, carb: +carb, fat: +fat, fibre: +fibre, sugar: +sugar, sodium: +sodium, potassium: +potassium, calcium: +calcium, iron: +iron, vitC: +vitC };
   const top = NUTRIENT_WORDS.filter(([k, , , min]) => (n as any)[k] >= min).slice(0, 3);
@@ -254,7 +265,64 @@ export const foods: FoodRow[] = RAW.trim().split('\n').map((line) => {
     portions: (PORTIONS[group] ?? PORTIONS.DISH).map(([pe, pb, grams]) => ({ label: l(pe, pb), grams })), season: SEASON[id] ?? [], priceBand: price,
     benefits, cautions, sources: [LOCAL.has(group) ? FCT : USDA], status: 'PUBLISHED' as const,
   };
+}
+const base: FoodRow[] = LINES.map(row);
+
+/**
+ * Home-cooked forms of fish, meat, vegetables and greens (Part 9: people log "rui fish curry", not "raw rui").
+ * Values are computed per 100 g of the cooked dish from the raw item plus typical oil, onion, water and salt,
+ * so they stay consistent with the base rows. Ratios follow common Bangladeshi home recipes.
+ */
+type Prep = { key: string; en: string; bn: (bn: string) => string; part: number; oil: number; onion?: number; water?: number; sodium: number };
+const fishBn = (bn: string) => (/মাছ|চিংড়ি|কাঁকড়া|ফিলে|শুঁটকি/.test(bn) ? bn : `${bn} মাছ`);
+const ofBn = (bn: string) => (bn.endsWith('মাছ') || bn.endsWith('মাংস') ? `${bn}ের` : `${bn}র`);
+const PREPS: Record<string, Prep[]> = {
+  FISH: [
+    { key: 'jhol', en: 'curry (jhol)', bn: (b) => `${ofBn(fishBn(b))} ঝোল`, part: 55, oil: 4, onion: 4, water: 37, sodium: 240 },
+    { key: 'bhaja', en: 'fried', bn: (b) => `${fishBn(b)} ভাজা`, part: 115, oil: 8, sodium: 320 },
+    { key: 'bhuna', en: 'bhuna', bn: (b) => `${fishBn(b)} ভুনা`, part: 75, oil: 7, onion: 14, water: 4, sodium: 350 },
+  ],
+  MEAT: [
+    { key: 'jhol', en: 'curry (jhol)', bn: (b) => `${ofBn(b)} ঝোল`, part: 55, oil: 5, onion: 6, water: 34, sodium: 260 },
+    { key: 'bhuna', en: 'bhuna', bn: (b) => `${b} ভুনা`, part: 80, oil: 8, onion: 12, sodium: 380 },
+  ],
+  VEGETABLE: [
+    { key: 'bhaji', en: 'stir-fried (bhaji)', bn: (b) => `${b} ভাজি`, part: 92, oil: 6, onion: 2, sodium: 250 },
+    { key: 'torkari', en: 'curry (torkari)', bn: (b) => `${b} তরকারি`, part: 70, oil: 4, onion: 5, water: 21, sodium: 240 },
+  ],
+  LEAFY: [{ key: 'bhaji', en: 'stir-fried (shak bhaji)', bn: (b) => `${b} ভাজি`, part: 92, oil: 5, onion: 3, sodium: 230 }],
+};
+const BHORTA: Prep = { key: 'bhorta', en: 'mashed (bhorta)', bn: (b) => `${b} ভর্তা`, part: 88, oil: 4, onion: 8, sodium: 300 };
+const BHORTA_OK = new Set(['shim', 'tomato', 'kacha-kola', 'mishti-kumra', 'lau', 'potol', 'dherosh', 'korola', 'kakrol', 'mula', 'kochu', 'mete-alu', 'mukhi-kochu', 'ol', 'kacha-tomato', 'kacha-kathal', 'jackfruit-seed', 'mocha', 'chichinga', 'jhinga', 'dhundul', 'kumra-chalkumra', 'kacha-pepe']);
+const NO_PREP = new Set(['peyaj', 'roshun', 'ada', 'kacha-morich', 'capsicum', 'shosha', 'cucumber-khira', 'tomato-cherry', 'sweet-corn', 'baby-corn', 'mushroom', 'kakrol-small', 'beetroot', 'dhonepata', 'pudina', 'mint-leaf-fresh', 'lettuce', 'spring-onion', 'rui-head', 'tuna-canned', 'fish-ball', 'hilsa-roe', 'shutki', 'shutki-loitta', 'shutki-chingri', 'sausage-chicken', 'nugget-chicken', 'kebab-sheekh', 'beef-bone-broth', 'fried-chicken', 'chicken-tikka', 'grilled-chicken', 'kebab-bot', 'chicken-curry-meat', 'jackfruit-seed-x']);
+const KEYS = ['kcal', 'protein', 'carb', 'fat', 'fibre', 'sugar', 'sodium', 'potassium', 'calcium', 'iron', 'vitC'];
+const ONION = { kcal: 40, protein: 1.1, carb: 9.3, fat: 0.1, fibre: 1.7, sugar: 4.2, sodium: 4, potassium: 146, calcium: 23, iron: 0.2, vitC: 7.4 } as Record<string, number>;
+function cook(b: FoodRow, p: Prep): FoodRow {
+  const n: Record<string, number> = {};
+  for (const k of KEYS) {
+    let v = ((b.per100g as any)[k] ?? 0) * p.part / 100 + (ONION[k] * (p.onion ?? 0)) / 100;
+    if (k === 'kcal') v += p.oil * 8.84;
+    if (k === 'fat') v += p.oil;
+    if (k === 'sodium') v += p.sodium;
+    n[k] = Math.round(v * 10) / 10;
+  }
+  const en = `${(b.name as L).en}, ${p.en}`;
+  const cautions: L[] = n.sodium >= 600 ? [l('High in salt; keep portions small.', 'লবণ বেশি; পরিমাণ কম রাখুন।')] : [];
+  if (p.key === 'bhaja') cautions.push(l('Fried: more oil than a curry. Use little oil and drain it.', 'ভাজা: ঝোলের চেয়ে তেল বেশি। অল্প তেলে ভাজুন, তেল ঝরিয়ে নিন।'));
+  return {
+    ...b, id: `${b.id}-${p.key}`, name: l(en, p.bn((b.name as L).bn)), synonyms: [], per100g: n, conditionTags: tags(b.group, n, b.gi, `${b.id}-${p.key}`),
+    portions: b.group === 'FISH' || b.group === 'MEAT' ? [{ label: l('1 piece with gravy', '১ পিস ঝোলসহ'), grams: 120 }, { label: l('1 bowl', '১ বাটি'), grams: 200 }] : [{ label: l('½ cup', 'আধা কাপ'), grams: 75 }, { label: l('1 cup', '১ কাপ'), grams: 150 }],
+    benefits: b.benefits, cautions: [...b.cautions.filter((c) => !c.en.startsWith('High in salt')), ...cautions],
+    sources: [...b.sources, { name: 'DayScore recipe estimate from the raw item (oil, onion, water and salt added)', url: '' }],
+  };
+}
+const cooked: FoodRow[] = base.flatMap((b) => {
+  if (NO_PREP.has(b.id)) return [];
+  const list = [...(PREPS[b.group] ?? [])];
+  if (BHORTA_OK.has(b.id)) list.push(BHORTA);
+  return list.map((p) => cook(b, p)).filter((c) => !seen.has(c.id));
 });
+export const foods: FoodRow[] = [...base, ...cooked];
 
 /** Bangladeshi dishes as ingredient lists (grams per serving); nutrients are computed from the items above. */
 const D: [string, string, string, [string, number][]][] = [
@@ -288,6 +356,36 @@ const D: [string, string, string, [string, number][]][] = [
   ['suji-halua', 'Semolina halwa', 'সুজির হালুয়া', [['halua-suji', 100]]],
   ['payesh-bowl', 'Payesh', 'পায়েস', [['payesh', 150]]],
   ['chotpoti-plate', 'Chotpoti plate', 'চটপটি', [['chotpoti', 200]]],
+  ['panta-ilish', 'Panta bhat with hilsa', 'পান্তা-ইলিশ', [['rice-pantabhat', 250], ['hilsa-bhaja', 80], ['peyaj', 15], ['kacha-morich', 3]]],
+  ['polao-roast', 'Polao with chicken roast', 'পোলাও-রোস্ট', [['rice-polao-cooked', 200], ['chicken-broiler-bhuna', 120]]],
+  ['morog-polao', 'Morog polao', 'মোরগ পোলাও', [['rice-polao-cooked', 220], ['chicken-deshi-jhol', 100]]],
+  ['beef-khichuri', 'Beef khichuri', 'গরুর মাংসের খিচুড়ি', [['rice-white-cooked', 150], ['mung-dal', 60], ['beef-bhuna', 80], ['soybean-oil', 6]]],
+  ['bhuna-khichuri-egg', 'Bhuna khichuri with egg', 'ডিম ভুনা খিচুড়ি', [['rice-white-cooked', 150], ['mung-dal', 70], ['egg-boiled', 50], ['soybean-oil', 10]]],
+  ['shutki-bhorta', 'Dried fish bhorta', 'শুঁটকি ভর্তা', [['shutki-loitta', 30], ['peyaj', 30], ['kacha-morich', 5], ['mustard-oil', 6], ['roshun', 5]]],
+  ['dal-bhorta', 'Lentil bhorta', 'ডাল ভর্তা', [['masoor-dal-thick', 100], ['peyaj', 15], ['mustard-oil', 4]]],
+  ['chingri-bhorta', 'Shrimp bhorta', 'চিংড়ি ভর্তা', [['chingri', 60], ['peyaj', 20], ['mustard-oil', 5], ['kacha-morich', 3]]],
+  ['lau-chingri', 'Bottle gourd with shrimp', 'লাউ-চিংড়ি', [['lau', 150], ['chingri', 40], ['soybean-oil', 6]]],
+  ['ilish-paturi', 'Hilsa paturi (steamed in leaf)', 'ইলিশ পাতুরি', [['hilsa', 90], ['sorisha', 6], ['mustard-oil', 6], ['kacha-morich', 3]]],
+  ['shorshe-ilish', 'Hilsa in mustard sauce', 'সরষে ইলিশ', [['hilsa', 90], ['sorisha', 8], ['mustard-oil', 8]]],
+  ['rui-kalia', 'Rui kalia', 'রুই মাছের কালিয়া', [['rui', 90], ['peyaj', 30], ['doi-tok', 20], ['soybean-oil', 10]]],
+  ['chicken-rezala', 'Chicken rezala', 'মুরগির রেজালা', [['chicken-broiler', 100], ['doi-tok', 30], ['peyaj', 25], ['ghee', 8]]],
+  ['mutton-kosha', 'Mutton kosha', 'খাসির মাংস কষা', [['goat-meat', 110], ['peyaj', 30], ['alu', 40], ['soybean-oil', 12]]],
+  ['kala-bhuna', 'Kala bhuna (beef)', 'কালা ভুনা', [['beef', 120], ['peyaj', 30], ['mustard-oil', 15]]],
+  ['nihari-plate', 'Nihari with naan', 'নেহারি-নান', [['beef-bone-broth', 250], ['naan', 90]]],
+  ['chicken-biryani', 'Chicken biryani', 'চিকেন বিরিয়ানি', [['rice-basmati-cooked', 220], ['chicken-broiler', 90], ['alu', 50], ['ghee', 10]]],
+  ['fried-rice-chicken', 'Chicken fried rice', 'চিকেন ফ্রায়েড রাইস', [['fried-rice', 250], ['chicken-breast', 50]]],
+  ['chinese-veg', 'Chinese mixed vegetables', 'চায়নিজ সবজি', [['badhakopi', 60], ['gajor', 40], ['capsicum', 30], ['broccoli', 40], ['soybean-oil', 6], ['soy-sauce', 5]]],
+  ['thai-soup', 'Thai soup', 'থাই স্যুপ', [['chicken-breast', 40], ['chingri', 20], ['egg-white', 20], ['corn-flour', 8], ['mushroom', 20]]],
+  ['pitha-plate', 'Winter pitha plate', 'শীতের পিঠার থালা', [['pitha-chitoi', 80], ['pitha-bhapa', 80], ['khejur-gur', 20]]],
+  ['muri-ghonto', 'Fish head with rice (muri ghonto)', 'মুড়িঘণ্ট', [['rui-head', 80], ['rice-white-cooked', 60], ['mung-dal', 30], ['soybean-oil', 8]]],
+  ['shukto', 'Shukto (mixed bitter vegetables)', 'শুক্তো', [['korola', 30], ['mishti-alu', 40], ['begun', 40], ['shim', 30], ['milk-cow', 30], ['ghee', 5]]],
+  ['labra', 'Labra (mixed vegetables)', 'লাবড়া', [['mishti-kumra', 60], ['mula', 40], ['alu', 40], ['begun', 40], ['soybean-oil', 8]]],
+  ['egg-paratha-roll', 'Egg roll', 'এগ রোল', [['paratha', 90], ['egg-omelette', 60], ['peyaj', 15], ['ketchup', 10]]],
+  ['breakfast-ruti-dim-dal', 'Roti, egg and dal breakfast', 'রুটি-ডিম-ডাল নাস্তা', [['atta-roti', 80], ['egg-boiled', 50], ['masoor-dal', 100]]],
+  ['oats-khichuri', 'Oats khichuri', 'ওটসের খিচুড়ি', [['oats', 40], ['mung-dal', 60], ['gajor', 30], ['soybean-oil', 4]]],
+  ['diabetic-plate', 'Balanced plate: half vegetables', 'সুষম থালা: অর্ধেক সবজি', [['rice-red-cooked', 120], ['lalshak-bhaji', 100], ['rui-jhol', 120], ['masoor-dal', 100], ['shosha', 50]]],
+  ['iftar-light', 'Light iftar (dates, fruit, chira)', 'হালকা ইফতার (খেজুর, ফল, চিড়া)', [['khejur', 24], ['peyara', 80], ['flattened-rice', 30], ['doi-tok', 100]]],
+  ['sehri-plate', 'Sehri plate', 'সেহরির থালা', [['rice-white-cooked', 200], ['chicken-broiler-jhol', 120], ['masoor-dal', 100], ['milk-cow', 150], ['kola', 80]]],
 ];
 export const dishes = D.map(([id, en, bn, comps]) => {
   const by = new Map(foods.map((f) => [f.id, f]));

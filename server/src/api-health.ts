@@ -120,7 +120,7 @@ export class HealthController2 {
   @Get('foods') foods(@Query('q') q?: string, @Query('group') group?: string) {
     return this.db.foodItem.findMany({
       where: { status: 'PUBLISHED', ...(group ? { group } : {}), ...(q ? { OR: [{ id: { contains: q.toLowerCase() } }, { synonyms: { has: q.toLowerCase() } }, { name: { path: ['en'], string_contains: q } }, { name: { path: ['bn'], string_contains: q } }] } : {}) },
-      orderBy: { id: 'asc' }, take: 200,
+      orderBy: { id: 'asc' }, take: q || group ? 300 : 120,
     });
   }
   @Get('dishes') dishes() { return this.db.dish.findMany({ where: { status: 'PUBLISHED' }, orderBy: { id: 'asc' } }); }
