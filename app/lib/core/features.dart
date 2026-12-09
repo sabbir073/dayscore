@@ -46,7 +46,7 @@ const routeKeys = <String, String>{
   '/companion': 'ai.chat', '/mind': 'mind.mood', '/articles': 'mind.articles', '/friends': 'social.friends', '/invite': 'social.invites', '/circles': 'social.circles',
   '/leaderboard': 'social.leaderboard', '/badges': 'social.badges', '/people': 'people.list', '/trips': 'home.trips', '/bazar': 'home.bazarPlanner', '/chores': 'home.chores',
   '/reminders': 'home.reminders', '/health/cycle': 'health.cycle', '/health/medicines': 'health.medicines', '/health/prescriptions': 'health.prescriptions', '/health': 'health.profile',
-  '/family': 'family.group', '/kids': 'kids.profiles', '/kid-mode': 'kids.kidMode', '/journey': 'programs.journeyScreen', '/programs': 'programs.list', '/player': 'programs.player',
+  '/family': 'family.group', '/family/money': 'family.wallets', '/family/budget': 'family.budgets', '/family/requests': 'family.requests', '/family/bills': 'family.bills', '/family/chores': 'family.routines', '/family/bazar': 'family.bazar', '/family/settle': 'family.contributions', '/family/pocket': 'family.pocketMoney', '/kids': 'kids.profiles', '/kid-mode': 'kids.kidMode', '/journey': 'programs.journeyScreen', '/programs': 'programs.list', '/player': 'programs.player',
   '/personas': 'onboarding.persona', '/routine-templates': 'tasks.routineBuilder', '/privacy': 'platform.privacyCenter', '/org': 'platform.institutions', '/premium': 'monetization.paywall',
 };
 

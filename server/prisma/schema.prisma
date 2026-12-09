@@ -1954,3 +1954,209 @@ model QadaFast {
   history   Json     @default("[]")
   updatedAt DateTime @updatedAt
 }
+
+// ---- Family hub and joint budget (Phase 3 Part 5, M31) ----------------------------------------------------------------
+// Family money is sensitive: free-text notes are AES-GCM sealed, and no admin, analytics, ads or AI route reads these tables.
+
+model Family {
+  id        String         @id @default(cuid())
+  code      String         @unique
+  name      String
+  emoji     String         @default("🏡")
+  ownerId   String
+  template  String         @default("nuclear")
+  /// { adultsEditOthers, adultsManage, adultsApprove, adultRequestOver (taka or null), aiTotals }
+  settings  Json           @default("{}")
+  createdAt DateTime       @default(now())
+  members   FamilyMember[]
+}
+
+model FamilyMember {
+  id          String    @id @default(cuid())
+  familyId    String
+  family      Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  /// null for a child profile (no login)
+  userId      String?
+  childId     String?
+  /// OWNER | ADULT | TEEN | CHILD
+  role        String    @default("ADULT")
+  name        String
+  relation    String    @default("")
+  /// per-member overrides of the family settings, e.g. { manage: true, approve: true, editOthers: true }
+  permissions Json      @default("{}")
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+
+  @@index([familyId])
+  @@index([userId])
+}
+
+model FamilyWallet {
+  id        String   @id @default(cuid())
+  familyId  String
+  name      String
+  /// CASH | BANK | MFS | POCKET | SHARED (a member's own account shared read-only)
+  kind      String   @default("CASH")
+  /// pocket-money wallet owner
+  memberId  String?
+  /// SHARED: the member's personal Account id
+  accountId String?
+  opening   Decimal  @default(0) @db.Decimal(12, 2)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([familyId])
+}
+
+model FamilyTransaction {
+  id         String    @id @default(cuid())
+  familyId   String
+  walletId   String?
+  toWalletId String?
+  memberId   String
+  /// name kept for the joint record even after the member leaves
+  memberName String
+  type       TxType
+  amount     Decimal   @db.Decimal(12, 2)
+  category   String    @default("other")
+  /// sealed note
+  noteEnc    String?
+  date       DateTime  @db.Date
+  /// NORMAL | CONTRIBUTION | REMITTANCE | ALLOWANCE | REQUEST | BAZAR | BILL | GOAL | MATCH | REWARD | SPLIT
+  kind       String    @default("NORMAL")
+  /// SPLIT: paid by this member out of their own pocket, to be shared among adults
+  split      Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  editedAt   DateTime?
+
+  @@index([familyId, date])
+}
+
+model FamilyBudget {
+  id       String @id @default(cuid())
+  familyId String
+  month    String
+  /// [{ cat, amount }]
+  lines    Json   @default("[]")
+  /// { [cat]: 80 | 100 } alerts already sent this month
+  alerted  Json   @default("{}")
+
+  @@unique([familyId, month])
+}
+
+model FamilyBill {
+  id         String   @id @default(cuid())
+  familyId   String
+  title      String
+  amount     Decimal  @db.Decimal(12, 2)
+  dueDay     Int
+  /// BILL | RENT | UTILITY | SCHOOL | EMI | LOAN
+  kind       String   @default("BILL")
+  category   String   @default("home")
+  assigneeId String?
+  paidMonth  String?
+  createdAt  DateTime @default(now())
+
+  @@index([familyId])
+}
+
+model FamilyGoal {
+  id          String    @id @default(cuid())
+  familyId    String
+  title       String
+  icon        String    @default("target")
+  target      Decimal   @db.Decimal(12, 2)
+  deadline    DateTime? @db.Date
+  /// a child's or teen's own saving goal
+  forMemberId String?
+  /// parent match in percent for a child's goal
+  matchPct    Int       @default(0)
+  doneAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([familyId])
+}
+
+model FamilyDeposit {
+  id         String   @id @default(cuid())
+  goalId     String
+  familyId   String
+  memberId   String
+  memberName String
+  amount     Decimal  @db.Decimal(12, 2)
+  match      Boolean  @default(false)
+  date       DateTime @db.Date
+  createdAt  DateTime @default(now())
+
+  @@index([goalId])
+}
+
+model Allowance {
+  id           String   @id @default(cuid())
+  familyId     String
+  memberId     String
+  fromWalletId String
+  amount       Decimal  @db.Decimal(12, 2)
+  /// WEEKLY | MONTHLY
+  period       String   @default("WEEKLY")
+  nextDate     DateTime @db.Date
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([familyId])
+}
+
+model SpendRequest {
+  id        String    @id @default(cuid())
+  familyId  String
+  memberId  String
+  amount    Decimal   @db.Decimal(12, 2)
+  category  String    @default("other")
+  reasonEnc String
+  /// PENDING | APPROVED | DECLINED | CANCELLED
+  status    String    @default("PENDING")
+  walletId  String?
+  decidedBy String?
+  decidedAt DateTime?
+  txId      String?
+  createdAt DateTime  @default(now())
+
+  @@index([familyId, status])
+}
+
+model FamilyChoreAssignment {
+  id        String   @id @default(cuid())
+  familyId  String
+  title     Json
+  icon      String   @default("home")
+  /// rota: member ids in turn order; one per day, rotating
+  rota      String[] @default([])
+  /// 0 = Sunday ... 6 = Saturday; empty = every day
+  days      Int[]    @default([])
+  /// small pocket-money reward a parent confirms
+  reward    Int      @default(0)
+  /// [{ date, memberId, confirmed }]
+  log       Json     @default("[]")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([familyId])
+}
+
+model FamilyTemplate {
+  id        String @id
+  name      Json
+  summary   Json
+  emoji     String @default("🏡")
+  /// [{ cat, share }] share of income in percent
+  budget    Json   @default("[]")
+  /// [{ name, kind }]
+  wallets   Json   @default("[]")
+  /// [{ title, kind, category, dueDay, amount }]
+  bills     Json   @default("[]")
+  /// [{ title: L, icon, days, reward }]
+  chores    Json   @default("[]")
+  /// [{ title, icon, target }]
+  goals     Json   @default("[]")
+  sortOrder Int    @default(0)
+}

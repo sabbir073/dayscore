@@ -35,6 +35,7 @@ export const CONTENT: Record<string, Content> = {
   conditions: { model: 'conditionRule', id: 'id', order: { condition: 'asc' } },
   'cycle-rules': { model: 'cycleRule', id: 'id', order: { sortOrder: 'asc' } },
   'cycle-symptoms': { model: 'cycleSymptom', id: 'code', order: { sortOrder: 'asc' } },
+  'family-templates': { model: 'familyTemplate', id: 'id', order: { sortOrder: 'asc' } },
   duas: { model: 'dua', id: 'id', order: { sortOrder: 'asc' } },
   ayahs: { model: 'quranAyah', id: 'id', order: { surah: 'asc' } },
   'reading-plans': { model: 'readingPlan', id: 'id', order: { sortOrder: 'asc' } },

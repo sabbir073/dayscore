@@ -40,6 +40,8 @@ IconData ic(String? name) => switch (name) {
       'car' => LucideIcons.car, 'store' => LucideIcons.store, 'laptop' => LucideIcons.laptop, 'school' => LucideIcons.school,
       'heart-pulse' => LucideIcons.heartPulse, 'shopping-bag' => LucideIcons.shoppingBag, 'circle' => LucideIcons.circle, 'piggy-bank' => LucideIcons.piggyBank,
       'graduation-cap' => LucideIcons.graduationCap, 'sprout' => LucideIcons.sprout, 'sunrise' => LucideIcons.sunrise,
+      'shopping-basket' => LucideIcons.shoppingBasket, 'moon-star' => LucideIcons.moonStar, 'wrench' => LucideIcons.wrench, 'circle-dot' => LucideIcons.circleDot,
+      'trash-2' => LucideIcons.trash2, 'shirt' => LucideIcons.shirt, 'pill' => LucideIcons.pill, 'landmark' => LucideIcons.landmark, 'bike' => LucideIcons.bike,
       _ => LucideIcons.sparkles,
     };
 

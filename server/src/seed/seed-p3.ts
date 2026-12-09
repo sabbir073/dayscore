@@ -1,5 +1,7 @@
 /** Phase 3 content and accounts. Registry rows are created once (admin edits survive redeploys). */
 import { cycleCoach, cycleGentleRoutine, cycleRules, cycleSymptoms } from './p3/cycle';
+import { allowancePresets, familyCategories, familyCoach, familyTemplates } from './p3/family';
+import { enc } from '../sealed';
 import * as argon2 from 'argon2';
 import { presets, registry } from './p3/registry';
 import { animationFor } from './p3/poses';
@@ -21,6 +23,8 @@ export const BUILT: string[] = [
   'faith.quran.wordByWord', 'faith.quran.tafsir', 'faith.quran.hifz', 'faith.quran.report', 'faith.quran.mushaf', 'faith.quran.search', 'faith.quran.audio',
   // M30 cycle-aware wellness (the person still turns it on herself; off by default per user)
   'health.cycle', 'health.cycle.plans', 'health.cycle.faith',
+  // M31 family hub and joint budget (monetization.familyPlan stays off until payments have keys)
+  'area.family', 'family.group', 'family.wallets', 'family.budgets', 'family.bills', 'family.goals', 'family.contributions', 'family.pocketMoney', 'family.requests', 'family.routines', 'family.bazar',
 ];
 
 export async function phase3Content(db: any) {
@@ -110,4 +114,91 @@ export async function phase3Cycle(db: any) {
     const id = found ? (await db.guidedRoutine.update({ where: { id: found.id }, data: r })).id : (await db.guidedRoutine.create({ data: r })).id;
     await db.routineStep.createMany({ data: steps.map((s: any, i: number) => ({ ...s, routineId: id, order: i })) });
   }
+}
+
+/** M31 content (create-only; SEED_UPDATE=1 overwrites): family templates, categories, allowance presets, coach lines. */
+export async function phase3Family(db: any) {
+  const over = process.env.SEED_UPDATE === '1';
+  for (const t of familyTemplates) await db.familyTemplate.upsert({ where: { id: t.id }, create: t, update: over ? t : {} });
+  for (const [key, value] of [['family.categories', familyCategories], ['family.allowancePresets', allowancePresets]] as const)
+    await db.appConfig.upsert({ where: { key }, create: { key, value }, update: over ? { value } : {} });
+  for (const m of familyCoach) if (over || !(await db.messageTemplate.findUnique({ where: { id: m.id } }))) await db.messageTemplate.upsert({ where: { id: m.id }, create: m, update: m });
+}
+
+/** A 4-person demo family (owner, adult, teen, child profile) with a month of shared money. Runs once. */
+export async function phase3FamilyDemo(db: any, userId: string) {
+  if (await db.familyMember.findFirst({ where: { userId } })) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const day = +today.slice(8, 10);
+  const D = (n: number) => new Date(`${month}-${String(Math.max(1, Math.min(day, n))).padStart(2, '0')}T00:00:00Z`);
+  const nusrat = await db.user.findUnique({ where: { email: 'nusrat@demo.dayscore.app' } });
+  const mim = await db.user.findUnique({ where: { email: 'mim@demo.dayscore.app' } });
+  if (!nusrat || !mim) return;
+  if (await db.familyMember.findFirst({ where: { userId: { in: [nusrat.id, mim.id] }, leftAt: null } })) return;
+  const child = (await db.childProfile.findFirst({ where: { parentUserId: userId } })) ?? (await db.childProfile.create({ data: { parentUserId: userId, name: 'আয়ান', birthYear: new Date().getUTCFullYear() - 5 } }));
+  const fam = await db.family.create({ data: { code: 'RAFIFM', name: 'আহমেদ পরিবার', emoji: '🏡', ownerId: userId, template: 'nuclear', settings: { adultsManage: true, adultsApprove: false, adultsEditOthers: false, adultRequestOver: null } } });
+  const o = await db.familyMember.create({ data: { familyId: fam.id, userId, role: 'OWNER', name: 'Rafi', relation: 'বাবা' } });
+  const a = await db.familyMember.create({ data: { familyId: fam.id, userId: nusrat.id, role: 'ADULT', name: 'Nusrat', relation: 'মা' } });
+  const t = await db.familyMember.create({ data: { familyId: fam.id, userId: mim.id, role: 'TEEN', name: 'Mim', relation: 'মেয়ে' } });
+  const c = await db.familyMember.create({ data: { familyId: fam.id, childId: child.id, role: 'CHILD', name: child.name, relation: 'ছেলে' } });
+  const mk = (name: string, kind: string, opening = 0, memberId?: string) => db.familyWallet.create({ data: { familyId: fam.id, name, kind, opening: String(opening), memberId } });
+  const cash = await mk('পরিবারের ক্যাশবাক্স', 'CASH', 15000);
+  const bank = await mk('যৌথ ব্যাংক', 'BANK', 40000);
+  const bkash = await mk('পরিবারের বিকাশ', 'MFS', 3000);
+  const tp = await mk('Pocket money', 'POCKET', 0, t.id);
+  const cp = await mk('Pocket money', 'POCKET', 0, c.id);
+  await db.familyBudget.create({ data: { familyId: fam.id, month, lines: [['bazar', 14000], ['rent', 15000], ['utility', 3500], ['school', 4000], ['health', 2000], ['transport', 2500], ['eid', 2000], ['other', 2000]].map(([cat, amount]) => ({ cat, amount })) } });
+  const who = [o, a, t];
+  const rows: any[] = [];
+  const add = (m: any, w: any, type: string, amount: number, category: string, d: number, note: string, kind = 'NORMAL', toWalletId?: string) => rows.push({ familyId: fam.id, walletId: w?.id ?? null, toWalletId: toWalletId ?? null, memberId: m.id, memberName: m.name, type, amount: String(amount), category, noteEnc: enc(note), date: D(d), kind, split: kind === 'SPLIT' });
+  add(o, bank, 'INCOME', 45000, 'contribution', 1, 'বেতন', 'CONTRIBUTION');
+  add(a, bank, 'INCOME', 25000, 'contribution', 1, 'বেতন', 'CONTRIBUTION');
+  add(o, bkash, 'INCOME', 15000, 'contribution', 3, 'ভাইয়ের পাঠানো টাকা (দুবাই)', 'REMITTANCE');
+  add(o, bank, 'EXPENSE', 15000, 'rent', 2, 'বাসা ভাড়া', 'BILL');
+  const bz = ['চাল ২৫ কেজি', 'ডাল ও তেল', 'মাছ', 'মুরগি', 'সবজি', 'ডিম', 'দুধ', 'ফল', 'মসলা', 'সবজি', 'মাছ', 'ডিম', 'রুটি ও বিস্কুট'];
+  bz.forEach((n, i) => add(who[i % 2], i % 3 ? cash : bkash, 'EXPENSE', [2400, 1100, 900, 650, 300, 180, 420, 350, 280, 260, 800, 180, 220][i], 'bazar', 1 + i * 2, n));
+  add(a, bkash, 'EXPENSE', 1480, 'utility', 8, 'বিদ্যুৎ বিল', 'BILL');
+  add(a, bkash, 'EXPENSE', 1080, 'utility', 9, 'গ্যাস বিল', 'BILL');
+  add(o, bkash, 'EXPENSE', 800, 'utility', 7, 'ইন্টারনেট', 'BILL');
+  add(a, bank, 'EXPENSE', 3000, 'school', 6, 'মিমের স্কুলের বেতন', 'BILL');
+  add(o, cash, 'EXPENSE', 650, 'health', 5, 'আয়ানের কাশির ওষুধ');
+  add(a, cash, 'EXPENSE', 500, 'health', 12, 'ডাক্তারের ফি');
+  for (let i = 0; i < 6; i++) add(who[i % 2], cash, 'EXPENSE', [120, 80, 200, 60, 150, 90][i], 'transport', 2 + i * 3, ['রিকশা', 'বাস', 'সিএনজি', 'রিকশা', 'উবার', 'রিকশা'][i]);
+  add(o, null, 'EXPENSE', 1800, 'gift', 4, 'নানুর জন্য উপহার', 'SPLIT');
+  add(a, null, 'EXPENSE', 600, 'other', 10, 'বাসার পর্দা', 'SPLIT');
+  add(o, cash, 'TRANSFER', 200, 'pocket', 1, 'হাতখরচ', 'ALLOWANCE', tp.id);
+  add(o, cash, 'TRANSFER', 200, 'pocket', 8, 'হাতখরচ', 'ALLOWANCE', tp.id);
+  add(t, tp, 'EXPENSE', 60, 'other', 3, 'ঝালমুড়ি');
+  add(t, tp, 'EXPENSE', 120, 'school', 9, 'খাতা-কলম');
+  add(o, cash, 'TRANSFER', 50, 'pocket', 2, 'আয়ানের হাতখরচ', 'ALLOWANCE', cp.id);
+  for (const r of rows) await db.familyTransaction.create({ data: r });
+  await db.familyBill.createMany({ data: [
+    { familyId: fam.id, title: 'বাসা ভাড়া', kind: 'RENT', category: 'rent', dueDay: 5, amount: '15000', assigneeId: o.id, paidMonth: month },
+    { familyId: fam.id, title: 'বিদ্যুৎ বিল', kind: 'UTILITY', category: 'utility', dueDay: 10, amount: '1500', assigneeId: a.id, paidMonth: month },
+    { familyId: fam.id, title: 'ইন্টারনেট', kind: 'BILL', category: 'utility', dueDay: Math.min(28, day + 2), amount: '800', assigneeId: o.id },
+    { familyId: fam.id, title: 'আয়ানের স্কুল', kind: 'SCHOOL', category: 'school', dueDay: Math.min(28, day + 5), amount: '1500', assigneeId: a.id },
+    { familyId: fam.id, title: 'ফ্রিজের কিস্তি (EMI)', kind: 'EMI', category: 'home', dueDay: 20, amount: '2200', assigneeId: o.id },
+  ] });
+  const g1 = await db.familyGoal.create({ data: { familyId: fam.id, title: 'ঈদের খরচ', icon: 'moon-star', target: '20000' } });
+  const g2 = await db.familyGoal.create({ data: { familyId: fam.id, title: 'বাবা-মায়ের উমরাহ', icon: 'landmark', target: '400000' } });
+  const g3 = await db.familyGoal.create({ data: { familyId: fam.id, title: 'মিমের সাইকেল', icon: 'bike', target: '9000', forMemberId: t.id, matchPct: 50 } });
+  await db.familyDeposit.createMany({ data: [
+    { goalId: g1.id, familyId: fam.id, memberId: o.id, memberName: o.name, amount: '6000', date: D(3) }, { goalId: g1.id, familyId: fam.id, memberId: a.id, memberName: a.name, amount: '4000', date: D(5) },
+    { goalId: g2.id, familyId: fam.id, memberId: o.id, memberName: o.name, amount: '60000', date: D(1) }, { goalId: g2.id, familyId: fam.id, memberId: a.id, memberName: a.name, amount: '25000', date: D(2) },
+    { goalId: g3.id, familyId: fam.id, memberId: t.id, memberName: t.name, amount: '1200', date: D(4) }, { goalId: g3.id, familyId: fam.id, memberId: userId, memberName: 'Match', amount: '600', match: true, date: D(4) },
+  ] });
+  const next = new Date(D(8)); next.setUTCDate(next.getUTCDate() + 7);
+  await db.allowance.create({ data: { familyId: fam.id, memberId: t.id, fromWalletId: cash.id, amount: '200', period: 'WEEKLY', nextDate: next > new Date() ? next : new Date(today + 'T00:00:00Z') } });
+  await db.spendRequest.createMany({ data: [
+    { familyId: fam.id, memberId: t.id, amount: '500', category: 'school', reasonEnc: enc('বই কিনতে হবে — গণিত গাইড'), status: 'PENDING' },
+    { familyId: fam.id, memberId: t.id, amount: '300', category: 'other', reasonEnc: enc('বন্ধুর জন্মদিনের উপহার'), status: 'APPROVED', walletId: cash.id, decidedBy: o.id, decidedAt: new Date() },
+  ] });
+  const ch = (title: any, icon: string, rota: string[], days: number[], reward: number) => ({ familyId: fam.id, title, icon, rota, days, reward });
+  await db.familyChoreAssignment.createMany({ data: [
+    ch({ en: 'Wash the dishes after dinner', bn: 'রাতের খাবারের পর থালা-বাসন ধোয়া' }, 'utensils', [o.id, a.id, t.id], [], 10),
+    ch({ en: 'Water the plants', bn: 'গাছে পানি দেওয়া' }, 'sprout', [c.id, t.id], [], 5),
+    ch({ en: 'Take out the rubbish', bn: 'ময়লা ফেলা' }, 'trash-2', [o.id, t.id], [1, 3, 5], 5),
+    ch({ en: 'Family meeting (5 min)', bn: 'পারিবারিক বৈঠক (৫ মিনিট)' }, 'users', [o.id], [5], 0),
+  ] });
 }

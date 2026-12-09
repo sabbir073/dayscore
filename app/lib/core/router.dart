@@ -19,6 +19,7 @@ import '../screens/player3.dart';
 import '../screens/journey.dart';
 import '../screens/quran.dart';
 import '../screens/cycle.dart';
+import '../screens/family.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
 import '../screens/social.dart';
@@ -36,7 +37,7 @@ int tabFor(String loc) {
   if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
   if (p(['/companion'])) return 2;
   if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
-  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress'])) return 4;
+  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family'])) return 4;
   return 0;
 }
 
@@ -164,6 +165,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
           inner('/hifz', (_) => const HifzScreen()),
           inner('/health/cycle', (_) => const CycleScreen()),
+          // Phase 3: family hub
+          inner('/family', (_) => const FamilyScreen()),
+          inner('/family/money', (s) => FamilyMoneyScreen(wallet: s.uri.queryParameters['wallet'])),
+          inner('/family/budget', (_) => const FamilyBudgetScreen()),
+          inner('/family/requests', (_) => const FamilyRequestsScreen()),
+          inner('/family/bills', (_) => const FamilyBillsScreen()),
+          inner('/family/chores', (_) => const FamilyChoresScreen()),
+          inner('/family/bazar', (_) => const FamilyBazarScreen()),
+          inner('/family/settle', (_) => const FamilySettleScreen()),
+          inner('/family/pocket', (s) => FamilyPocketScreen(member: s.uri.queryParameters['member'])),
+          inner('/family/settings', (_) => const FamilySettingsScreen()),
           inner('/reading-plans', (_) => const ReadingPlansScreen()),
           inner('/dua-book', (_) => const DuaBookScreen()),
           inner('/festivals', (_) => const FestivalsScreen()),

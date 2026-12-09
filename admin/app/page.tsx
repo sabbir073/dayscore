@@ -44,6 +44,7 @@ const MORE: [string, [string, string]][] = [
   ['reading-plans', ['Reading plans', 'পড়ার পরিকল্পনা']], ['festivals', ['Festivals', 'উৎসব']], ['articles', ['Self-care articles', 'নিজের যত্নের লেখা']], ['quotes', ['Quotes', 'উক্তি']],
   ['areas', ['Life areas', 'জীবনের দিক']], ['routine-templates', ['Daily routines', 'দৈনিক রুটিন']], ['list-templates', ['Lists and chores', 'তালিকা ও কাজ']], ['bazar-staples', ['Bazar staples', 'বাজারের জিনিস']],
   ['milestones', ['Milestone rules', 'মাইলস্টোন নিয়ম']], ['share-templates', ['Share cards', 'শেয়ার কার্ড']],
+  ['cycle-rules', ['Cycle rules', 'চক্রের নিয়ম']], ['cycle-symptoms', ['Cycle symptoms and red flags', 'চক্রের লক্ষণ ও সতর্কতা']], ['family-templates', ['Family templates', 'পরিবারের ধরন']],
   ['progression-chains', ['Progression chains', 'অগ্রগতির ধারা']], ['chain-steps', ['Chain levels', 'ধারার লেভেল']], ['goal-ceilings', ['Goal ceilings and limits', 'লক্ষ্যের সীমা']], ['habit-tracks', ['Habit journeys', 'অভ্যাসের যাত্রা']],
 ];
 
