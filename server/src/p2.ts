@@ -38,7 +38,8 @@ export class P2 {
 
   async coach(uid: string, moment: string, vars: Record<string, string | number> = {}) {
     const u = await this.db.user.findUnique({ where: { id: uid }, select: { coachStyle: true, name: true } });
-    const rows = await this.db.messageTemplate.findMany({ where: { moment, tone: u?.coachStyle ?? 'GENTLE', isActive: true } });
+    const tone = (await this.days.softToday(uid)) ? 'GENTLE' : u?.coachStyle ?? 'GENTLE';
+    const rows = await this.db.messageTemplate.findMany({ where: { moment, tone, isActive: true } });
     const row = rows[Math.floor(Math.random() * rows.length)];
     return row ? fill(row.body as L, { name: u?.name?.split(' ')[0] ?? '', ...vars }) : null;
   }

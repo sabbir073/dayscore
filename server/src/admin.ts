@@ -33,6 +33,8 @@ export const CONTENT: Record<string, Content> = {
   foods: { model: 'foodItem', id: 'id', order: { id: 'asc' } },
   dishes: { model: 'dish', id: 'id', order: { id: 'asc' } },
   conditions: { model: 'conditionRule', id: 'id', order: { condition: 'asc' } },
+  'cycle-rules': { model: 'cycleRule', id: 'id', order: { sortOrder: 'asc' } },
+  'cycle-symptoms': { model: 'cycleSymptom', id: 'code', order: { sortOrder: 'asc' } },
   duas: { model: 'dua', id: 'id', order: { sortOrder: 'asc' } },
   ayahs: { model: 'quranAyah', id: 'id', order: { surah: 'asc' } },
   'reading-plans': { model: 'readingPlan', id: 'id', order: { sortOrder: 'asc' } },

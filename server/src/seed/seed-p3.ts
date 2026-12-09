@@ -1,4 +1,5 @@
 /** Phase 3 content and accounts. Registry rows are created once (admin edits survive redeploys). */
+import { cycleCoach, cycleGentleRoutine, cycleRules, cycleSymptoms } from './p3/cycle';
 import * as argon2 from 'argon2';
 import { presets, registry } from './p3/registry';
 import { animationFor } from './p3/poses';
@@ -18,6 +19,8 @@ export const BUILT: string[] = [
   'platform.a11y.reducedMotion',
   // M29 Quran CMS (tajweed colours stay off until a tajweed source is reviewed)
   'faith.quran.wordByWord', 'faith.quran.tafsir', 'faith.quran.hifz', 'faith.quran.report', 'faith.quran.mushaf', 'faith.quran.search', 'faith.quran.audio',
+  // M30 cycle-aware wellness (the person still turns it on herself; off by default per user)
+  'health.cycle', 'health.cycle.plans', 'health.cycle.faith',
 ];
 
 export async function phase3Content(db: any) {
@@ -91,5 +94,20 @@ export async function phase3Progression(db: any) {
   const badges: [string, string, string, string, string][] = [['JOURNEY_LEVEL', 'Next level', 'পরের লেভেল', 'trending-up', 'BRONZE'], ['JOURNEY_GOAL', 'Enough for my goal', 'লক্ষ্যের জন্য যথেষ্ট', 'flag', 'GOLD']];
   for (const [i, [code, en, bn, icon, tier]] of badges.entries()) {
     if (!(await db.achievement.findUnique({ where: { code } }))) await db.achievement.create({ data: { code, title: { en, bn }, icon, tier, kind: 'FITNESS', sortOrder: 900 + i, criteria: { journey: code } } });
+  }
+}
+
+/** M30: symptom chips, red flags, cycle rules (REVIEW until a medical reviewer approves), coach lines, gentle routine. */
+export async function phase3Cycle(db: any) {
+  const over = process.env.SEED_UPDATE === '1';
+  for (const s of cycleSymptoms) await db.cycleSymptom.upsert({ where: { code: s.code }, create: s, update: over ? s : {} });
+  for (const r of cycleRules) if (over || !(await db.cycleRule.findUnique({ where: { id: r.id } }))) await db.cycleRule.upsert({ where: { id: r.id }, create: r, update: r });
+  for (const m of cycleCoach) if (over || !(await db.messageTemplate.findUnique({ where: { id: m.id } }))) await db.messageTemplate.upsert({ where: { id: m.id }, create: m, update: m });
+  const { r, steps } = cycleGentleRoutine;
+  const found = await db.guidedRoutine.findUnique({ where: { slug: r.slug } });
+  if (!found || over) {
+    if (found) await db.routineStep.deleteMany({ where: { routineId: found.id } });
+    const id = found ? (await db.guidedRoutine.update({ where: { id: found.id }, data: r })).id : (await db.guidedRoutine.create({ data: r })).id;
+    await db.routineStep.createMany({ data: steps.map((s: any, i: number) => ({ ...s, routineId: id, order: i })) });
   }
 }

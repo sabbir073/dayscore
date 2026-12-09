@@ -6,13 +6,16 @@ import { Db } from './db';
 import { P2, fill } from './p2';
 import { Journey } from './api-journey';
 import { splitDose } from './progression-engine';
+import { Cycle } from './cycle-service';
+
+const CYCLE_GENTLE = 'cycle-gentle';
 
 const SESSION_BADGES: [number, string][] = [[1, 'SESSION_1'], [10, 'SESSION_10'], [50, 'SESSION_50']];
 const LEARN = ['salah-fajr-learn', 'salah-dhuhr-learn', 'salah-asr-learn', 'salah-maghrib-learn', 'salah-isha-learn'];
 
 @Controller()
 export class GuidedController {
-  constructor(private db: Db, private days: DayService, private p2: P2, private journey: Journey) {}
+  constructor(private db: Db, private days: DayService, private p2: P2, private journey: Journey, private cycle: Cycle) {}
 
   // ---- Library (Part 4, 13.1) ---------------------------------------------------------------------------------------------
   @Feature('programs.player') @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
@@ -46,11 +49,21 @@ export class GuidedController {
   }
 
   /** One routine ready for the player: steps with their items, the personal dose and a safety check. */
-  @Feature('programs.player') @Get('routines/:slug') async routine(@Uid() uid: string, @Param('slug') slug: string) {
+  @Feature('programs.player') @Get('routines/:slug') async routine(@Uid() uid: string, @Param('slug') slug: string, @Query('keep') keep?: string): Promise<any> {
     const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug }, { id: slug }] }, include: { steps: { orderBy: { order: 'asc' } } } });
     if (!r) throw new NotFoundException('Routine not found');
     const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
-    const k = r.type === 'PRAYER' ? 1 : await this.factor(uid, r.id);
+    // Cycle (Part 4.3): on a period day high-impact moves and inversions swap for the gentle routine, and the dose is -30%.
+    // The person can keep the original ("keep=1"), which then runs at her normal dose.
+    const today = await this.p2.today(uid);
+    const cyc = r.type === 'EXERCISE' ? await this.cycle.dayState(uid, today) : null;
+    const periodPlan = !!cyc?.period && !!cyc.plans;
+    const high = r.steps.some((s) => { const i = items.get(s.itemSlug); return (i?.met ?? 0) >= 7 || /jump|burpee|inversion|headstand|handstand|shoulder-stand/.test(s.itemSlug); });
+    if (periodPlan && high && keep !== '1' && r.slug !== CYCLE_GENTLE) {
+      const gentle = await this.routine(uid, CYCLE_GENTLE, '1');
+      return { ...gentle, cycleSwap: { from: { slug: r.slug, title: r.title }, reason: { en: 'Period day: a gentler version. You can switch back.', bn: 'পিরিয়ডের দিন: হালকা সংস্করণ। চাইলে আগেরটায় ফিরতে পারেন।' } } };
+    }
+    const k = r.type === 'PRAYER' ? 1 : (await this.factor(uid, r.id)) * (periodPlan && keep !== '1' && r.slug !== CYCLE_GENTLE ? 0.7 : 1);
     const scale = (v: number | null) => (v == null ? null : Math.max(1, Math.round(v * k)));
     const safety = await this.p2.routineSafety(uid, r);
     const swap = safety.level === 'RED' ? await this.db.guidedRoutine.findUnique({ where: { slug: r.type === 'PRAYER' ? 'sick-prayer' : 'recovery-gentle' }, select: { slug: true, title: true, durationMin: true } }) : null;
@@ -59,16 +72,17 @@ export class GuidedController {
     const anims = new Map((await this.db.poseAnimation.findMany({ where: { itemSlug: { in: r.steps.map((s) => s.itemSlug) } } })).map((a) => [a.itemSlug, a]));
     const mine = r.type === 'PRAYER' ? new Map() : await this.journey.doseFor(uid, r.steps.map((s) => s.itemSlug));
     const level = await this.journey.level(uid);
+    const light = periodPlan && keep !== '1' && r.slug !== CYCLE_GENTLE;
     const plan = (s: (typeof r.steps)[number]) => {
       const j = mine.get(s.itemSlug);
-      if (j) return { sets: j.sets, perSet: j.perSet, unit: j.unit, fromJourney: j.chainId, maintain: j.maintain, deload: j.deload };
+      if (j) return { sets: j.sets, perSet: light ? j.perSet.map((x: number) => Math.max(1, Math.round(x * 0.7))) : j.perSet, unit: j.unit, fromJourney: j.chainId, maintain: j.maintain, deload: j.deload };
       if (s.reps && (s.sets ?? 1) <= 1) { const sp = splitDose(scale(s.reps)!, level); return { sets: sp.sets, perSet: Array.from({ length: sp.sets }, (_, i) => Math.min(sp.reps, scale(s.reps)! - i * sp.reps)).filter((x) => x > 0), unit: 'reps', fromJourney: null }; }
       if (s.reps) return { sets: s.sets!, perSet: Array(s.sets!).fill(scale(s.reps)), unit: 'reps', fromJourney: null };
       if (s.durationSec) return { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(scale(s.durationSec)), unit: 'sec', fromJourney: null };
       return null;
     };
     return {
-      ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null, level,
+      ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null, level, cycleLight: light,
       // Content not yet checked by a qualified reviewer is still shown, with a note (owner decision 2026-12-09).
       reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
       steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? (r.type === 'EXERCISE' ? 30 : 15) })),

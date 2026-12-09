@@ -11,6 +11,7 @@ const QUEUES: Record<string, { model: string; id: string; role: string; title: s
   prayers: { model: 'activityItem', id: 'slug', role: 'REVIEWER_FAITH', title: 'name' },
   duas: { model: 'dua', id: 'id', role: 'REVIEWER_FAITH', title: 'title' },
   articles: { model: 'selfCareArticle', id: 'id', role: 'REVIEWER_MEDICAL', title: 'title' },
+  'cycle-rules': { model: 'cycleRule', id: 'id', role: 'REVIEWER_MEDICAL', title: 'action' },
 };
 
 @FeatureExempt('admin or system')
@@ -23,7 +24,7 @@ export class ReviewController {
     const out: Record<string, unknown[]> = {};
     for (const [name, q] of Object.entries(QUEUES)) {
       if (!ADMIN_ROLES.includes(me.role) && me.role !== q.role) continue;
-      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : name === 'conditions' ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
+      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : name === 'conditions' || name === 'cycle-rules' ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
       out[name] = await (this.db as any)[q.model].findMany({ where, take: 200 });
     }
     return out;

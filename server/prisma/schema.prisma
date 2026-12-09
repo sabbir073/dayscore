@@ -1893,3 +1893,64 @@ model QuranSchedule {
 
   @@unique([date, kind])
 }
+
+// ---- Phase 3 M30: cycle-aware wellness (sensitive: every personal field is encrypted, never in admin lists) ----------
+
+model CycleSettings {
+  userId            String    @id
+  enabled           Boolean   @default(false)
+  consentAt         DateTime?
+  /// AES-GCM JSON: { lastStart, periodLength, cycleLength, irregular }
+  dataEnc           String?
+  plans             Boolean   @default(true)
+  /// ASK | ON | OFF: prayer and fasting tasks on period days
+  faithPause        String    @default("ASK")
+  quietAlternatives Boolean   @default(false)
+  otherPause        Boolean   @default(false)
+  coachAdapt        Boolean   @default(false)
+  updatedAt         DateTime  @updatedAt
+}
+
+model CycleLog {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @db.Date
+  /// AES-GCM JSON: { start?, end?, flow?, symptoms?, energy?, note? }
+  dataEnc   String
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId])
+}
+
+model CycleSymptom {
+  code      String  @id
+  kind      String  @default("SYMPTOM") // SYMPTOM | RED_FLAG
+  name      Json
+  help      Json?
+  icon      String  @default("circle")
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+}
+
+model CycleRule {
+  id           String        @id @default(cuid())
+  phase        String // PERIOD | FOLLICULAR | MID | LUTEAL
+  domain       String // FITNESS | FOOD | MIND | SLEEP | WATER
+  action       Json // { text: {bn,en}, dose?, swap?, waterDelta?, sleepShiftMin?, foodTags?, routine? }
+  reason       Json
+  sources      Json          @default("[]")
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+  sortOrder    Int           @default(0)
+}
+
+model QadaFast {
+  userId    String   @id
+  owed      Int      @default(0)
+  made      Int      @default(0)
+  /// [{ at, op: ADD|MADE|SET, n, ramadan? }]
+  history   Json     @default("[]")
+  updatedAt DateTime @updatedAt
+}
