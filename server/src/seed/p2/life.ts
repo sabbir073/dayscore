@@ -1,5 +1,6 @@
 /** Life OS, social and motivation content packs (Phase 2 PRD Parts 2, 3, 5, 8, 11, 20, 21). */
 import { TEMPLATES } from './lifepack-templates';
+import { moreQuotes, moreIdentity, moreCoach } from './lifepack-motivation';
 import { l } from '../../common';
 
 type P = [string, string];
@@ -225,20 +226,21 @@ const CM_ROWS: CM[] = [
   ['RAMADAN', ['Ramadan Mubarak. We made your days lighter this month.', 'রমজান মোবারক। এই মাসে আপনার দিনগুলো হালকা করে দিয়েছি।'], ['Ramadan mode is on.', 'রমজান মোড চালু।'], ['Ramadan mode on. Fewer tasks, deeper focus.', 'রমজান মোড চালু। কম কাজ, গভীর মনোযোগ।']],
   ['WEEKLY_REVIEW', ['Your week in 90 seconds. Let’s look gently.', '৯০ সেকেন্ডে আপনার সপ্তাহ। আলতো করে দেখি।'], ['Weekly review is ready.', 'সাপ্তাহিক রিভিউ তৈরি।'], ['Review time. Be honest, then plan.', 'রিভিউয়ের সময়। সৎ থাকুন, তারপর পরিকল্পনা।']],
 ];
-export const coachMessages = CM_ROWS.flatMap(([moment, g, d, f]) => [['GENTLE', g], ['DIRECT', d], ['FIRM', f]].map(([tone, [en, bn]]) => ({ id: `cm_${moment.toLowerCase()}_${(tone as string).toLowerCase()}`, moment, tone: tone as string, body: l(en, bn), weight: 1, isActive: true })));
+export const coachMessages = [...CM_ROWS.flatMap(([moment, g, d, f]) => [['GENTLE', g], ['DIRECT', d], ['FIRM', f]].map(([tone, [en, bn]]) => ({ id: `cm_${moment.toLowerCase()}_${(tone as string).toLowerCase()}`, moment, tone: tone as string, body: l(en, bn), weight: 1, isActive: true }))), ...moreCoach];
 
 // ---- Identity statement suggestions (Part 11) ---------------------------------------------------------------------------
-export const identitySuggestions: [string, string, string][] = [
+const baseIdentity: [string, string, string][] = [
   ['FAITH', 'I am someone who prays Fajr.', 'আমি ফজর পড়া মানুষ।'], ['FAITH', 'I am someone who reads a little every day.', 'আমি প্রতিদিন একটু পড়ি।'], ['FITNESS', 'I am someone who walks every day.', 'আমি প্রতিদিন হাঁটি।'],
   ['FITNESS', 'I move my body, even on busy days.', 'ব্যস্ত দিনেও আমি শরীর নাড়াই।'], ['HEALTH', 'I sleep on time.', 'আমি সময়মতো ঘুমাই।'], ['HEALTH', 'I drink enough water.', 'আমি যথেষ্ট পানি পান করি।'],
   ['FOOD', 'I eat home food most days.', 'আমি বেশিরভাগ দিন বাড়ির খাবার খাই।'], ['MONEY', 'I know where my money goes.', 'আমার টাকা কোথায় যায় আমি জানি।'], ['MONEY', 'I save before I spend.', 'আমি খরচের আগে জমাই।'],
   ['MIND', 'I am calm under pressure.', 'চাপের মধ্যেও আমি শান্ত থাকি।'], ['MIND', 'I am kind to myself on hard days.', 'কঠিন দিনে আমি নিজের প্রতি সদয়।'], ['PEOPLE', 'I call my parents every week.', 'আমি প্রতি সপ্তাহে বাবা-মাকে ফোন করি।'],
   ['PEOPLE', 'I keep my promises.', 'আমি কথা রাখি।'], ['WORK', 'I finish what I start.', 'যা শুরু করি তা শেষ করি।'], ['WORK', 'I do my most important work first.', 'সবচেয়ে জরুরি কাজটা আমি আগে করি।'], ['HOME', 'I keep my home in order.', 'আমি ঘর গুছিয়ে রাখি।'],
 ];
+export const identitySuggestions = [...baseIdentity, ...moreIdentity];
 
 // ---- Quotes (Part 11; religion-scoped, attributed, public domain or scripture with reference) -----------------------------------
 type Q = [string, string, string, string, string, string[]];
-export const quotes = ([
+const baseQuotes = ([
   ['q1', 'Indeed, with hardship comes ease.', 'নিশ্চয়ই কষ্টের সাথে স্বস্তি আছে।', 'Qur’an', 'Qur’an 94:6', ['ISLAM']],
   ['q2', 'Allah does not burden a soul beyond that it can bear.', 'আল্লাহ কাউকে তার সাধ্যের বাইরে দায়িত্ব দেন না।', 'Qur’an', 'Qur’an 2:286', ['ISLAM']],
   ['q3', 'The most beloved deeds to Allah are those done regularly, even if small.', 'আল্লাহর কাছে সবচেয়ে প্রিয় আমল তা-ই, যা নিয়মিত করা হয়, যদিও তা অল্প হয়।', 'Prophet Muhammad ﷺ', 'Sahih al-Bukhari 6464', ['ISLAM']],
@@ -270,6 +272,7 @@ export const quotes = ([
   ['q29', 'Seek knowledge from the cradle to the grave.', 'দোলনা থেকে কবর পর্যন্ত জ্ঞান অন্বেষণ করো।', 'Proverb', 'Traditional', []],
   ['q30', 'The best among you are those who are best to their families.', 'তোমাদের মধ্যে সর্বোত্তম সে, যে তার পরিবারের কাছে সর্বোত্তম।', 'Prophet Muhammad ﷺ', 'Sunan at-Tirmidhi 3895', ['ISLAM']],
 ] as Q[]).map(([id, en, bn, author, source, scope]) => ({ id, text: l(en, bn), author, source, religionScope: scope, tone: 'ALL', isActive: true }));
+export const quotes = [...baseQuotes, ...moreQuotes];
 
 // ---- Self-care articles (Part 8): short, sourced 2-minute reads -------------------------------------------------------------
 type A = [string, string, string, string, string, string, { name: string; url: string }[]];

@@ -7,6 +7,7 @@ import { activities } from './p2/activities';
 import { conditionRules, conditions, duas, festivals, gymExercises, readingPlans, safetySheet, surahs, ayahs } from './p2/health-faith';
 import { dishes, foods } from './p2/foods';
 import * as life from './p2/life';
+import { fitnessLines } from './p2/lifepack-motivation';
 import { programs2, routines } from './p2/routines';
 
 const UPDATE = process.env.SEED_UPDATE === '1';
@@ -40,6 +41,7 @@ export const config2: Record<string, unknown> = {
     { key: 'tebil-chamoch', label: { en: '1 tablespoon', bn: '১ টেবিল-চামচ' }, grams: 15 }, { key: 'glass', label: { en: '1 glass', bn: '১ গ্লাস' }, grams: 250 },
     { key: 'hata', label: { en: '1 ladle', bn: '১ হাতা' }, grams: 100 }, { key: 'chimti', label: { en: '1 pinch', bn: '১ চিমটি' }, grams: 1 },
   ],
+  fitnessLines,
   nutrition: { kcalFloorWomen: 1200, kcalFloorMen: 1500, maxDeficit: 500 },
   zakat: { nisabGoldGram: 87.48, nisabSilverGram: 612.36, goldPricePerGram: 14000, silverPricePerGram: 170, rate: 0.025 },
   conditions, safety: safetySheet, savingsPresets: life.savingsPresets, occasionPresets: life.occasionPresets, routineQuiz: life.routineQuiz, identitySuggestions: life.identitySuggestions.map(([area, en, bn]) => ({ area, text: l(en, bn) })),
@@ -54,6 +56,13 @@ export async function phase2Content(db: any) {
   for (const [key, value] of Object.entries(config2)) await db.appConfig.upsert({ where: { key }, create: { key, value }, update: UPDATE ? { value } : {} });
   // One-time upgrade (Dec 2026): ads go on with Google's test units. Runs only while the ads config has no units yet,
   // so ids or a switch-off set later in admin are never overwritten.
+  // One-time upgrade (Dec 2026): new identity suggestions join the list (matched by English text, admin edits kept).
+  const idCfg = await db.appConfig.findUnique({ where: { key: 'identitySuggestions' } });
+  if (idCfg && Array.isArray(idCfg.value)) {
+    const have = new Set((idCfg.value as any[]).map((x) => x?.text?.en));
+    const add = (config2.identitySuggestions as any[]).filter((x: any) => !have.has(x.text.en));
+    if (add.length) await db.appConfig.update({ where: { key: 'identitySuggestions' }, data: { value: [...(idCfg.value as any[]), ...add] } });
+  }
   // One-time upgrade (Dec 2026): new condition codes join the existing list without touching admin edits.
   const condCfg = await db.appConfig.findUnique({ where: { key: 'conditions' } });
   if (condCfg && Array.isArray(condCfg.value)) {

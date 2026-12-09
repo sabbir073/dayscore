@@ -328,6 +328,7 @@ class _StepsState extends ConsumerState<StepsScreen> {
             Bar((steps / (goal == 0 ? 1 : goal)).clamp(0, 1).toDouble(), h: 12), gap8,
             Tx(t('About ${(steps * 0.75 / 1000).toStringAsFixed(1)} km', 'প্রায় ${n((steps * 0.75 / 1000).toStringAsFixed(1))} কিমি'), (ty) => ty.caption, color: context.ds.text2),
           ])),
+          const CoachLine('steps'),
           if (days.isNotEmpty) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Last 2 weeks', 'গত ২ সপ্তাহ'), (ty) => ty.titleS), gap12,
             Bars([for (final d in days) (num0(d['steps']) / (goal == 0 ? 1 : goal)).clamp(0, 1.5).toDouble() / 1.5], [for (final d in days) n(parseDay(d['date'])?.day ?? '')], highlight: days.length - 1),
@@ -460,6 +461,7 @@ class _RunState extends ConsumerState<RunScreen> {
         return Screen(back: true, title: t('Walk or run', 'হাঁটা বা দৌড়'), children: [
           const Img('art-walk', h: 150, radius: 24),
           Tx(t('We record time, distance and pace. Your route stays on your account only.', 'সময়, দূরত্ব ও গতি রাখা হয়। আপনার পথ শুধু আপনার অ্যাকাউন্টে থাকে।'), (ty) => ty.bodyM, color: ds.text2),
+          const CoachLine('run'),
           if (runs.isNotEmpty) ...[
             Sec(t('Recent', 'সাম্প্রতিক')),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [

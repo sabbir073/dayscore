@@ -130,3 +130,20 @@ class ReviewNote extends StatelessWidget {
     );
   }
 }
+
+/// A short coach tip for the Steps and Run screens, from config `fitnessLines` (`steps` or `run`), one per day.
+class CoachLine extends ConsumerWidget {
+  const CoachLine(this.kind, {super.key});
+  final String kind;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lines = (ref.watch(configProvider).value?['fitnessLines'] as Map?)?[kind] as List?;
+    if (lines == null || lines.isEmpty) return const SizedBox.shrink();
+    final d = DateTime.now();
+    final line = lines[(d.year * 400 + d.month * 31 + d.day) % lines.length];
+    return Row(children: [
+      Icon(LucideIcons.sparkles, size: 18, color: context.ds.primary), const SizedBox(width: 8),
+      Expanded(child: Tx(lx(line), (ty) => ty.bodyM, color: context.ds.text2)),
+    ]);
+  }
+}
