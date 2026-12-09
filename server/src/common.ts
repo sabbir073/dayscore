@@ -10,10 +10,13 @@ export const l = (en: string, bn: string): L => ({ en, bn });
 
 export const Public = () => SetMetadata('isPublic', true);
 export const Roles = (...roles: string[]) => SetMetadata('roles', roles);
+/** Routes a Kid Mode phone may call (its token is scoped to one child and cannot reach anything else). */
+export const KidOk = () => SetMetadata('kidOk', true);
+export const KidOnly = () => (t: any, k?: any, d?: any) => { SetMetadata('kidOk', true)(t, k, d); SetMetadata('kidOnly', true)(t, k, d); };
 export const ADMIN_ROLES = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN', 'PRODUCT_ADMIN', 'FINANCE_ADMIN'];
 export const REVIEWER_ROLES = ['REVIEWER_MEDICAL', 'REVIEWER_FAITH'];
 
-export interface AuthUser { id: string; role: string; sid: string }
+export interface AuthUser { id: string; role: string; sid: string; kid?: { session: string; child: string } }
 export const Me = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user);
 export const Uid = createParamDecorator((_: unknown, ctx: ExecutionContext): string => ctx.switchToHttp().getRequest().user.id);
 
@@ -33,11 +36,14 @@ export class AuthGuard implements CanActivate {
     const token = header.startsWith('Bearer ') ? header.slice(7) : (req.query?.access_token as string | undefined);
     if (!token) throw new UnauthorizedException('Sign in required');
     try {
-      const p = this.jwt.verify<{ sub: string; role: string; sid: string }>(token);
-      req.user = { id: p.sub, role: p.role, sid: p.sid } satisfies AuthUser;
+      const p = this.jwt.verify<{ sub: string; role: string; sid: string; scope?: string; ks?: string; kc?: string }>(token);
+      req.user = { id: p.sub, role: p.role, sid: p.sid, ...(p.scope === 'kid' ? { kid: { session: p.ks!, child: p.kc! } } : {}) } satisfies AuthUser;
     } catch {
       throw new UnauthorizedException('Session expired');
     }
+    // A Kid Mode token only opens Kid Mode routes; it never acts as the parent anywhere else.
+    if (req.user.kid && !this.reflector.getAllAndOverride<boolean>('kidOk', targets)) throw new ForbiddenException('Kid Mode');
+    if (!req.user.kid && this.reflector.getAllAndOverride<boolean>('kidOnly', targets)) throw new ForbiddenException('Kid Mode only');
     const roles = this.reflector.getAllAndOverride<string[]>('roles', targets);
     if (roles?.length && !roles.includes(req.user.role)) throw new ForbiddenException('Not allowed');
     return true;

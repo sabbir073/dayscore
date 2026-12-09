@@ -21,6 +21,8 @@ import '../screens/quran.dart';
 import '../screens/cycle.dart';
 import '../screens/family.dart';
 import '../screens/kids.dart';
+import '../screens/kidmode.dart';
+import '../screens/parent.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
 import '../screens/social.dart';
@@ -38,7 +40,7 @@ int tabFor(String loc) {
   if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
   if (p(['/companion'])) return 2;
   if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
-  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family', '/kids'])) return 4;
+  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family', '/kids', '/teen'])) return 4;
   return 0;
 }
 
@@ -61,6 +63,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       const open = ['/welcome', '/signin', '/signup', '/forgot', '/verify'];
       if (!a.ready) return loc == '/splash' ? null : '/splash';
+      // Kid Mode: the phone shows only the child's screens until a parent's PIN ends it.
+      if (a.kid != null) return loc.startsWith('/kid-mode') ? null : '/kid-mode';
+      if (loc.startsWith('/kid-mode')) return '/home';
       if (!a.signedIn) return open.contains(loc) ? null : '/welcome';
       if (!a.onboarded) return loc == '/onboarding' ? null : '/onboarding';
       if (loc == '/splash' || loc == '/onboarding' || open.contains(loc)) return '/home';
@@ -81,6 +86,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '')),
       full('/onboarding', (_) => const OnboardingScreen()),
       full('/off', (s) => FeatureOffScreen(soon: q(s, 's') == 'SOON')),
+      full('/kid-mode', (_) => const KidModeScreen()),
+      full('/kid-mode/play/:slug', (s) => PlayerScreen(slug: s.pathParameters['slug']!, kidTaskId: q(s, 'task'))),
       ShellRoute(
         navigatorKey: _shell,
         builder: (c, s, child) => AppShell(location: s.uri.path, child: child),
@@ -179,6 +186,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/family/settings', (_) => const FamilySettingsScreen()),
           // Phase 3: children's growth, vaccines, milestones
           inner('/kids', (_) => const KidsScreen()),
+          // Phase 3 M38: parent controls (child or linked teen, by subject key) and the teen's own side
+          inner('/kids/s/:sk', (s) => SubjectScreen(sk: s.pathParameters['sk']!)),
+          inner('/kids/s/:sk/plan', (s) => PlanScreen(sk: s.pathParameters['sk']!, day: q(s, 'day'))),
+          inner('/kids/s/:sk/rewards', (s) => RewardsScreen(sk: s.pathParameters['sk']!)),
+          inner('/kids/s/:sk/study', (s) => KidStudyScreen(sk: s.pathParameters['sk']!)),
+          inner('/kids/s/:sk/report', (s) => ReportScreen(sk: s.pathParameters['sk']!)),
+          inner('/teen', (_) => const TeenScreen()),
           inner('/kids/:id', (s) => ChildScreen(id: s.pathParameters['id']!)),
           inner('/kids/:id/growth', (s) => GrowthScreen(id: s.pathParameters['id']!)),
           inner('/kids/:id/vaccines', (s) => VaccinesScreen(id: s.pathParameters['id']!)),

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../ui/kit.dart';
 import '../ui/more.dart';
+import 'parent.dart';
 
 // Child growth, vaccines and development (Phase 3 M32): WHO percentile charts in plain words, the Bangladesh EPI
 // schedule from the birth date, and a calm milestone checklist. Private to the parents; no ads on these screens.
@@ -78,6 +79,8 @@ class KidsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Load('/kids', (o) {
         final ds = context.ds;
         final list = (o as Map)['children'] as List;
+        final pc = ref.on('kids.parentControls') ? ref.watch(getProvider('/parent')).value as Map? : null;
+        Map? cardFor(Map c) => (pc?['cards'] as List?)?.cast<Map>().where((x) => x['kind'] == 'child' && x['id'] == c['id']).firstOrNull;
         return Screen(back: true, title: t('Children', 'সন্তানেরা'), actionIcon: LucideIcons.plus, onAction: () => childSheet(context, ref), children: [
           if (list.isEmpty) Empty(t('Add your child', 'সন্তানকে যোগ করুন'), t('Growth charts, the vaccine schedule and milestones, private to you.', 'বৃদ্ধির চার্ট, টিকার সময়সূচি ও বিকাশের ধাপ — শুধু আপনার জন্য।'), icon: LucideIcons.baby),
           for (final (i, c) in list.indexed) Box(onTap: () => context.push('/kids/${c['id']}'), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -94,7 +97,9 @@ class KidsScreen extends ConsumerWidget {
               Icon(LucideIcons.syringe, size: 16, color: tone(context, i).$2), gap8,
               Expanded(child: Tx('${lx(c['nextVaccine']['name'])} · ${shortDate(parseDay(c['nextVaccine']['due'])!)}', (ty) => ty.caption, max: 1)),
             ])],
+            if (cardFor(c) != null) ParentCardPart(cardFor(c)!),
           ])),
+          if (pc != null) ParentExtras(pc),
           Tx(t('Only you (and family adults you allow) can see these records. No ads here.', 'শুধু আপনি (আর আপনি অনুমতি দিলে পরিবারের বড়রা) এই তথ্য দেখতে পান। এখানে কোনো বিজ্ঞাপন নেই।'), (ty) => ty.caption, color: ds.text2),
         ]);
       });
@@ -118,6 +123,14 @@ class ChildScreen extends ConsumerWidget {
           ])),
           if (num0(c['alerts']) > 0) Box(color: ds.warningSoft, shadow: false, onTap: () => context.push('/kids/$id/growth'), child: Row(children: [
             const Icon(LucideIcons.stethoscope), gap12, Expanded(child: Tx(t('Show the chart to your doctor at the next check-up.', 'পরের চেকআপে ডাক্তারকে চার্টটা দেখান।'), (ty) => ty.bodyM)),
+          ])),
+          if (ref.on('kids.parentControls') && num0(c['ageDays']) >= 3 * 365) Box(color: ds.primarySoft, shadow: false, onTap: () => context.push('/kids/s/child:$id'), child: Row(children: [
+            IconBadge(LucideIcons.listChecks, bg: ds.surface), gap12,
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Tx(t('Daily plan and stars', 'দৈনিক পরিকল্পনা ও তারা'), (ty) => ty.titleS),
+              Tx(t('Today, rewards, homework and the weekly report', 'আজকের কাজ, পুরস্কার, হোমওয়ার্ক ও সাপ্তাহিক রিপোর্ট'), (ty) => ty.caption, color: ds.text2),
+            ])),
+            Icon(LucideIcons.chevronRight, color: ds.icon),
           ])),
           Box(onTap: () => context.push('/kids/$id/growth'), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [IconBadge(LucideIcons.chartLine, bg: tone(context, 0).$1, fg: tone(context, 0).$2), gap12, Expanded(child: Tx(t('Growth', 'বৃদ্ধি'), (ty) => ty.titleS)), Icon(LucideIcons.chevronRight, color: ds.icon)]),

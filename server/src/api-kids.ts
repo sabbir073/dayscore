@@ -64,6 +64,8 @@ export class Kids implements OnModuleInit, OnModuleDestroy {
     const child = await this.db.childProfile.findUnique({ where: { id } });
     if (!child) throw new NotFoundException('Child not found');
     if (child.parentUserId === uid) return { child, parent: true };
+    // M38: a co-parent who joined with the child's code manages the child like the first parent.
+    if (await this.db.parentLink.findFirst({ where: { parentUserId: uid, childProfileId: id, status: 'ACTIVE' } })) return { child, parent: true };
     const me = await this.db.familyMember.findFirst({ where: { userId: uid, leftAt: null } });
     const cm = me ? await this.db.familyMember.findFirst({ where: { familyId: me.familyId, childId: id, leftAt: null } }) : null;
     if (!childAccessFor(uid, child, me ? { child: cm, me } : null)) throw new NotFoundException('Child not found');
@@ -80,7 +82,10 @@ export class Kids implements OnModuleInit, OnModuleDestroy {
       const kids = await this.db.childProfile.findMany({ where: { id: { in: cms.map((c) => c.childId!).filter(Boolean) }, parentUserId: { not: uid } } });
       fam = kids.filter((k) => childAccessFor(uid, k, { child: cms.find((c) => c.childId === k.id)!, me }));
     }
-    return [...own.map((c) => ({ ...c, parent: true })), ...fam.map((c) => ({ ...c, parent: false }))];
+    const links = await this.db.parentLink.findMany({ where: { parentUserId: uid, status: 'ACTIVE', childProfileId: { not: null } } });
+    const co = links.length ? await this.db.childProfile.findMany({ where: { id: { in: links.map((l) => l.childProfileId!) }, parentUserId: { not: uid } } }) : [];
+    fam = fam.filter((f) => !co.some((c) => c.id === f.id));
+    return [...own.map((c) => ({ ...c, parent: true })), ...co.map((c) => ({ ...c, parent: true })), ...fam.map((c) => ({ ...c, parent: false }))];
   }
 
   ageDays(c: Child, on: string) {

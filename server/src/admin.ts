@@ -40,6 +40,8 @@ export const CONTENT: Record<string, Content> = {
   'milestone-items': { model: 'milestoneItem', id: 'id', order: { sortOrder: 'asc' } },
   'growth-alert-rules': { model: 'growthAlertRule', id: 'id', order: { sortOrder: 'asc' } },
   'child-activities': { model: 'childActivityIdea', id: 'id', order: { sortOrder: 'asc' } },
+  'child-plan-templates': { model: 'childPlanTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'reward-ideas': { model: 'rewardIdea', id: 'id', order: { sortOrder: 'asc' } },
   duas: { model: 'dua', id: 'id', order: { sortOrder: 'asc' } },
   ayahs: { model: 'quranAyah', id: 'id', order: { surah: 'asc' } },
   'reading-plans': { model: 'readingPlan', id: 'id', order: { sortOrder: 'asc' } },

@@ -51,7 +51,32 @@ class Api {
   /// Called when the server says a feature was switched off, so the app refreshes its feature map.
   void Function()? onFeatureOff;
 
-  bool get hasSession => _refresh != null;
+  bool get hasSession => _refresh != null || _kid != null;
+
+  /// Kid Mode (Phase 3 Part 8): the phone holds only a token scoped to one child; the parent's sign-in is dropped
+  /// and comes back only when the parent's PIN ends Kid Mode.
+  String? _kid;
+  bool get kidMode => _kid != null;
+  void Function()? onKidEnded;
+
+  Future<void> enterKid(String token) async {
+    await setTokens(null, null);
+    _kid = token;
+    try { await _secure.write(key: 'kid', value: token); } catch (_) { await prefs.setString('kid_fallback', token); }
+  }
+
+  Future<void> leaveKid() async {
+    _kid = null;
+    try { await _secure.delete(key: 'kid'); } catch (_) {}
+    await prefs.remove('kid_fallback');
+  }
+
+  /// Raw bytes of a private file (photo proof, voice praise), with the sign-in attached.
+  Future<Uint8List> bytes(String path) async {
+    final r = await _raw('GET', path, type: ResponseType.bytes);
+    if ((r.statusCode ?? 500) >= 300) throw ApiError('Not found', status: r.statusCode);
+    return Uint8List.fromList(r.data as List<int>);
+  }
 
   /// A fresh access token, for links the phone opens itself (for example the money CSV download).
   Future<String?> token() async {
@@ -62,9 +87,11 @@ class Api {
   Future<void> restore() async {
     try {
       _refresh = await _secure.read(key: 'refresh');
+      _kid = await _secure.read(key: 'kid');
     } catch (_) {
       _refresh = prefs.getString('refresh_fallback');
     }
+    _kid ??= prefs.getString('kid_fallback');
     pending.value = _queue.length;
   }
 
@@ -101,6 +128,11 @@ class Api {
   Future<bool> refreshNow() => _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
 
   Future<Response<dynamic>> _raw(String method, String path, {Object? body, bool auth = true, ResponseType? type}) async {
+    if (_kid != null) {
+      final r = await dio.request(path, data: body, options: Options(method: method, responseType: type, headers: {if (auth) 'authorization': 'Bearer $_kid'}));
+      if (r.statusCode == 401 && auth) onKidEnded?.call();
+      return r;
+    }
     Future<Response<dynamic>> go() => dio.request(path,
         data: body, options: Options(method: method, responseType: type, headers: {if (auth && _access != null) 'authorization': 'Bearer $_access'}));
     if (auth && _access == null && _refresh != null) await refreshNow();

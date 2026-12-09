@@ -106,6 +106,8 @@ model User {
   coachStyle        String    @default("GENTLE")
   personaCode       String?
   easyMode          Boolean   @default(true)
+  /// M38: parent PIN (argon2) that ends Kid Mode on a phone
+  kidPinHash        String?
   areasOn           Json      @default("[]")
   recoveryUntil     DateTime? @db.Date
   activityState     String    @default("ACTIVE")
@@ -2273,4 +2275,240 @@ model ChildActivityIdea {
   band      Int
   text      Json
   sortOrder Int    @default(0)
+}
+
+
+// ---- Phase 3 M38: parent controls and Kid Mode ----------------------------------------------------------------------
+// A "subject" is either a child profile ('child:<childProfileId>') or a linked teen account ('teen:<userId>').
+
+/// Who may manage whom. Child: the creating parent is implicit; co-parents join by code. Teen: both sides accept.
+model ParentLink {
+  id             String    @id @default(cuid())
+  parentUserId   String?
+  childProfileId String?
+  teenUserId     String?
+  /// PENDING (code waiting) | ACTIVE | ENDED
+  status         String    @default("PENDING")
+  code           String?   @unique
+  /// what the parent can see of a teen: always only parent-assigned tasks and their score
+  sharedScopes   Json      @default("[\"parentTasks\",\"parentTaskScore\"]")
+  createdById    String
+  endsAt         DateTime?
+  endedAt        DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([parentUserId])
+  @@index([childProfileId])
+  @@index([teenUserId])
+}
+
+/// One phone locked to one child. The token is a scoped JWT; leaving needs the parent PIN.
+model KidModeSession {
+  id             String    @id @default(cuid())
+  parentUserId   String
+  childProfileId String
+  deviceName     String    @default("")
+  failedPins     Int       @default(0)
+  lockedUntil    DateTime?
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+
+  @@index([childProfileId])
+}
+
+/// Per-subject settings: which days are school days, today's override and the subject's own preferences.
+model KidSettings {
+  subjectKey  String   @id
+  schoolDays  Int[]    @default([0, 1, 2, 3, 4])
+  /// { "date": "2026-12-09", "dayType": "EXAM" }
+  override    Json     @default("{}")
+  /// which parent notifications to send: key task done, missed, day-end summary, weekly report
+  notify      Json     @default("{\"keyDone\":true,\"missed\":true,\"dayEnd\":true,\"weekly\":true}")
+  updatedAt   DateTime @updatedAt
+}
+
+/// A child's plan for one day type (SCHOOL | HOLIDAY | EXAM | RAMADAN).
+model ChildTaskPlan {
+  id          String   @id @default(cuid())
+  subjectKey  String
+  dayType     String   @default("SCHOOL")
+  templateId  String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([subjectKey, dayType])
+}
+
+/// One task in a plan, with how it counts as done (ChildTaskRule in the PRD is folded in as doneMode).
+model ChildTask {
+  id          String   @id @default(cuid())
+  planId      String
+  subjectKey  String
+  title       Json
+  emoji       String   @default("⭐")
+  /// HH:mm or null for any time
+  time        String?
+  category    String   @default("HOME")
+  stars       Int      @default(1)
+  /// TICK | CONFIRM | PHOTO | ROUTINE
+  doneMode    String   @default("TICK")
+  routineSlug String?
+  /// key task: the parent is told when it is done or missed
+  key         Boolean  @default(false)
+  remind      Boolean  @default(true)
+  /// teen tasks: PROPOSED | ACCEPTED | CHANGE_ASKED ; child tasks: ACCEPTED
+  status      String   @default("ACCEPTED")
+  teenNote    String?
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([planId])
+  @@index([subjectKey])
+}
+
+/// What happened to a task on a day. Photo proof lives in PrivateBlob and is deleted after 7 days.
+model ChildTaskLog {
+  id          String    @id @default(cuid())
+  taskId      String
+  subjectKey  String
+  date        DateTime  @db.Date
+  /// DONE | WAITING (parent confirm) | REJECTED
+  status      String    @default("DONE")
+  proofKey    String?
+  proofUntil  DateTime?
+  stars       Int       @default(0)
+  doneAt      DateTime  @default(now())
+  confirmedBy String?
+  missNotified Boolean  @default(false)
+
+  @@unique([taskId, date])
+  @@index([subjectKey, date])
+}
+
+/// Small private files (photo proof, voice praise), owner-scoped, with an expiry.
+model PrivateBlob {
+  id        String    @id @default(cuid())
+  ownerKey  String
+  kind      String
+  mime      String
+  bytes     Bytes
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([ownerKey])
+}
+
+model StarLedger {
+  id         String   @id @default(cuid())
+  subjectKey String
+  delta      Int
+  reason     String
+  refId      String?
+  createdAt  DateTime @default(now())
+
+  @@index([subjectKey])
+}
+
+model Reward {
+  id          String   @id @default(cuid())
+  subjectKey  String
+  title       Json
+  emoji       String   @default("🎁")
+  stars       Int
+  /// optional link to pocket money (Part 5.3)
+  pocketTaka  Int?
+  active      Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([subjectKey])
+}
+
+model RewardClaim {
+  id         String    @id @default(cuid())
+  rewardId   String
+  subjectKey String
+  stars      Int
+  /// ASKED | GIVEN | NOT_NOW
+  status     String    @default("ASKED")
+  decidedBy  String?
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([subjectKey])
+}
+
+model Praise {
+  id         String    @id @default(cuid())
+  subjectKey String
+  fromUserId String
+  fromName   String
+  /// STICKER | VOICE
+  kind       String    @default("STICKER")
+  sticker    String?
+  voiceKey   String?
+  taskId     String?
+  seenAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([subjectKey, createdAt])
+}
+
+model HomeworkItem {
+  id         String   @id @default(cuid())
+  subjectKey String
+  subject    String
+  title      String
+  due        DateTime @db.Date
+  done       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([subjectKey, due])
+}
+
+model ExamDate {
+  id         String   @id @default(cuid())
+  subjectKey String
+  subject    String
+  date       DateTime @db.Date
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([subjectKey, date])
+}
+
+model ReadingLog {
+  id         String   @id @default(cuid())
+  subjectKey String
+  date       DateTime @db.Date
+  book       String
+  pages      Int      @default(0)
+  minutes    Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([subjectKey, date])
+}
+
+/// Content: ready plans by age band (3-5, 6-9, 10-12, 13-15, 16-17) and day type.
+model ChildPlanTemplate {
+  id        String   @id
+  ageBand   String
+  dayType   String
+  name      Json
+  tasks     Json
+  status    String   @default("PUBLISHED")
+  sortOrder Int      @default(0)
+}
+
+/// Content: reward ideas parents can pick.
+model RewardIdea {
+  id        String  @id
+  title     Json
+  emoji     String  @default("🎁")
+  stars     Int
+  ageBand   String  @default("ALL")
+  status    String  @default("PUBLISHED")
+  sortOrder Int     @default(0)
 }

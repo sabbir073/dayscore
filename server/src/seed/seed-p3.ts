@@ -3,6 +3,7 @@ import { cycleCoach, cycleGentleRoutine, cycleRules, cycleSymptoms } from './p3/
 import { allowancePresets, familyCategories, familyCoach, familyTemplates } from './p3/family';
 import { enc } from '../sealed';
 import { activityIdeas, alertRules, milestones, vaccines } from './p3/kids';
+import { brushItems, brushRoutine, kidVoice, planTemplates, rewardIdeas, stickers } from './p3/parent';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -31,6 +32,8 @@ export const BUILT: string[] = [
   'area.family', 'family.group', 'family.wallets', 'family.budgets', 'family.bills', 'family.goals', 'family.contributions', 'family.pocketMoney', 'family.requests', 'family.routines', 'family.bazar',
   // M32 child growth, vaccines and development
   'area.kids', 'kids.profiles', 'kids.growth', 'kids.vaccines', 'kids.milestones',
+  // M38 parent controls and Kid Mode
+  'kids.parentControls', 'kids.kidMode', 'kids.childPlans', 'kids.proof', 'kids.stars', 'kids.rewards', 'kids.praise', 'kids.homework', 'kids.readingLog', 'kids.teenLink',
 ];
 
 export async function phase3Content(db: any) {
@@ -243,4 +246,97 @@ export async function phase3KidsDemo(db: any, userId: string) {
   for (const [d, w, h, hc] of R) await db.growthReading.create({ data: { childId: child.id, date: at(d), dataEnc: enc(JSON.stringify({ weightKg: w, heightCm: h, headCm: hc, lying: true, where: d % 2 ? 'CLINIC' : 'HOME' }))!, createdById: userId } });
   for (const v of vaccines.filter((x) => !x.optional && !x.sexOnly && x.ageDays <= 300)) await db.childVaccine.create({ data: { childId: child.id, itemId: v.id, givenOn: at(v.ageDays + 2), placeEnc: enc('মিরপুর EPI কেন্দ্র') } });
   for (const m of milestones.filter((x) => x.band <= 12 && !x.text.en.startsWith('Drinks from a cup'))) await db.childMilestone.create({ data: { childId: child.id, itemId: m.id } });
+}
+
+/** M38 content (create-only; SEED_UPDATE=1 overwrites): 20 plan templates, 50 reward ideas, 100 Kid Mode voice lines, stickers, brushing routine. */
+export async function phase3Parent(db: any) {
+  const over = process.env.SEED_UPDATE === '1';
+  const up = async (model: string, rows: any[]) => { for (const r of rows) if (over || !(await db[model].findUnique({ where: { id: r.id } }))) await db[model].upsert({ where: { id: r.id }, create: r, update: r }); };
+  await up('childPlanTemplate', planTemplates);
+  await up('rewardIdea', rewardIdeas);
+  await up('messageTemplate', kidVoice);
+  await db.appConfig.upsert({ where: { key: 'kids.stickers' }, create: { key: 'kids.stickers', value: stickers }, update: over ? { value: stickers } : {} });
+  for (const i of brushItems) if (over || !(await db.activityItem.findUnique({ where: { slug: i.slug } }))) await db.activityItem.upsert({ where: { slug: i.slug }, create: i, update: i });
+  const { steps, ...r } = brushRoutine;
+  const found = await db.guidedRoutine.findUnique({ where: { slug: r.slug } });
+  if (!found || over) {
+    if (found) await db.routineStep.deleteMany({ where: { routineId: found.id } });
+    const id = found ? (await db.guidedRoutine.update({ where: { id: found.id }, data: r })).id : (await db.guidedRoutine.create({ data: r })).id;
+    await db.routineStep.createMany({ data: steps.map((s: any) => ({ ...s, routineId: id })) });
+  }
+}
+
+/**
+ * M38 demo (runs once): Rafi's 7-year-old ফাহিম with a school-day and holiday plan, a week of ticks (homework mostly done
+ * around 7 pm, which feeds the report's suggestion), stars, rewards, a praise and study items; Mim (teen) linked to Rafi
+ * with parent tasks (one proposed, one change asked). Rafi's Kid Mode PIN is 1234.
+ */
+export async function phase3ParentDemo(db: any, userId: string) {
+  if (await db.childProfile.findFirst({ where: { parentUserId: userId, name: 'ফাহিম' } })) return;
+  const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka' })).toISOString().slice(0, 10);
+  const D = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86400000);
+  const ds = (n: number) => D(n).toISOString().slice(0, 10);
+  const birth = new Date(Date.parse(`${today}T00:00:00Z`)); birth.setUTCFullYear(birth.getUTCFullYear() - 7); birth.setUTCMonth(birth.getUTCMonth() - 2);
+  const fahim = await db.childProfile.create({ data: { parentUserId: userId, name: 'ফাহিম', birthYear: birth.getUTCFullYear(), birthDate: birth, sex: 'MALE' } });
+  const sk = `child:${fahim.id}`;
+  const fam = await db.familyMember.findFirst({ where: { userId, role: 'OWNER', leftAt: null } });
+  if (fam) await db.familyMember.create({ data: { familyId: fam.familyId, childId: fahim.id, role: 'CHILD', name: 'ফাহিম', relation: 'ছেলে' } });
+  await db.user.update({ where: { id: userId }, data: { kidPinHash: await argon2.hash('1234') } });
+  await db.kidSettings.create({ data: { subjectKey: sk } });
+  const tasks: Record<string, any[]> = {};
+  for (const dayType of ['SCHOOL', 'HOLIDAY']) {
+    const t = planTemplates.find((x) => x.ageBand === '6-9' && x.dayType === dayType)!;
+    const plan = await db.childTaskPlan.create({ data: { subjectKey: sk, dayType, templateId: t.id, createdById: userId } });
+    tasks[dayType] = [];
+    for (const [i, x] of (t.tasks as any[]).entries()) tasks[dayType].push(await db.childTask.create({ data: { planId: plan.id, subjectKey: sk, createdById: userId, sortOrder: i, status: 'ACCEPTED', title: x.title, emoji: x.emoji, time: x.time, category: x.category, stars: x.stars, doneMode: x.doneMode ?? 'TICK', routineSlug: x.routineSlug ?? null, key: !!x.key } }));
+  }
+  const dow = (n: number) => D(n).getUTCDay();
+  const ledger: any[] = [];
+  for (let n = -6; n <= 0; n++) {
+    const list = [0, 1, 2, 3, 4].includes(dow(n)) ? tasks.SCHOOL : tasks.HOLIDAY;
+    for (const [i, t] of list.entries()) {
+      const study = t.category === 'STUDY';
+      if (n === 0 && (t.time ?? '99') > '16:00') continue; // today: up to the afternoon
+      if (study ? [-6, -4, -1].indexOf(n) < 0 : (i + n) % 5 === 0) continue;
+      const [h, m] = (t.time ?? '12:00').split(':').map(Number);
+      const doneAt = new Date(D(n).getTime() + ((study ? 19 : h) - 6) * 3600000 + (m + 10) * 60000);
+      const log = await db.childTaskLog.create({ data: { taskId: t.id, subjectKey: sk, date: D(n), status: 'DONE', stars: t.stars, doneAt, confirmedBy: t.doneMode === 'CONFIRM' ? userId : null } });
+      ledger.push({ subjectKey: sk, delta: t.stars, reason: 'TASK', refId: log.id, createdAt: doneAt });
+    }
+  }
+  await db.starLedger.createMany({ data: ledger });
+  const rw = async (title: any, emoji: string, stars: number, pocketTaka: number | null = null) => db.reward.create({ data: { subjectKey: sk, title, emoji, stars, pocketTaka, createdById: userId } });
+  await rw({ en: 'An ice cream', bn: 'একটা আইসক্রিম' }, '🍦', 10);
+  await rw({ en: '20 taka pocket money', bn: '২০ টাকা হাতখরচ' }, '💰', 25, 20);
+  const park = await rw({ en: 'Sunday trip to the park', bn: 'রবিবার পার্কে যাওয়া' }, '🌳', 50);
+  await rw({ en: 'A new book', bn: 'নতুন বই' }, '📚', 80);
+  void park;
+  await db.praise.create({ data: { subjectKey: sk, fromUserId: userId, fromName: 'Rafi', kind: 'STICKER', sticker: 'trophy' } });
+  await db.homeworkItem.createMany({ data: [
+    { subjectKey: sk, subject: 'বাংলা', title: 'পাঠ ৫: হাতের লেখা এক পৃষ্ঠা', due: D(1) },
+    { subjectKey: sk, subject: 'গণিত', title: 'যোগ-বিয়োগ: অনুশীলনী ৩.২', due: D(2) },
+    { subjectKey: sk, subject: 'English', title: 'Learn 10 new words', due: D(-1), done: true },
+  ] });
+  await db.examDate.createMany({ data: [{ subjectKey: sk, subject: 'গণিত', date: D(9), note: 'অর্ধবার্ষিক' }, { subjectKey: sk, subject: 'বাংলা', date: D(11), note: 'অর্ধবার্ষিক' }] });
+  await db.readingLog.createMany({ data: [
+    { subjectKey: sk, date: D(-5), book: 'ঠাকুরমার ঝুলি', pages: 8, minutes: 15 }, { subjectKey: sk, date: D(-3), book: 'ঠাকুরমার ঝুলি', pages: 10, minutes: 20 },
+    { subjectKey: sk, date: D(-1), book: 'The Gruffalo', pages: 12, minutes: 15 },
+  ] });
+  // Mim (15) linked to Rafi. Parent tasks only; her own tasks stay in her personal list.
+  const mim = await db.user.findUnique({ where: { email: 'mim@demo.dayscore.app' } });
+  if (!mim || (await db.parentLink.findFirst({ where: { teenUserId: mim.id } }))) return;
+  const mb = `${+today.slice(0, 4) - 15}-03-15`;
+  await db.parentLink.create({ data: { parentUserId: userId, teenUserId: mim.id, status: 'ACTIVE', createdById: userId, endsAt: new Date(`${+mb.slice(0, 4) + 18}-03-15T00:00:00Z`) } });
+  const tsk = `teen:${mim.id}`;
+  await db.kidSettings.create({ data: { subjectKey: tsk } });
+  const plan = await db.childTaskPlan.create({ data: { subjectKey: tsk, dayType: 'SCHOOL', templateId: 'kid-13-15-school', createdById: userId } });
+  const picks = [['06:20', '🤲', 'Prayer or quiet time~নামাজ/প্রার্থনা বা শান্ত সময়', 'FAITH', 2, 'ACCEPTED', null], ['17:30', '📚', 'Homework, 60 minutes~হোমওয়ার্ক, ৬০ মিনিট', 'STUDY', 3, 'ACCEPTED', null], ['16:30', '🏃', 'Exercise or sport, 30 minutes~ব্যায়াম বা খেলা, ৩০ মিনিট', 'EXERCISE', 2, 'CHANGE_ASKED', 'বিকেলে কোচিং থাকে, সন্ধ্যা ৭টায় করি?'], ['21:30', '📵', 'Screen time only 60 minutes (my promise)~স্ক্রিন শুধু ৬০ মিনিট (আমার প্রতিজ্ঞা)', 'SCREEN', 1, 'PROPOSED', null], ['22:30', '😴', 'Lights off, sleep~বাতি নিভিয়ে ঘুম', 'SLEEP', 2, 'ACCEPTED', null]] as const;
+  for (const [i, [time, emoji, s, category, stars, status, note]] of picks.entries()) {
+    const [en, bn] = s.split('~');
+    const t = await db.childTask.create({ data: { planId: plan.id, subjectKey: tsk, createdById: userId, sortOrder: i, time, emoji, title: { en, bn }, category, stars, status, teenNote: note } });
+    if (status === 'ACCEPTED' && time < '08:00') { const l = await db.childTaskLog.create({ data: { taskId: t.id, subjectKey: tsk, date: D(0), status: 'DONE', stars } }); await db.starLedger.create({ data: { subjectKey: tsk, delta: stars, reason: 'TASK', refId: l.id } }); }
+  }
+  await db.starLedger.create({ data: { subjectKey: tsk, delta: 40, reason: 'TASK', refId: 'demo-week' } });
+  await db.reward.create({ data: { subjectKey: tsk, title: { en: 'Cinema with friends', bn: 'বন্ধুদের সাথে সিনেমা' }, emoji: '🎟️', stars: 100, createdById: userId } });
+  void ds;
 }

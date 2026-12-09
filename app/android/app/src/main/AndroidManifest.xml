@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Automatic step counting with the phone's step sensor -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+    <!-- Phase 3 M38: a 10-second voice praise for a child (recorded only when the parent taps the mic) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="DayScore"
         android:name="${applicationName}"

@@ -47,7 +47,7 @@ const MORE: [string, [string, string]][] = [
   ['areas', ['Life areas', 'জীবনের দিক']], ['routine-templates', ['Daily routines', 'দৈনিক রুটিন']], ['list-templates', ['Lists and chores', 'তালিকা ও কাজ']], ['bazar-staples', ['Bazar staples', 'বাজারের জিনিস']],
   ['milestones', ['Milestone rules', 'মাইলস্টোন নিয়ম']], ['share-templates', ['Share cards', 'শেয়ার কার্ড']],
   ['cycle-rules', ['Cycle rules', 'চক্রের নিয়ম']], ['cycle-symptoms', ['Cycle symptoms and red flags', 'চক্রের লক্ষণ ও সতর্কতা']], ['family-templates', ['Family templates', 'পরিবারের ধরন']],
-  ['vaccine-schedule', ['Vaccine schedule', 'টিকার সূচি']], ['milestone-items', ['Milestones', 'মাইলস্টোন']], ['growth-alert-rules', ['Growth alert rules', 'বৃদ্ধির সতর্কতার নিয়ম']], ['child-activities', ['Play ideas', 'খেলার আইডিয়া']],
+  ['vaccine-schedule', ['Vaccine schedule', 'টিকার সূচি']], ['milestone-items', ['Milestones', 'মাইলস্টোন']], ['growth-alert-rules', ['Growth alert rules', 'বৃদ্ধির সতর্কতার নিয়ম']], ['child-activities', ['Play ideas', 'খেলার আইডিয়া']], ['child-plan-templates', ['Child plan templates', 'শিশুর রুটিন টেমপ্লেট']], ['reward-ideas', ['Reward ideas', 'পুরস্কারের আইডিয়া']],
   ['progression-chains', ['Progression chains', 'অগ্রগতির ধারা']], ['chain-steps', ['Chain levels', 'ধারার লেভেল']], ['goal-ceilings', ['Goal ceilings and limits', 'লক্ষ্যের সীমা']], ['habit-tracks', ['Habit journeys', 'অভ্যাসের যাত্রা']],
 ];
 

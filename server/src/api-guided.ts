@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
-import { Uid, addDays, dstr, need, toDate } from './common';
+import { AuthUser, KidOk, Me, Uid, addDays, dstr, need, toDate } from './common';
 import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
@@ -49,7 +49,10 @@ export class GuidedController {
   }
 
   /** One routine ready for the player: steps with their items, the personal dose and a safety check. */
-  @Feature('programs.player') @Get('routines/:slug') async routine(@Uid() uid: string, @Param('slug') slug: string, @Query('keep') keep?: string): Promise<any> {
+  @Feature('programs.player') @KidOk() @Get('routines/:slug') async routine(@Me() me: AuthUser, @Param('slug') slug: string, @Query('keep') keep?: string): Promise<any> {
+    // Kid Mode: only kids, breathing and prayer-learning routines, at their written dose, without the parent's personal data.
+    if (me.kid) return this.kidRoutine(slug);
+    const uid = me.id;
     const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug }, { id: slug }] }, include: { steps: { orderBy: { order: 'asc' } } } });
     if (!r) throw new NotFoundException('Routine not found');
     const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
@@ -60,7 +63,7 @@ export class GuidedController {
     const periodPlan = !!cyc?.period && !!cyc.plans;
     const high = r.steps.some((s) => { const i = items.get(s.itemSlug); return (i?.met ?? 0) >= 7 || /jump|burpee|inversion|headstand|handstand|shoulder-stand/.test(s.itemSlug); });
     if (periodPlan && high && keep !== '1' && r.slug !== CYCLE_GENTLE) {
-      const gentle = await this.routine(uid, CYCLE_GENTLE, '1');
+      const gentle = await this.routine(me, CYCLE_GENTLE, '1');
       return { ...gentle, cycleSwap: { from: { slug: r.slug, title: r.title }, reason: { en: 'Period day: a gentler version. You can switch back.', bn: 'পিরিয়ডের দিন: হালকা সংস্করণ। চাইলে আগেরটায় ফিরতে পারেন।' } } };
     }
     const k = r.type === 'PRAYER' ? 1 : (await this.factor(uid, r.id)) * (periodPlan && keep !== '1' && r.slug !== CYCLE_GENTLE ? 0.7 : 1);
@@ -86,6 +89,19 @@ export class GuidedController {
       // Content not yet checked by a qualified reviewer is still shown, with a note (owner decision 2026-12-09).
       reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
       steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? (r.type === 'EXERCISE' ? 30 : 15) })),
+    };
+  }
+
+  private async kidRoutine(slug: string) {
+    const r = await this.db.guidedRoutine.findFirst({ where: { slug, type: { in: ['KIDS', 'BREATHING', 'PRAYER', 'STRETCH'] } }, include: { steps: { orderBy: { order: 'asc' } } } });
+    if (!r) throw new NotFoundException('Routine not found');
+    const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
+    const anims = new Map((await this.db.poseAnimation.findMany({ where: { itemSlug: { in: r.steps.map((s) => s.itemSlug) } } })).map((a) => [a.itemSlug, a]));
+    const plan = (s: (typeof r.steps)[number]) => s.reps ? { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(s.reps), unit: 'reps', fromJourney: null } : s.durationSec ? { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(s.durationSec), unit: 'sec', fromJourney: null } : null;
+    return {
+      ...r, factor: 1, safety: { level: 'GREEN', reasons: [] }, swap: null, weightKg: null, level: 1, cycleLight: false, kid: true,
+      reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
+      steps: r.steps.map((s) => ({ ...s, item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? 15 })),
     };
   }
 

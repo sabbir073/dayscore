@@ -44,8 +44,10 @@ final settingsProvider = NotifierProvider<SettingsCtl, Settings>(SettingsCtl.new
 // ---- Sign-in ------------------------------------------------------------------------------------------------------
 
 class Auth {
-  const Auth({this.ready = false, this.user, this.onboarded = false, this.guestStep = 0});
+  const Auth({this.ready = false, this.user, this.onboarded = false, this.guestStep = 0, this.kid});
   final bool ready;
+  /// Set while this phone is in Kid Mode: `{id, name}` of the child.
+  final Map<String, dynamic>? kid;
   final Map<String, dynamic>? user;
   final bool onboarded;
   final int guestStep;
@@ -61,12 +63,24 @@ class AuthCtl extends Notifier<Auth> {
   @override
   Auth build() {
     ref.read(apiProvider).onSignedOut = () => state = const Auth(ready: true);
+    ref.read(apiProvider).onKidEnded = () async { await _api.leaveKid(); state = const Auth(ready: true); };
     return const Auth();
   }
 
   /// Runs once at start: picks up the saved session, if there is one.
   Future<void> start() async {
     await _api.restore();
+    if (_api.kidMode) {
+      try {
+        final k = (await _api.get('/kid') as Map).cast<String, dynamic>();
+        state = Auth(ready: true, kid: (k['child'] as Map).cast<String, dynamic>());
+      } catch (e) {
+        // Offline: stay locked in Kid Mode with the last saved view.
+        final saved = _api.cached('/kid');
+        if (saved != null) { state = Auth(ready: true, kid: ((saved as Map)['child'] as Map).cast<String, dynamic>()); } else { await _api.leaveKid(); state = const Auth(ready: true); }
+      }
+      return;
+    }
     if (!_api.hasSession) {
       state = const Auth(ready: true);
       return;
@@ -137,6 +151,21 @@ class AuthCtl extends Notifier<Auth> {
   Future<void> saveProfile(Map<String, dynamic> body) async {
     final me = (await _api.patch('/me', body) as Map).cast<String, dynamic>();
     state = Auth(ready: true, user: me, onboarded: state.onboarded);
+  }
+
+  /// Locks this phone to one child (Phase 3 Part 8.1). Needs the parent's PIN to leave.
+  Future<void> enterKidMode(String childId) async {
+    final r = await _api.post('/parent/kid-mode', {'childId': childId, ..._device}) as Map;
+    await _api.enterKid(r['token'] as String);
+    state = Auth(ready: true, kid: (r['child'] as Map).cast<String, dynamic>());
+  }
+
+  Future<void> exitKidMode(String pin) async {
+    final r = await _api.post('/kid/exit', {'pin': pin, ..._device}) as Map;
+    await _api.leaveKid();
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+    await refreshMe();
   }
 
   Future<void> signOut() async {

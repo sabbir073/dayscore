@@ -11,9 +11,12 @@ import '../ui/pose.dart';
 /// A step runs: get ready (3-2-1) -> counted reps or a timer per set -> rest -> next set ... -> next exercise preview.
 /// Every pause, -/+ correction, "I can't" and skip is written to the session log.
 class PlayerScreen extends ConsumerStatefulWidget {
-  const PlayerScreen({super.key, required this.slug, this.taskId, this.keep = false});
+  const PlayerScreen({super.key, required this.slug, this.taskId, this.keep = false, this.kidTaskId});
   final String slug;
   final String? taskId;
+  /// Kid Mode: the child's task this routine completes (no personal session is recorded).
+  final String? kidTaskId;
+  bool get kid => kidTaskId != null;
   /// Keep the original routine on a period day instead of the gentle swap (Phase 3 Part 4.3).
   final bool keep;
   @override
@@ -86,8 +89,10 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
   Future<void> start() async {
     setState(() => busy = true);
     try {
-      final s = await ref.api.post('/sessions', {'routine': r?['slug'] ?? widget.slug, 'userTaskId': ?widget.taskId}) as Map;
-      sessionId = s['id'];
+      if (!widget.kid) {
+        final s = await ref.api.post('/sessions', {'routine': r?['slug'] ?? widget.slug, 'userTaskId': ?widget.taskId}) as Map;
+        sessionId = s['id'];
+      }
       started = DateTime.now();
       setState(() { busy = false; i = 0; set = 0; });
       _ready(first: true);
@@ -237,6 +242,12 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
     try {
       final mins = started == null ? 1 : (DateTime.now().difference(started!).inSeconds / 60).ceil();
       final doneSteps = steps.where((s) => !skipped.contains(s['itemSlug']) && log.any((l) => l['item'] == s['itemSlug'] && l['skipped'] != true) || ((s as Map)['plan'] == null && !skipped.contains(s['itemSlug']))).length;
+      if (widget.kid) {
+        await ref.api.post('/kid/tasks/${widget.kidTaskId}/done', {'routine': true});
+        ref.reload(['/kid']);
+        if (mounted) context.pop(true);
+        return;
+      }
       final res = await ref.api.post('/sessions/$sessionId/finish', {'stepsDone': doneSteps, 'skipped': skipped, 'feedback': ?feedback, 'minutes': mins, 'log': log, 'ratings': ratings}) as Map;
       ref.reload(['/home', '/fitness', '/sessions', '/milestones', '/journey']);
       if (!mounted) return;
@@ -480,6 +491,13 @@ class _PlayerState extends ConsumerState<PlayerScreen> {
   }
 
   Widget _done(BuildContext context) {
+    if (widget.kid) {
+      return Screen(children: [
+        gap24, const Center(child: Text('🎉', style: TextStyle(fontSize: 96))), gap16,
+        Tx(t('Well done!', 'শাবাশ!'), (ty) => ty.titleL, align: TextAlign.center),
+        Tx(lx(r!['title']), (ty) => ty.bodyL, color: context.ds.text2, align: TextAlign.center),
+      ], bottom: [Btn(t('Get my stars', 'তারা নাও'), icon: LucideIcons.star, busy: busy, onTap: finish)]);
+    }
     final opts = [('TOO_EASY', t('Too easy', 'খুব সহজ')), ('JUST_RIGHT', t('Just right', 'ঠিকঠাক')), ('TOO_HARD', t('Too hard', 'খুব কঠিন'))];
     final rateOpts = [('EASY', t('Easy', 'সহজ')), ('OK', t('OK', 'ঠিক আছে')), ('HARD', t('Hard', 'কঠিন')), ('CANT', t("Couldn't", 'পারিনি'))];
     final journeySteps = steps.cast<Map>().where((s) => s['plan']?['fromJourney'] != null).toList();

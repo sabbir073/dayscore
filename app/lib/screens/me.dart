@@ -16,7 +16,7 @@ class MeScreen extends ConsumerWidget {
     final stats = ref.watch(getProvider('/days')).value as Map?;
     final city = a.user?['profile']?['city'] ?? '';
     final rows = [
-      (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
+      (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.link, t('My parents', 'আব্বু-আম্মু'), '/teen'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
       (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
       (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
       (LucideIcons.medal, t('Badges', 'ব্যাজ'), '/badges'), (LucideIcons.chartLine, t('Progress', 'অগ্রগতি'), '/progress'), (LucideIcons.sparkle, t('Motivation and coach', 'অনুপ্রেরণা ও কোচ'), '/me/coach'),
