@@ -480,14 +480,14 @@ model FinCategory {
 }
 
 model Transaction {
-  id         String   @id @default(cuid())
-  userId     String
-  type       TxType
-  amount     Decimal  @db.Decimal(12, 2)
-  categoryId String?
-  note       String   @default("")
-  date       DateTime @db.Date
-  createdAt  DateTime @default(now())
+  id          String   @id @default(cuid())
+  userId      String
+  type        TxType
+  amount      Decimal  @db.Decimal(12, 2)
+  categoryId  String?
+  note        String   @default("")
+  date        DateTime @db.Date
+  createdAt   DateTime @default(now())
   accountId   String?
   toAccountId String?
   fee         Decimal? @db.Decimal(12, 2)
@@ -575,11 +575,11 @@ model AppConfig {
 }
 
 model FeatureFlag {
-  key         String   @id
-  description String
-  audience    String   @default("Everyone")
-  enabled     Boolean  @default(true)
-  updatedAt   DateTime @updatedAt
+  key                       String   @id
+  description               String
+  audience                  String   @default("Everyone")
+  enabled                   Boolean  @default(true)
+  updatedAt                 DateTime @updatedAt
   // Phase 3 Control Center (all additive). Legacy rows (no level) are read-only fallbacks mirrored from the registry.
   parentKey                 String?
   level                     String?
@@ -732,15 +732,15 @@ model Area {
 }
 
 model PersonaTemplate {
-  code        String @id
+  code        String   @id
   name        Json
   summary     Json
-  icon        String @default("user")
-  skeleton    Json   @default("[]")
+  icon        String   @default("user")
+  skeleton    Json     @default("[]")
   areas       String[]
-  starter     Json   @default("{}")
-  coachScript Json   @default("[]")
-  sortOrder   Int    @default(0)
+  starter     Json     @default("{}")
+  coachScript Json     @default("[]")
+  sortOrder   Int      @default(0)
 }
 
 model Reminder {
@@ -829,9 +829,9 @@ model CircleMember {
 }
 
 model CirclePlan {
-  id          String    @id @default(cuid())
-  circleId    String    @unique
-  version     Int       @default(0)
+  id          String      @id @default(cuid())
+  circleId    String      @unique
+  version     Int         @default(0)
   publishedAt DateTime?
   blocks      PlanBlock[]
 }
@@ -965,6 +965,7 @@ model ActivitySession {
   feedback    String?
   caloriesEst Int?
   source      String    @default("PLAYER")
+  log         Json      @default("[]")
 
   @@index([userId, date])
 }
@@ -1033,13 +1034,13 @@ model BoardEntry {
 // ---- Fitness v2 ---------------------------------------------------------------------------------------------------
 
 model GymExercise {
-  id          String @id @default(cuid())
-  slug        String @unique
+  id          String  @id @default(cuid())
+  slug        String  @unique
   name        Json
   muscleGroup String
   equipment   String
-  cues        Json   @default("[]")
-  mistakes    Json   @default("[]")
+  cues        Json    @default("[]")
+  mistakes    Json    @default("[]")
   mediaKey    String?
 }
 
@@ -1139,13 +1140,13 @@ model ReadingPlan {
 }
 
 model UserReadingPlan {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
   planId    String
-  dayIndex  Int      @default(0)
-  startedAt DateTime @default(now())
+  dayIndex  Int       @default(0)
+  startedAt DateTime  @default(now())
   lastAt    DateTime?
-  active    Boolean  @default(true)
+  active    Boolean   @default(true)
 
   @@unique([userId, planId])
 }
@@ -1168,12 +1169,12 @@ model Dua {
 }
 
 model Festival {
-  id           String   @id
+  id           String    @id
   religionCode String?
   title        Json
-  date         DateTime @db.Date
+  date         DateTime  @db.Date
   endDate      DateTime? @db.Date
-  kind         String   @default("FESTIVAL")
+  kind         String    @default("FESTIVAL")
   mode         String?
   note         Json?
 }
@@ -1207,11 +1208,11 @@ model SelfCareArticle {
 }
 
 model IdentityStatement {
-  id     String @id @default(cuid())
+  id     String  @id @default(cuid())
   userId String
   text   String
   area   String?
-  order  Int    @default(0)
+  order  Int     @default(0)
 
   @@index([userId])
 }
@@ -1352,15 +1353,15 @@ model Account {
 }
 
 model Debt {
-  id        String    @id @default(cuid())
+  id        String        @id @default(cuid())
   userId    String
   direction String
   person    String
-  amount    Decimal   @db.Decimal(12, 2)
-  dueDate   DateTime? @db.Date
-  note      String    @default("")
-  closed    Boolean   @default(false)
-  createdAt DateTime  @default(now())
+  amount    Decimal       @db.Decimal(12, 2)
+  dueDate   DateTime?     @db.Date
+  note      String        @default("")
+  closed    Boolean       @default(false)
+  createdAt DateTime      @default(now())
   payments  DebtPayment[]
 
   @@index([userId])
@@ -1493,14 +1494,14 @@ model ListTemplate {
 }
 
 model BazarStaple {
-  id          String @id
-  name        Json
-  unit        String
-  perPerson   Float
-  run         String @default("MONTHLY")
-  pricePerUnit Int   @default(0)
-  group       String @default("DRY")
-  sortOrder   Int    @default(0)
+  id           String @id
+  name         Json
+  unit         String
+  perPerson    Float
+  run          String @default("MONTHLY")
+  pricePerUnit Int    @default(0)
+  group        String @default("DRY")
+  sortOrder    Int    @default(0)
 }
 
 model BazarPlan {
@@ -1568,4 +1569,107 @@ model ShareEvent {
   at      DateTime @default(now())
 
   @@index([event, at])
+}
+
+// ---- Phase 3 M37: pose animations and progression journey ----------------------------------------------------------------
+
+model PoseAnimation {
+  id            String    @id @default(cuid())
+  itemSlug      String    @unique
+  archetype     String
+  view          String    @default("side")
+  repDurationMs Int       @default(2000)
+  hold          Boolean   @default(false)
+  keyframes     Json
+  props         Json      @default("[]")
+  character     String    @default("adult")
+  mediaUrl      String?
+  mediaKind     String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  updatedAt     DateTime  @updatedAt
+}
+
+model ProgressionChain {
+  id        String      @id
+  name      Json
+  family    String
+  testItem  String
+  tests     Int[]       @default([])
+  sortOrder Int         @default(0)
+  steps     ChainStep[]
+}
+
+model ChainStep {
+  id       String           @id @default(cuid())
+  chainId  String
+  chain    ProgressionChain @relation(fields: [chainId], references: [id], onDelete: Cascade)
+  order    Int
+  itemSlug String
+  sets     Int
+  maxSets  Int
+  min      Int
+  max      Int
+  unit     String           @default("reps")
+
+  @@unique([chainId, order])
+}
+
+model GoalCeiling {
+  id            String   @id
+  goal          String
+  name          Json
+  ageBands      String[] @default([])
+  sex           String?
+  conditions    String[] @default([])
+  ceilings      Json
+  weeklyMinutes Int      @default(150)
+  strengthDays  Int      @default(2)
+  noMaxTests    Boolean  @default(false)
+  sortOrder     Int      @default(0)
+}
+
+model ProgressionTrack {
+  id            String @id
+  name          Json
+  unit          String
+  grow          Json
+  ceiling       Float
+  seniorCeiling Float?
+  startDefault  Float
+  direction     Int    @default(1)
+  featureKey    String
+  note          Json?
+  sortOrder     Int    @default(0)
+}
+
+model UserJourney {
+  userId    String   @id
+  goal      String   @default("HEALTHY")
+  startedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UserTrackState {
+  id         String   @id @default(cuid())
+  userId     String
+  trackId    String
+  kind       String
+  state      Json
+  lastChange DateTime @default(now())
+  history    Json     @default("[]")
+  active     Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, trackId])
+}
+
+model FitnessTest {
+  id      String   @id @default(cuid())
+  userId  String
+  chainId String
+  value   Int
+  date    DateTime @default(now())
+
+  @@index([userId, chainId])
 }

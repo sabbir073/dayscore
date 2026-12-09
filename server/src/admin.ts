@@ -48,6 +48,11 @@ export const CONTENT: Record<string, Content> = {
   'bazar-staples': { model: 'bazarStaple', id: 'id', order: { sortOrder: 'asc' } },
   milestones: { model: 'milestoneRule', id: 'code', order: { sortOrder: 'asc' } },
   'share-templates': { model: 'shareCardTemplate', id: 'id', order: { type: 'asc' } },
+  // Phase 3 M37: progression journey content
+  'progression-chains': { model: 'progressionChain', id: 'id', order: { sortOrder: 'asc' } },
+  'chain-steps': { model: 'chainStep', id: 'id', order: { order: 'asc' } },
+  'goal-ceilings': { model: 'goalCeiling', id: 'id', order: { sortOrder: 'asc' } },
+  'habit-tracks': { model: 'progressionTrack', id: 'id', order: { sortOrder: 'asc' } },
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 
@@ -176,7 +181,7 @@ export class AdminController {
   @Get('c/:name') list(@Param('name') name: string, @Query() q: Record<string, string>) {
     const { c, m } = this.content(name);
     const where: Record<string, unknown> = {};
-    for (const k of ['status', 'religionCode', 'type', 'moment', 'category', 'programId', 'kind', 'group', 'situation', 'routineId', 'tone']) if (q[k]) where[k] = q[k];
+    for (const k of ['status', 'religionCode', 'type', 'moment', 'category', 'programId', 'kind', 'group', 'situation', 'routineId', 'tone', 'chainId', 'goal']) if (q[k]) where[k] = q[k];
     return m.findMany({ where, orderBy: c.order, take: 500 });
   }
   @Post('c/:name') async create(@Me() me: AuthUser, @Param('name') name: string, @Body() body: Record<string, any>) {

@@ -4,13 +4,15 @@ import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
 import { P2, fill } from './p2';
+import { Journey } from './api-journey';
+import { splitDose } from './progression-engine';
 
 const SESSION_BADGES: [number, string][] = [[1, 'SESSION_1'], [10, 'SESSION_10'], [50, 'SESSION_50']];
 const LEARN = ['salah-fajr-learn', 'salah-dhuhr-learn', 'salah-asr-learn', 'salah-maghrib-learn', 'salah-isha-learn'];
 
 @Controller()
 export class GuidedController {
-  constructor(private db: Db, private days: DayService, private p2: P2) {}
+  constructor(private db: Db, private days: DayService, private p2: P2, private journey: Journey) {}
 
   // ---- Library (Part 4, 13.1) ---------------------------------------------------------------------------------------------
   @Feature('programs.player') @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
@@ -22,7 +24,7 @@ export class GuidedController {
   @Feature('programs.player') @Get('activities/:slug') async activity(@Param('slug') slug: string) {
     const a = await this.db.activityItem.findUnique({ where: { slug } });
     if (!a) throw new NotFoundException('Not found');
-    return a;
+    return { ...a, animation: await this.db.poseAnimation.findUnique({ where: { itemSlug: slug } }) };
   }
 
   @Feature('programs.player') @Get('routines') async routines(@Uid() uid: string, @Query('type') type?: string, @Query('religion') religion?: string) {
@@ -53,11 +55,23 @@ export class GuidedController {
     const safety = await this.p2.routineSafety(uid, r);
     const swap = safety.level === 'RED' ? await this.db.guidedRoutine.findUnique({ where: { slug: r.type === 'PRAYER' ? 'sick-prayer' : 'recovery-gentle' }, select: { slug: true, title: true, durationMin: true } }) : null;
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
+    // Part 9: every exercise step carries its pose animation, and its sets come from the person's journey or a split of the total.
+    const anims = new Map((await this.db.poseAnimation.findMany({ where: { itemSlug: { in: r.steps.map((s) => s.itemSlug) } } })).map((a) => [a.itemSlug, a]));
+    const mine = r.type === 'PRAYER' ? new Map() : await this.journey.doseFor(uid, r.steps.map((s) => s.itemSlug));
+    const level = await this.journey.level(uid);
+    const plan = (s: (typeof r.steps)[number]) => {
+      const j = mine.get(s.itemSlug);
+      if (j) return { sets: j.sets, perSet: j.perSet, unit: j.unit, fromJourney: j.chainId, maintain: j.maintain, deload: j.deload };
+      if (s.reps && (s.sets ?? 1) <= 1) { const sp = splitDose(scale(s.reps)!, level); return { sets: sp.sets, perSet: Array.from({ length: sp.sets }, (_, i) => Math.min(sp.reps, scale(s.reps)! - i * sp.reps)).filter((x) => x > 0), unit: 'reps', fromJourney: null }; }
+      if (s.reps) return { sets: s.sets!, perSet: Array(s.sets!).fill(scale(s.reps)), unit: 'reps', fromJourney: null };
+      if (s.durationSec) return { sets: s.sets ?? 1, perSet: Array(s.sets ?? 1).fill(scale(s.durationSec)), unit: 'sec', fromJourney: null };
+      return null;
+    };
     return {
-      ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null,
+      ...r, factor: k, safety, swap, weightKg: hp?.weightKg ?? null, level,
       // Content not yet checked by a qualified reviewer is still shown, with a note (owner decision 2026-12-09).
       reviewed: r.steps.every((s) => { const i = items.get(s.itemSlug); return !i || !!(i.kind === 'PRAYER' ? i.reviewedAt : i.reviewedById); }),
-      steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null })),
+      steps: r.steps.map((s) => ({ ...s, reps: scale(s.reps), durationSec: scale(s.durationSec), item: items.get(s.itemSlug) ?? null, animation: anims.get(s.itemSlug) ?? null, plan: plan(s), restSec: s.restSec ?? (r.type === 'EXERCISE' ? 30 : 15) })),
     };
   }
 
@@ -84,7 +98,7 @@ export class GuidedController {
     return this.db.activitySession.create({ data: { userId: uid, routineId: r.id, userTaskId: b.userTaskId ?? null, date: toDate(today), stepsTotal: r.steps.length } });
   }
 
-  @Feature('programs.player') @Post('sessions/:id/finish') async finish(@Uid() uid: string, @Param('id') id: string, @Body() b: { stepsDone?: number; skipped?: string[]; feedback?: string; minutes?: number }) {
+  @Feature('programs.player') @Post('sessions/:id/finish') async finish(@Uid() uid: string, @Param('id') id: string, @Body() b: { stepsDone?: number; skipped?: string[]; feedback?: string; minutes?: number; log?: unknown[]; ratings?: Record<string, string> }) {
     const s = await this.db.activitySession.findFirst({ where: { id, userId: uid } });
     if (!s) throw new NotFoundException('Session not found');
     const r = await this.db.guidedRoutine.findUniqueOrThrow({ where: { id: s.routineId } });
@@ -93,7 +107,7 @@ export class GuidedController {
     const met = r.type === 'EXERCISE' ? 5 : r.type === 'STRETCH' ? 2.5 : null;
     const feedback = ['TOO_EASY', 'JUST_RIGHT', 'TOO_HARD'].includes(b.feedback ?? '') ? b.feedback! : null;
     const done = Math.min(s.stepsTotal, Math.max(0, Number(b.stepsDone ?? s.stepsTotal)));
-    await this.db.activitySession.update({ where: { id }, data: { endedAt: new Date(), stepsDone: done, skipped: b.skipped ?? [], feedback, minutes, caloriesEst: met && hp?.weightKg ? Math.round((met * 3.5 * hp.weightKg / 200) * minutes) : null } });
+    await this.db.activitySession.update({ where: { id }, data: { endedAt: new Date(), stepsDone: done, skipped: b.skipped ?? [], feedback, minutes, log: (Array.isArray(b.log) ? b.log.slice(0, 200) : []) as any, caloriesEst: met && hp?.weightKg ? Math.round((met * 3.5 * hp.weightKg / 200) * minutes) : null } });
     let score = null;
     // A session counts for its task when at least half the steps were done.
     if (s.userTaskId && done * 2 >= s.stepsTotal) score = await this.days.log(uid, s.userTaskId, dstr(s.date), 'DONE');
@@ -106,7 +120,9 @@ export class GuidedController {
       if (learned.filter((x) => ids.has(x.routineId)).length >= 5) codes.push('PRAYER_LEARNED');
     }
     const earned = await this.p2.award(uid, codes);
-    return { ok: true, minutes, score, earned, message: await this.p2.coach(uid, 'SESSION_END') };
+    // Per-exercise ratings feed the progression journey: pain pauses that movement, two hard ratings step back (Part 10.2).
+    const paused = b.ratings && typeof b.ratings === 'object' ? await this.journey.rateItems(uid, b.ratings) : [];
+    return { ok: true, minutes, score, earned, paused, message: await this.p2.coach(uid, 'SESSION_END') };
   }
 
   @Feature('programs.player') @Get('sessions') async sessions(@Uid() uid: string, @Query('days') n = '30') {

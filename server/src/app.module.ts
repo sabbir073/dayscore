@@ -10,6 +10,7 @@ import { MoneyController } from './api-money';
 import { MoneyController2 } from './api-money2';
 import { SocialController } from './api-social';
 import { GuidedController } from './api-guided';
+import { AnimationsAdminController, Journey, JourneyController } from './api-journey';
 import { HealthController2 } from './api-health';
 import { FaithController2 } from './api-faith2';
 import { LifeOsController } from './api-lifeos';
@@ -30,7 +31,7 @@ import { ResourceController } from './resources';
     JwtModule.register({ secret: process.env.JWT_SECRET ?? randomBytes(32).toString('hex'), signOptions: { expiresIn: '15m' } }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 240 }]),
   ],
-  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController2, MoneyController, SocialController, GuidedController, HealthController2, FaithController2, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
-  providers: [Db, AuthService, DayService, P2, Features, Integrations, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
+  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController2, MoneyController, SocialController, GuidedController, JourneyController, AnimationsAdminController, HealthController2, FaithController2, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
+  providers: [Db, AuthService, DayService, P2, Features, Integrations, Journey, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
 })
 export class AppModule {}
