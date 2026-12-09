@@ -12,6 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { createHash } from 'node:crypto';
 import { AuthUser, Me, Public, Roles } from './common';
 import { Db } from './db';
+import { GATED, integrationReady } from './integrations-def';
 
 export type Eff = 'ON' | 'OFF' | 'SOON' | 'RO' | 'LOCKED';
 export const Feature = (...keys: string[]) => SetMetadata('feature', keys);
@@ -32,11 +33,12 @@ const verNum = (v?: string | null) => (v ?? '0').split(/[.+]/).slice(0, 3).reduc
 export const bucket = (uid: string, key: string) => createHash('sha1').update(`${uid}:${key}`).digest().readUInt16BE(0) % 100;
 
 /** Pure resolution, shared by the guard, the app map, preview-as-user and tests. */
-export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Date(), festivals: Map<string, { date: Date; endDate: Date | null }> = new Map()): Record<string, Eff> {
+export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Date(), festivals: Map<string, { date: Date; endDate: Date | null }> = new Map(), notReady: Set<string> = new Set()): Record<string, Eff> {
   const out: Record<string, Eff> = {};
   const off = (r: FlagRow): Eff => (r.offBehavior === 'SHOW_COMING_SOON' ? 'SOON' : r.offBehavior === 'READ_ONLY' ? 'RO' : 'OFF');
   const own = (r: FlagRow): Eff => {
     if (r.killSwitch) return 'OFF';
+    if (notReady.has(r.key)) return off(r);
     const staff = STAFF.includes(u.role ?? '');
     if (r.state === 'OFF') return off(r);
     if (r.state === 'INTERNAL' && !staff) return off(r);
@@ -78,15 +80,18 @@ export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Dat
 
 @Injectable()
 export class Features {
-  private cache: { at: number; rows: Map<string, FlagRow>; festivals: Map<string, { date: Date; endDate: Date | null }> } | null = null;
+  private cache: { at: number; rows: Map<string, FlagRow>; festivals: Map<string, { date: Date; endDate: Date | null }>; notReady: Set<string> } | null = null;
   private users = new Map<string, { at: number; ctx: UserCtx }>();
   version = Date.now();
   constructor(private db: Db) {}
 
   async rows() {
     if (this.cache && Date.now() - this.cache.at < 60_000) return this.cache;
-    const [all, fest] = await Promise.all([this.db.featureFlag.findMany({ where: { level: { not: null } } }), this.db.festival.findMany({ select: { id: true, date: true, endDate: true } })]);
-    this.cache = { at: Date.now(), rows: new Map(all.map((r) => [r.key, r as unknown as FlagRow])), festivals: new Map(fest.map((f) => [f.id, f])) };
+    const [all, fest, ints] = await Promise.all([
+      this.db.featureFlag.findMany({ where: { level: { not: null } } }), this.db.festival.findMany({ select: { id: true, date: true, endDate: true } }), this.db.integration.findMany(),
+    ]);
+    const notReady = new Set(Object.entries(GATED).filter(([, id]) => !integrationReady(id, ints.find((i) => i.id === id))).map(([k]) => k));
+    this.cache = { at: Date.now(), rows: new Map(all.map((r) => [r.key, r as unknown as FlagRow])), festivals: new Map(fest.map((f) => [f.id, f])), notReady };
     return this.cache;
   }
   /** Flag changes call this; the next request (and the app's next poll) sees the new map. */
@@ -112,8 +117,8 @@ export class Features {
   }
 
   async resolve(uid: string | null, hdr: { platform?: string; appVersion?: string } = {}) {
-    const { rows, festivals } = await this.rows();
-    return resolveAll(rows, await this.userCtx(uid, hdr), new Date(), festivals);
+    const { rows, festivals, notReady } = await this.rows();
+    return resolveAll(rows, await this.userCtx(uid, hdr), new Date(), festivals, notReady);
   }
   async isOn(uid: string | null, key: string) {
     const m = await this.resolve(uid);

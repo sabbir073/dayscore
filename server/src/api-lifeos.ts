@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { L, Uid, addDays, dow, DOW, dstr, need, pick, toDate } from './common';
 import { Feature } from './features';
+import { Integrations } from './integrations';
 import { DayService } from './days';
 import { Db } from './db';
 import { P2 } from './p2';
@@ -12,7 +13,7 @@ const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b,
 
 @Controller()
 export class LifeOsController {
-  constructor(private db: Db, private days: DayService, private p2: P2) {}
+  constructor(private db: Db, private days: DayService, private p2: P2, private ints: Integrations) {}
 
   private async addTasks(uid: string, rows: { time?: string; title: L; category: string; weight: number; icon: string; area?: string; rrule?: string }[], today: string) {
     const existing = await this.db.userTask.findMany({ where: { userId: uid, active: true } });
@@ -297,18 +298,20 @@ export class LifeOsController {
 
   // ---- Ads rules (Part 12): only free users, never in faith, health, chat or the first week; capped per day. ------------------
   @Feature('monetization.ads') @Get('ads/can-show') async canShow(@Uid() uid: string, @Query('placement') placement = 'HOME_BANNER') {
-    const [flag, cfgRow, user, hp] = await Promise.all([this.db.featureFlag.findUnique({ where: { key: 'ads' } }), this.db.appConfig.findUnique({ where: { key: 'ads' } }), this.db.user.findUniqueOrThrow({ where: { id: uid } }), this.db.healthProfile.findUnique({ where: { userId: uid } })]);
+    const [cfgRow, user, hp, admob] = await Promise.all([this.db.appConfig.findUnique({ where: { key: 'ads' } }), this.db.user.findUniqueOrThrow({ where: { id: uid } }), this.db.healthProfile.findUnique({ where: { userId: uid } }), this.ints.get('admob')]);
     const cfg = (cfgRow?.value ?? {}) as any;
+    // Real AdMob ids from Admin > Integrations replace Google's test units once saved.
+    const a = admob?.ready ? admob.values : null;
+    const units = a ? { test: false, android: { banner: a.androidBanner, rewarded: a.androidRewarded || cfg.units?.android?.rewarded, interstitial: a.androidInterstitial || undefined }, ios: { banner: a.iosBanner || cfg.units?.ios?.banner, rewarded: a.iosRewarded || cfg.units?.ios?.rewarded } } : cfg.units ?? null;
     const today = await this.p2.today(uid);
     const shown = await this.db.adImpression.count({ where: { userId: uid, date: toDate(today) } });
     const no = (reason: string) => ({ show: false, reason });
-    if (!flag?.enabled) return no('OFF');
     if (user.plan !== 'FREE' || (user.premiumUntil && user.premiumUntil > new Date())) return no('PREMIUM');
     if (!(cfg.placements ?? []).includes(placement)) return no('PLACEMENT');
     if (Date.now() - user.createdAt.getTime() < (cfg.firstDays ?? 7) * 86_400_000) return no('NEW_USER');
     if (hp?.ageBand === 'UNDER_18') return no('MINOR');
     if (shown >= (cfg.maxPerDay ?? 3)) return no('CAP');
-    return { show: true, unit: placement, units: cfg.units ?? null };
+    return { show: true, unit: placement, units };
   }
   @Feature('monetization.ads') @Post('ads/impression') async impression(@Uid() uid: string, @Body() b: { placement: string; rewarded?: boolean }) {
     return this.db.adImpression.create({ data: { userId: uid, placement: b.placement, rewarded: !!b.rewarded, date: toDate(await this.p2.today(uid)) } });

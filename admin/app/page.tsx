@@ -1,9 +1,10 @@
 'use client';
 
-import { ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
+import { KeyRound, ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REVIEWERS, Session, api, getSession, signIn, signOut } from '@/lib/api';
 import { FeaturesPage } from './p3/features';
+import { IntegrationsPage } from './p3/integrations';
 import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
 
 
@@ -12,6 +13,7 @@ const PAGES: Page[] = [
   { key: 'overview', label: ['Overview', 'সারসংক্ষেপ'], icon: Home },
   { key: 'users', label: ['Users', 'ব্যবহারকারী'], icon: User },
   { key: 'features', label: ['Feature control', 'ফিচার নিয়ন্ত্রণ'], icon: ToggleRight },
+  { key: 'integrations', label: ['Integrations and keys', 'ইন্টিগ্রেশন ও কী'], icon: KeyRound },
   { key: 'task-templates', label: ['Task library', 'কাজের তালিকা'], icon: Check, content: 'task-templates', sub: ['Tasks the app can suggest to users.', 'অ্যাপ যে কাজগুলো সাজেস্ট করে।'], filter: { field: 'category', values: ['FAITH', 'FITNESS', 'FOOD', 'STUDY', 'MIND', 'FAMILY'] } },
   { key: 'programs', label: ['Programs', 'প্রোগ্রাম'], icon: LayoutGrid, content: 'programs', sub: ['Multi-day plans users can join.', 'ব্যবহারকারীরা যে পরিকল্পনায় যোগ দেন।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'faith', label: ['Faith content', 'ধর্মীয় কনটেন্ট'], icon: Moon, content: 'faith', sub: ['Duas, verses and reminders, by religion. Every item needs a reference.', 'দোয়া, আয়াত ও স্মরণ। প্রতিটির সূত্র লাগবে।'], filter: { field: 'religionCode', values: ['ISLAM', 'HINDUISM', 'BUDDHISM', 'CHRISTIANITY', 'OTHER'] } },
@@ -364,6 +366,7 @@ export default function Admin() {
         {p.key === 'users' && <Users me={session.user} toast={toast} />}
         {p.content && <Content name={p.content} title={t(p.label[0], p.label[1])} sub={p.sub && t(p.sub[0], p.sub[1])} filter={p.filter} toast={toast} />}
         {p.key === 'review' && <Review toast={toast} />}
+        {p.key === 'integrations' && <IntegrationsPage toast={toast} />}
         {p.key === 'features' && <FeaturesPage me={session.user} toast={toast} />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}

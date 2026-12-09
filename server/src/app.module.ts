@@ -16,6 +16,7 @@ import { LifeOsController } from './api-lifeos';
 import { ShareController } from './share';
 import { ReviewController } from './review';
 import { P2 } from './p2';
+import { Integrations, IntegrationsAdminController } from './integrations';
 import { FeatureGuard, Features, FeaturesAdminController, FeaturesController } from './features';
 import { AuthController, AuthService } from './auth';
 import { AuthGuard } from './common';
@@ -29,7 +30,7 @@ import { ResourceController } from './resources';
     JwtModule.register({ secret: process.env.JWT_SECRET ?? randomBytes(32).toString('hex'), signOptions: { expiresIn: '15m' } }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 240 }]),
   ],
-  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController2, MoneyController, SocialController, GuidedController, HealthController2, FaithController2, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, AdminController],
-  providers: [Db, AuthService, DayService, P2, Features, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
+  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController2, MoneyController, SocialController, GuidedController, HealthController2, FaithController2, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
+  providers: [Db, AuthService, DayService, P2, Features, Integrations, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
 })
 export class AppModule {}

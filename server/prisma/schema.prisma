@@ -629,6 +629,19 @@ model FeatureApproval {
   createdAt   DateTime  @default(now())
 }
 
+/// Admin-entered keys for payment gateways, stores, ads, AI and data providers. Secrets are AES-256-GCM sealed.
+model Integration {
+  id         String    @id
+  config     Json      @default("{}")
+  secretEnc  String?
+  mode       String    @default("SANDBOX")
+  enabled    Boolean   @default(true)
+  updatedBy  String?
+  updatedAt  DateTime  @updatedAt
+  lastTestAt DateTime?
+  lastTestOk Boolean?
+}
+
 model FeaturePreset {
   id          String   @id
   name        Json

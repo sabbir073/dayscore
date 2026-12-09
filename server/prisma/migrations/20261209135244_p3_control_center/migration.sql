@@ -6,8 +6,8 @@
 -- the enum.
 
 
-ALTER TYPE "Role" ADD VALUE 'PRODUCT_ADMIN';
-ALTER TYPE "Role" ADD VALUE 'FINANCE_ADMIN';
+ALTER TYPE "Role" ADD VALUE IF NOT EXISTS 'PRODUCT_ADMIN';
+ALTER TYPE "Role" ADD VALUE IF NOT EXISTS 'FINANCE_ADMIN';
 
 -- AlterTable
 ALTER TABLE "FeatureFlag" ADD COLUMN     "dependsOn" TEXT[] DEFAULT ARRAY[]::TEXT[],
@@ -58,6 +58,21 @@ CREATE TABLE "FeatureApproval" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "FeatureApproval_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "Integration" (
+    "id" TEXT NOT NULL,
+    "config" JSONB NOT NULL DEFAULT '{}',
+    "secretEnc" TEXT,
+    "mode" TEXT NOT NULL DEFAULT 'SANDBOX',
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "updatedBy" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "lastTestAt" TIMESTAMP(3),
+    "lastTestOk" BOOLEAN,
+
+    CONSTRAINT "Integration_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
