@@ -2697,3 +2697,83 @@ model OrgInvoice {
 
   @@index([orgId])
 }
+
+// ---- Phase 3 M34: medicine assistant v2 and SMS money import -----------------------------------------------------------
+
+/// A prescription the user keeps. The photo lives in PrivateBlob (kind RX, no expiry); medicines are what the user typed.
+model Prescription {
+  id        String   @id @default(cuid())
+  userId    String
+  doctor    String   @default("")
+  date      DateTime @db.Date
+  medsEnc   String?
+  notesEnc  String?
+  photoKey  String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, date])
+}
+
+/// Pills on hand for one medicine. Left = pillsLeft - perDay x days since countedAt (an estimate the user can recount).
+model MedicineStock {
+  id             String    @id @default(cuid())
+  userId         String
+  nameEnc        String
+  perDay         Float     @default(1)
+  pillsLeft      Float     @default(0)
+  countedAt      DateTime  @default(now())
+  warnDays       Int       @default(5)
+  pharmacy       String    @default("")
+  reminderId     String?
+  prescriptionId String?
+  caregiverIds   String[]  @default([])
+  active         Boolean   @default(true)
+  lastWarnAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model DoctorVisit {
+  id             String    @id @default(cuid())
+  userId         String
+  date           DateTime  @db.Date
+  doctor         String    @default("")
+  place          String    @default("")
+  reasonEnc      String?
+  questionsEnc   String?
+  notesEnc       String?
+  nextVisit      DateTime? @db.Date
+  prescriptionId String?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, date])
+}
+
+/// Admin-editable SMS patterns per sender. Named groups: amount, fee, balance, party, trxId.
+model SmsParsePattern {
+  id        String   @id @default(cuid())
+  sender    String
+  senderIds String[] @default([])
+  label     Json
+  txType    String
+  regex     String
+  example   String   @default("")
+  category  String   @default("")
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@index([sender])
+}
+
+/// Only a hash of sender + TrxID is kept, to stop the same SMS being imported twice. The SMS text itself is never stored.
+model SmsImport {
+  id        String   @id @default(cuid())
+  userId    String
+  hash      String
+  txId      String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, hash])
+}

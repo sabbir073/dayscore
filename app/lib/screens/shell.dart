@@ -1,6 +1,7 @@
 import '../core/router.dart';
 import '../core/steps.dart';
 import '../ui/kit.dart';
+import 'smsimport.dart';
 
 /// Bottom tab bar on phones, side rail on tablets, with the offline notice on top.
 class AppShell extends ConsumerWidget {
@@ -37,7 +38,7 @@ class AppShell extends ConsumerWidget {
       return rail ? w : Expanded(child: w);
     }
 
-    final body = Column(children: [const OfflineNotice(), Expanded(child: child)]);
+    final body = Column(children: [const OfflineNotice(), const ShareWatcher(), Expanded(child: child)]);
     if (wide) {
       return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Row(children: [
         Container(width: 92, decoration: BoxDecoration(color: ds.surface, border: Border(right: BorderSide(color: ds.border))),

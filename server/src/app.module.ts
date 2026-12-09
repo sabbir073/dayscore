@@ -20,6 +20,8 @@ import { GrowthTables, Kids, KidsAdminController, KidsController } from './api-k
 import { KidController, Parent, ParentController, TeenController } from './api-parent';
 import { Billing, BillingAdminController, BillingController, BillingHooksController, OrgController, Orgs } from './api-billing';
 import { Cycle } from './cycle-service';
+import { Meds, MedsController, SmsAdminController, SmsController, SmsPatterns } from './api-meds';
+import { Ai } from './ai';
 import { LifeOsController } from './api-lifeos';
 import { ShareController } from './share';
 import { ReviewController } from './review';
@@ -38,7 +40,7 @@ import { ResourceController } from './resources';
     JwtModule.register({ secret: process.env.JWT_SECRET ?? randomBytes(32).toString('hex'), signOptions: { expiresIn: '15m' } }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 240 }]),
   ],
-  controllers: [HealthController, AuthController, CoreController, LifeController, MoneyController2, MoneyController, SocialController, GuidedController, JourneyController, AnimationsAdminController, HealthController2, FaithController2, QuranController, QuranAdminController, CycleController, FamilyController, KidsController, KidsAdminController, ParentController, TeenController, KidController, BillingController, BillingHooksController, OrgController, BillingAdminController, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
-  providers: [Db, AuthService, DayService, P2, Features, Integrations, Journey, Quran, Cycle, GrowthTables, Kids, Parent, Billing, Orgs, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
+  controllers: [HealthController, AuthController, CoreController, LifeController, SmsController, MoneyController2, MoneyController, SocialController, GuidedController, JourneyController, AnimationsAdminController, HealthController2, FaithController2, QuranController, QuranAdminController, CycleController, FamilyController, KidsController, KidsAdminController, ParentController, TeenController, KidController, BillingController, BillingHooksController, OrgController, BillingAdminController, MedsController, SmsAdminController, LifeOsController, ShareController, ReviewController, ResourceController, FeaturesController, FeaturesAdminController, IntegrationsAdminController, AdminController],
+  providers: [Db, AuthService, DayService, P2, Features, Integrations, Journey, Quran, Cycle, GrowthTables, Kids, Parent, Billing, Orgs, Ai, Meds, SmsPatterns, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: FeatureGuard }],
 })
 export class AppModule {}

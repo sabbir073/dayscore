@@ -131,6 +131,12 @@ class HealthPlanScreen extends ConsumerWidget {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t('I feel unwell today', 'আজ শরীর ভালো নেই'), (ty) => ty.label), Tx(t('Exercise is paused and the day turns gentle.', 'ব্যায়াম বন্ধ থাকবে, দিন হালকা হবে।'), (ty) => ty.caption, color: ds.text2)])),
             Sw(p['sick'] == true),
           ])),
+          LinkGrid([
+            (LucideIcons.pill, t('Medicines', 'ওষুধ'), '/health/medicines'),
+            (LucideIcons.fileText, t('Prescriptions', 'প্রেসক্রিপশন'), '/health/prescriptions'),
+            (LucideIcons.stethoscope, t('Doctor visits', 'ডাক্তার দেখানো'), '/health/visits'),
+            (LucideIcons.heartHandshake, t('Family medicines', 'পরিবারের ওষুধ'), '/health/care'),
+          ]),
           Stats([(n(p['water']?['glasses'] ?? 8), t('Glasses of water', 'গ্লাস পানি')), (switch (p['exercise']?['maxIntensity']) { 'NONE' => t('Rest', 'বিশ্রাম'), 'LIGHT' => t('Light', 'হালকা'), 'MODERATE' => t('Moderate', 'মাঝারি'), _ => t('Any', 'যেকোনো') }, t('Exercise', 'ব্যায়াম'))], colored: true),
           if ((food['prefer'] as List? ?? const []).isNotEmpty || (food['avoid'] as List? ?? const []).isNotEmpty) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Food', 'খাবার'), (ty) => ty.titleS), gap8,

@@ -19,6 +19,8 @@ import '../screens/player3.dart';
 import '../screens/journey.dart';
 import '../screens/quran.dart';
 import '../screens/cycle.dart';
+import '../screens/meds.dart';
+import '../screens/smsimport.dart';
 import '../screens/family.dart';
 import '../screens/kids.dart';
 import '../screens/kidmode.dart';
@@ -174,6 +176,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
           inner('/hifz', (_) => const HifzScreen()),
           inner('/health/cycle', (_) => const CycleScreen()),
+          // Phase 3 M34: medicines, prescriptions, doctor visits, caregiver view, SMS import
+          inner('/health/medicines', (_) => const MedicinesScreen()),
+          inner('/health/prescriptions', (_) => const PrescriptionsScreen()),
+          inner('/health/prescriptions/new', (_) => const PrescriptionScreen()),
+          inner('/health/prescriptions/:id', (s) => PrescriptionScreen(id: s.pathParameters['id'])),
+          inner('/health/visits', (_) => const VisitsScreen()),
+          inner('/health/visits/new', (_) => const VisitScreen()),
+          inner('/health/visits/:id', (s) => VisitScreen(id: s.pathParameters['id'])),
+          inner('/health/care', (_) => const CareScreen()),
+          inner('/finance/import', (s) => SmsImportScreen(text: s.extra is String ? s.extra as String : null)),
           // Phase 3: family hub
           inner('/family', (_) => const FamilyScreen()),
           inner('/family/money', (s) => FamilyMoneyScreen(wallet: s.uri.queryParameters['wallet'])),

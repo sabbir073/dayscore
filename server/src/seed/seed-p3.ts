@@ -11,6 +11,8 @@ import * as argon2 from 'argon2';
 import { presets, registry } from './p3/registry';
 import { animationFor } from './p3/poses';
 import { ceilingRules, chains, habitTracks } from './p3/progression';
+import { visitQuestions } from './p3/meds';
+import { smsPatterns } from './p3/sms';
 
 /**
  * Phase 3 keys the owner wants ON once their milestone is built (decision 2026-12-09). Each key is switched on once,
@@ -38,6 +40,8 @@ export const BUILT: string[] = [
   // monetization.familyPlan stays off until a payment method works, so no family is limited without a way to pay.
   'monetization.gateways', 'monetization.gateways.bkash', 'monetization.gateways.nagad', 'monetization.gateways.sslcommerz', 'monetization.playBilling', 'monetization.appStore',
   'monetization.promoCodes', 'monetization.b2bSeats', 'platform.institutions',
+  // M34 medicine assistant v2 and SMS import (interaction warnings stay OFF by themselves until a licensed source is connected)
+  'health.medicines', 'health.caregiver', 'health.prescriptions', 'health.refills', 'health.doctorVisits', 'health.interactions', 'money.smsImport',
 ];
 
 export async function phase3Content(db: any) {
@@ -421,4 +425,26 @@ export async function phase3BillingDemo(db: any, userId: string) {
   ] } });
   const from = new Date(now.getTime() - 30 * 86_400_000);
   await db.orgInvoice.create({ data: { orgId: org.id, number: 'DS-DEMO-00001', seats: 20, unitBdt: 100, months: 12, subtotal: 24000, vatPct: 15, vat: 3600, total: 27600, status: 'PAID', periodFrom: from, periodTo: ends, paidAt: from, note: 'Demo: bank transfer' } });
+}
+
+/** M34: SMS patterns (create-only, admins edit them) and the built-in doctor-visit questions. */
+export async function phase3Meds(db: any) {
+  for (const { id, ...p } of smsPatterns) if (!(await db.smsParsePattern.findUnique({ where: { id } }))) await db.smsParsePattern.create({ data: { id, ...p } });
+  if (!(await db.appConfig.findUnique({ where: { key: 'health.visitQuestions' } }))) await db.appConfig.create({ data: { key: 'health.visitQuestions', value: visitQuestions } });
+}
+
+/** Demo: Rafi's prescription, two medicines (one about to run out) and a visit with questions. */
+export async function phase3MedsDemo(db: any, userId: string) {
+  if (await db.prescription.findFirst({ where: { userId } })) return;
+  const day = (n: number) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + n); return d; };
+  const rx = await db.prescription.create({ data: { userId, doctor: 'Dr. Farhana Rahman', date: day(-20), medsEnc: enc(JSON.stringify([
+    { name: 'Vitamin D3 1000 IU', strength: '1000 IU', howTaken: '1 after lunch' }, { name: 'Omeprazole 20', strength: '20 mg', howTaken: '1 before breakfast', days: 30 },
+  ])), notesEnc: enc('Check vitamin D again in 3 months.') } });
+  const r1 = await db.reminder.create({ data: { userId, area: 'HEALTH', kind: 'MEDICINE', title: 'Omeprazole 20', times: ['07:30'] } });
+  const s1 = await db.medicineStock.create({ data: { userId, nameEnc: enc('Omeprazole 20'), perDay: 1, pillsLeft: 24, countedAt: day(-20), warnDays: 5, pharmacy: 'Lazz Pharma, Dhanmondi', reminderId: r1.id, prescriptionId: rx.id } });
+  await db.reminder.update({ where: { id: r1.id }, data: { refId: s1.id } });
+  await db.medicineStock.create({ data: { userId, nameEnc: enc('Vitamin D3 1000 IU'), perDay: 1, pillsLeft: 60, countedAt: day(-20), warnDays: 7, prescriptionId: rx.id } });
+  await db.doctorVisit.create({ data: { userId, date: day(-20), doctor: 'Dr. Farhana Rahman', place: 'Popular Diagnostic, Dhanmondi', reasonEnc: enc('Tired all day, acidity after meals'),
+    questionsEnc: enc(JSON.stringify([{ q: 'What do you think is causing this?', done: true, answer: 'Low vitamin D and late dinners.' }, { q: 'When should I come for a follow-up?', done: true, answer: 'In 3 months.' }])),
+    notesEnc: enc('Eat dinner before 9 pm. Walk 20 minutes in the morning sun.'), nextVisit: day(70), prescriptionId: rx.id } });
 }

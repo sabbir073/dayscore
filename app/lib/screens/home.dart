@@ -2,6 +2,7 @@ import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'tasks.dart';
 import 'cycle.dart';
+import 'meds.dart' show RefillTile;
 
 // ---- Ticking tasks -------------------------------------------------------------------------------------------------
 
@@ -213,6 +214,7 @@ class _Home extends ConsumerWidget {
       ])),
       const ReengageCard(),
       if (ref.on('health.cycle')) const CycleTile(),
+      const RefillTile(),
     ];
     final circleRow = circles.isEmpty || !ref.on('social.circles') ? null : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
       for (final c in circles) Padding(padding: const EdgeInsets.only(right: 8), child: Pill('${c['emoji'] ?? '🌱'} ${c['name']}', onTap: () => context.push('/circles/${c['id']}'))),
