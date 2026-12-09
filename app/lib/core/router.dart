@@ -17,6 +17,7 @@ import '../screens/onboarding.dart';
 import '../screens/player.dart';
 import '../screens/player3.dart';
 import '../screens/journey.dart';
+import '../screens/quran.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
 import '../screens/social.dart';
@@ -33,7 +34,7 @@ int tabFor(String loc) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
   if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
   if (p(['/companion'])) return 2;
-  if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
+  if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
   if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress'])) return 4;
   return 0;
 }
@@ -155,7 +156,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/food/log', (_) => const FoodLogScreen()),
           // Phase 2: faith
           inner('/quran', (_) => const QuranScreen()),
-          inner('/quran/:n', (s) => SurahScreen(n_: int.tryParse(s.pathParameters['n']!) ?? 1)),
+          inner('/quran/search', (_) => const QuranSearchScreen()),
+          inner('/quran/saved', (_) => const QuranSavedScreen()),
+          inner('/quran/juz/:j', (s) => QuranReader(juz: (int.tryParse(s.pathParameters['j']!) ?? 1).clamp(1, 30))),
+          inner('/quran/page/:p', (s) => QuranReader(page: (int.tryParse(s.pathParameters['p']!) ?? 1).clamp(1, 604))),
+          inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
+          inner('/hifz', (_) => const HifzScreen()),
           inner('/reading-plans', (_) => const ReadingPlansScreen()),
           inner('/dua-book', (_) => const DuaBookScreen()),
           inner('/festivals', (_) => const FestivalsScreen()),

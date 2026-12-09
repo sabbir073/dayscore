@@ -6,6 +6,7 @@ import { REVIEWERS, Session, api, getSession, signIn, signOut } from '@/lib/api'
 import { FeaturesPage } from './p3/features';
 import { IntegrationsPage } from './p3/integrations';
 import { AnimationsPage } from './p3/animations';
+import { QuranPage } from './p3/quran';
 import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
 
 
@@ -19,6 +20,7 @@ const PAGES: Page[] = [
   { key: 'programs', label: ['Programs', 'প্রোগ্রাম'], icon: LayoutGrid, content: 'programs', sub: ['Multi-day plans users can join.', 'ব্যবহারকারীরা যে পরিকল্পনায় যোগ দেন।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'faith', label: ['Faith content', 'ধর্মীয় কনটেন্ট'], icon: Moon, content: 'faith', sub: ['Duas, verses and reminders, by religion. Every item needs a reference.', 'দোয়া, আয়াত ও স্মরণ। প্রতিটির সূত্র লাগবে।'], filter: { field: 'religionCode', values: ['ISLAM', 'HINDUISM', 'BUDDHISM', 'CHRISTIANITY', 'OTHER'] } },
   { key: 'messages', label: ['Companion messages', 'সঙ্গীর বার্তা'], icon: Sparkles, content: 'messages', sub: ['Short notes shown on the Home screen.', 'হোম স্ক্রিনে দেখানো ছোট বার্তা।'], filter: { field: 'moment', values: ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'LOW_SCORE'] } },
+  { reviewer: true, key: 'quran', label: ['Quran', 'কুরআন'], icon: BookOpen },
   { reviewer: true, key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
   { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { reviewer: true, key: 'animations', label: ['Exercise animations', 'ব্যায়ামের অ্যানিমেশন'], icon: PlayCircle },
@@ -372,6 +374,7 @@ export default function Admin() {
         {p.key === 'integrations' && <IntegrationsPage toast={toast} />}
         {p.key === 'features' && <FeaturesPage me={session.user} toast={toast} />}
         {p.key === 'animations' && <AnimationsPage toast={toast} />}
+        {p.key === 'quran' && <QuranPage toast={toast} />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}
       </main>

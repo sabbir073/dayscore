@@ -1,81 +1,9 @@
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
 import '../ui/more.dart';
 
-// ---- Quran reader (Phase 2 Part 14) --------------------------------------------------------------------------------
-
-class QuranScreen extends ConsumerStatefulWidget {
-  const QuranScreen({super.key});
-  @override
-  ConsumerState<QuranScreen> createState() => _QuranState();
-}
-
-class _QuranState extends ConsumerState<QuranScreen> {
-  final q = TextEditingController();
-  @override
-  Widget build(BuildContext context) => Load('/quran/surahs', (rows) {
-        final all = rows as List;
-        final s = q.text.trim().toLowerCase();
-        final list = s.isEmpty ? all : all.where((x) => '${x['number']} ${(x['name'] as Map).values.join(' ')} ${(x['meaning'] as Map).values.join(' ')}'.toLowerCase().contains(s)).toList();
-        return Screen(back: true, title: t('Quran', 'কুরআন'), children: [
-          Load('/quran/bookmarks', (b) {
-            final bs = b as List;
-            if (bs.isEmpty) return const SizedBox.shrink();
-            final last = bs.first;
-            return Box(color: context.ds.primary, onTap: () => context.push('/quran/${last['surah']}'), child: Row(children: [
-              const Icon(LucideIcons.bookmark, color: Colors.white), gap12,
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Tx(t('Continue reading', 'পড়া চালিয়ে যান'), (ty) => ty.caption, color: Colors.white70),
-                Tx('${lx(last['name'])} · ${t('ayah ${last['ayah']}', 'আয়াত ${n(last['ayah'])}')}', (ty) => ty.titleS, color: Colors.white),
-              ])),
-              const Icon(LucideIcons.chevronRight, color: Colors.white),
-            ]));
-          }, bare: true),
-          LinkGrid([(LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book')]),
-          Field(t('Find a surah', 'সূরা খুঁজুন'), q, hint: t('Name or number', 'নাম বা নম্বর'), onChanged: (_) => setState(() {})),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(children: [
-            for (final x in list) RowTile(lx(x['name']), onTap: () => context.push('/quran/${x['number']}'),
-                lead: Container(width: 36, height: 36, alignment: Alignment.center, decoration: BoxDecoration(color: context.ds.primarySoft, borderRadius: BorderRadius.circular(10)), child: Tx(n(x['number']), (ty) => ty.label)),
-                sub: '${lx(x['meaning'])} · ${t('${x['ayahs']} ayahs', '${n(x['ayahs'])} আয়াত')} · ${x['revelation'] == 'MECCAN' ? t('Makki', 'মাক্কী') : t('Madani', 'মাদানী')}',
-                trail: Text(x['nameAr'] ?? '', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 18, color: context.ds.brand))),
-          ])),
-        ]);
-      });
-}
-
-class SurahScreen extends ConsumerWidget {
-  const SurahScreen({super.key, required this.n_});
-  final int n_;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/quran/surahs/$n_', (s) {
-        final ds = context.ds;
-        final ayahs = (s['ayahs'] is List) ? s['ayahs'] as List : const [];
-        final marks = Set<int>.from((s['bookmarks'] as List?) ?? const []);
-        return Screen(back: true, title: lx(s['name']), sub: lx(s['meaning']), children: [
-          Center(child: Text(s['nameAr'] ?? '', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 30, color: ds.brand))),
-          if (n_ != 1 && n_ != 9) Center(child: Text('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 22, color: ds.text))),
-          if (ayahs.isNotEmpty && ref.watch(configProvider).value?['review']?['quranTranslation'] != true) const ReviewNote(faith: true),
-          if (ayahs.isEmpty) NoteCard(t('Read the full surah', 'পুরো সূরা পড়ুন'), t('The full text of this surah opens on Quran.com with Bangla and English translation.', 'এই সূরার পুরো লেখা Quran.com-এ বাংলা ও ইংরেজি অনুবাদসহ খুলবে।'), icon: LucideIcons.externalLink,
-              onTap: () => launchUrl(Uri.parse(s['external'] ?? 'https://quran.com/$n_'), mode: LaunchMode.externalApplication)),
-          for (final a in ayahs) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Container(width: 30, height: 30, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(n(a['ayah']), (ty) => ty.caption)),
-              const Spacer(),
-              IconButton(icon: Icon(LucideIcons.copy, size: 18, color: ds.icon), onPressed: () { Clipboard.setData(ClipboardData(text: '${a['arabic']}\n${lx({'en': a['en'], 'bn': a['bn']})}\n(${lx(s['name'])} ${a['ayah']})')); toast(context, t('Copied', 'কপি হয়েছে')); }),
-              IconButton(icon: Icon(marks.contains(a['ayah']) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, size: 18, color: marks.contains(a['ayah']) ? ds.brand : ds.icon), onPressed: () async {
-                marks.contains(a['ayah']) ? await ref.api.delete('/quran/bookmarks/$n_/${a['ayah']}') : await ref.api.post('/quran/bookmarks', {'surah': n_, 'ayah': a['ayah']});
-                ref.reload(['/quran/surahs/$n_', '/quran/bookmarks']);
-              }),
-            ]),
-            gap8, Text(a['arabic'] ?? '', textAlign: TextAlign.right, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 24, height: 1.9, color: ds.text)),
-            gap8, Tx(lx({'en': a['en'], 'bn': a['bn']}), (ty) => ty.bodyM, color: ds.text2),
-          ])),
-          if (ayahs.isNotEmpty) Tx(t('Translation is for understanding; recite from the Arabic.', 'অনুবাদ বোঝার জন্য; তিলাওয়াত আরবিতে করুন।'), (ty) => ty.caption, color: ds.text2, align: TextAlign.center),
-        ]);
-      });
-}
+// Quran reader and hifz moved to quran.dart (Phase 3 M29).
 
 // ---- Reading plans (Part 14.3) -------------------------------------------------------------------------------------
 
