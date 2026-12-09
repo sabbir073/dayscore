@@ -177,7 +177,7 @@ export class FamilyController {
     return {
       family: { id: c.fam.id, name: c.fam.name, emoji: c.fam.emoji, template: c.fam.template, code: adult ? c.fam.code : null, settings: canAdminMembers(c.me) ? c.s : undefined, premium: await this.premium(c.fam.ownerId) },
       me: { id: c.me.id, role: c.me.role, name: c.me.name, can: { manage: canManage(c.me, c.s), approve: canApprove(c.me, c.s), request: canRequest(c.me, c.s), admin: canAdminMembers(c.me), seeShared: adult } },
-      members: c.members.filter((m) => !m.leftAt).map((m) => ({ id: m.id, name: m.name, role: m.role, relation: m.relation, childId: m.childId, isMe: m.id === c.me.id })),
+      members: c.members.filter((m) => !m.leftAt).map((m) => ({ id: m.id, name: m.name, role: m.role, relation: m.relation, childId: m.childId, permissions: m.permissions ?? {}, isMe: m.id === c.me.id })),
       wallets: wallets.filter((w) => canSeeWallet(c.me, w)),
       budget: adult ? await this.budgetView(c, c.month) : null,
       bills: adult ? upcoming.slice(0, 6) : [],
@@ -274,7 +274,7 @@ export class FamilyController {
     if (b.role) { if (!ROLES.includes(b.role) || m.role === 'OWNER' || m.role === 'CHILD') throw new BadRequestException('Role can be Adult or Teen'); data.role = b.role; }
     if (b.relation != null) data.relation = String(b.relation).slice(0, 30);
     if (b.name) data.name = String(b.name).slice(0, 40);
-    if (b.permissions) data.permissions = Object.fromEntries(Object.entries(b.permissions).filter(([k, v]) => ['manage', 'approve', 'editOthers'].includes(k) && typeof v === 'boolean'));
+    if (b.permissions) data.permissions = { ...((m.permissions as any) ?? {}), ...Object.fromEntries(Object.entries(b.permissions).filter(([k, v]) => ['manage', 'approve', 'editOthers', 'children'].includes(k) && typeof v === 'boolean')) };
     await this.db.familyMember.update({ where: { id }, data });
     if (data.role === 'TEEN') await this.pocketOf(c.fam.id, id);
     return this.hub(uid);

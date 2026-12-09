@@ -1304,14 +1304,20 @@ model HealthProfile {
 }
 
 model ChildProfile {
-  id           String   @id @default(cuid())
-  parentUserId String
-  name         String
-  birthYear    Int
-  conditions   String[] @default([])
-  heights      Json     @default("[]")
-  weights      Json     @default("[]")
-  createdAt    DateTime @default(now())
+  id             String    @id @default(cuid())
+  parentUserId   String
+  name           String
+  birthYear      Int
+  conditions     String[]  @default([])
+  heights        Json      @default("[]")
+  weights        Json      @default("[]")
+  createdAt      DateTime  @default(now())
+  /// M32: exact birth date for growth percentiles and the vaccine schedule
+  birthDate      DateTime? @db.Date
+  /// MALE | FEMALE (WHO tables are by sex)
+  sex            String?
+  /// born before 37 weeks: corrected age is used until 24 months
+  gestationWeeks Int?
 
   @@index([parentUserId])
 }
@@ -2158,5 +2164,113 @@ model FamilyTemplate {
   chores    Json   @default("[]")
   /// [{ title, icon, target }]
   goals     Json   @default("[]")
+  sortOrder Int    @default(0)
+}
+
+// ---- Child growth, vaccines and development (Phase 3 Part 6, M32) -----------------------------------------------------
+// Sensitive: readings and places are AES-GCM sealed; only the child's parents (and family adults the owner allows) read them.
+
+model GrowthStandard {
+  id        String @id @default(cuid())
+  /// 0-5 y standards: wfa | lhfa | hcfa | bfa (x = age in days), wfl | wfh (x = cm); 5-19 y reference: ref_wfa | ref_hfa | ref_bfa (x = month)
+  indicator String
+  sex       String
+  x         Float
+  l         Float
+  m         Float
+  s         Float
+  source    String
+  version   String
+
+  @@unique([indicator, sex, x])
+}
+
+model GrowthReading {
+  id          String   @id @default(cuid())
+  childId     String
+  date        DateTime @db.Date
+  /// sealed JSON: { weightKg, heightCm, headCm, lying, where }
+  dataEnc     String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([childId, date])
+}
+
+model GrowthAlertRule {
+  id           String        @id
+  /// BELOW_P3 | ABOVE_P97 | CROSS_DOWN | NO_GAIN | HEAD_OUT
+  code         String
+  indicators   String[]      @default([])
+  params       Json          @default("{}")
+  message      Json
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+  sortOrder    Int           @default(0)
+}
+
+model VaccineScheduleItem {
+  id           String        @id
+  code         String
+  name         Json
+  dose         Int           @default(1)
+  /// age due in days from birth
+  ageDays      Int           @default(0)
+  /// how long after the due date it is still "on time"
+  windowDays   Int           @default(28)
+  /// "on a doctor's advice" vaccines outside the EPI list
+  optional     Boolean       @default(false)
+  /// campaign days (national vitamin A, polio) remind every eligible child
+  campaignDate DateTime?     @db.Date
+  campaignFrom Int?
+  campaignTo   Int?
+  /// FEMALE for HPV
+  sexOnly      String?
+  notes        Json          @default("{}")
+  sourceUrl    String        @default("")
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+  sortOrder    Int           @default(0)
+}
+
+model ChildVaccine {
+  id        String   @id @default(cuid())
+  childId   String
+  itemId    String
+  givenOn   DateTime @db.Date
+  placeEnc  String?
+  photoKey  String?
+  createdAt DateTime @default(now())
+
+  @@unique([childId, itemId])
+}
+
+model MilestoneItem {
+  id           String        @id
+  /// age band in months: 2, 4, 6, 9, 12, 15, 18, 24, 30, 36, 48, 60
+  band         Int
+  /// SOCIAL | LANGUAGE | MOVEMENT | THINKING
+  domain       String
+  text         Json
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+  sortOrder    Int           @default(0)
+}
+
+model ChildMilestone {
+  childId String
+  itemId  String
+  doneAt  DateTime @default(now())
+
+  @@id([childId, itemId])
+}
+
+model ChildActivityIdea {
+  id        String @id
+  band      Int
+  text      Json
   sortOrder Int    @default(0)
 }

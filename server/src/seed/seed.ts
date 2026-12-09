@@ -1,5 +1,5 @@
 import { Features } from '../features';
-import { phase3Accounts, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Progression } from './seed-p3';
+import { phase3Accounts, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Kids, phase3KidsDemo, phase3Progression } from './seed-p3';
 import { phase3Quran, phase3Tafsir } from './seed-quran';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
@@ -124,6 +124,7 @@ async function main() {
   await phase3Tafsir(db);
   await phase3Cycle(db);
   await phase3Family(db);
+  await phase3Kids(db);
   // Test accounts are only created when their passwords are supplied through the environment.
   const adminPass = process.env.ADMIN_PASSWORD;
   const demoPass = process.env.DEMO_PASSWORD;
@@ -134,6 +135,7 @@ async function main() {
   if (demo.fresh) await demoData(demo.user.id);
   await phase2Demo(db, demo.user.id);
   await phase3FamilyDemo(db, demo.user.id);
+  await phase3KidsDemo(db, demo.user.id);
   for (const u of await db.user.findMany({ where: { inviteCode: null }, select: { id: true } })) await db.user.update({ where: { id: u.id }, data: { inviteCode: inviteCode() } }).catch(() => undefined);
   console.log(`Seed finished. Content upserted; demo user ${demo.fresh ? 'created with history' : 'already present'}.`);
 }

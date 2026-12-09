@@ -20,6 +20,7 @@ import '../screens/journey.dart';
 import '../screens/quran.dart';
 import '../screens/cycle.dart';
 import '../screens/family.dart';
+import '../screens/kids.dart';
 import '../screens/programs.dart';
 import '../screens/shell.dart';
 import '../screens/social.dart';
@@ -37,7 +38,7 @@ int tabFor(String loc) {
   if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
   if (p(['/companion'])) return 2;
   if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
-  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family'])) return 4;
+  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family', '/kids'])) return 4;
   return 0;
 }
 
@@ -176,6 +177,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/family/settle', (_) => const FamilySettleScreen()),
           inner('/family/pocket', (s) => FamilyPocketScreen(member: s.uri.queryParameters['member'])),
           inner('/family/settings', (_) => const FamilySettingsScreen()),
+          // Phase 3: children's growth, vaccines, milestones
+          inner('/kids', (_) => const KidsScreen()),
+          inner('/kids/:id', (s) => ChildScreen(id: s.pathParameters['id']!)),
+          inner('/kids/:id/growth', (s) => GrowthScreen(id: s.pathParameters['id']!)),
+          inner('/kids/:id/vaccines', (s) => VaccinesScreen(id: s.pathParameters['id']!)),
+          inner('/kids/:id/milestones', (s) => ChildMilestonesScreen(id: s.pathParameters['id']!)),
           inner('/reading-plans', (_) => const ReadingPlansScreen()),
           inner('/dua-book', (_) => const DuaBookScreen()),
           inner('/festivals', (_) => const FestivalsScreen()),

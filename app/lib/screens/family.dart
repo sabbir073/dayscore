@@ -231,7 +231,7 @@ class _Hub extends ConsumerWidget {
       if (kids.isNotEmpty) ...[
         Sec(t('Children', 'সন্তানেরা')),
         Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Column(children: [
-          for (final k in kids) RowTile('${k['name']}', lead: Avatar('${k['name']}', size: 36), sub: '${roleName(k['role'])}${(k['relation'] ?? '') != '' ? ' · ${k['relation']}' : ''}', chev: true, onTap: () => context.push('/family/pocket?member=${k['id']}')),
+          for (final k in kids) RowTile('${k['name']}', lead: Avatar('${k['name']}', size: 36), sub: '${roleName(k['role'])}${(k['relation'] ?? '') != '' ? ' · ${k['relation']}' : ''}', chev: true, trail: k['childId'] != null && ref.routeShown('/kids') ? IconButton(tooltip: t('Growth and vaccines', 'বৃদ্ধি ও টিকা'), icon: Icon(LucideIcons.baby, color: ds.brand), onPressed: () => context.push('/kids/${k['childId']}')) : null, onTap: () => context.push('/family/pocket?member=${k['id']}')),
         ])),
       ],
       LinkGrid([
@@ -855,22 +855,29 @@ class _SwRow extends StatelessWidget {
       ]));
 }
 
+const _perms = [
+  ('approve', 'approve requests', 'অনুরোধ মঞ্জুর'),
+  ('manage', 'manage budgets and bills', 'বাজেট ও বিল ঠিক করা'),
+  ('children', "see the children's growth and vaccine records", 'সন্তানদের বৃদ্ধি ও টিকার রেকর্ড দেখা'),
+];
+bool perm(Map x, String k) => (x['permissions'] as Map?)?[k] == true;
+
 Future<void> _memberSheet(BuildContext context, WidgetRef ref, Map x) async {
   final r = await sheet<String>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         gap16, Tx('${x['name']} · ${roleName(x['role'])}', (ty) => ty.titleM), gap16,
         if (x['role'] == 'ADULT') ...[Btn(t('Make teen (13-17)', 'কিশোর-কিশোরী করুন'), kind: BtnKind.soft, onTap: () => Navigator.pop(c, 'TEEN')), gap8],
         if (x['role'] == 'TEEN') ...[Btn(t('Make adult', 'প্রাপ্তবয়স্ক করুন'), kind: BtnKind.soft, onTap: () => Navigator.pop(c, 'ADULT')), gap8],
         if (x['role'] == 'ADULT') ...[
-          Btn(t('Let them approve requests', 'অনুরোধ মঞ্জুরের অনুমতি'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, 'approve')), gap8,
-          Btn(t('Let them manage budgets and bills', 'বাজেট ও বিল ঠিক করার অনুমতি'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, 'manage')), gap8,
+          for (final (k, en, bn) in _perms) ...[
+            Btn(perm(x, k) ? t('Stop: $en', 'বন্ধ: $bn') : t('Allow: $en', 'অনুমতি: $bn'), kind: perm(x, k) ? BtnKind.soft : BtnKind.secondary, onTap: () => Navigator.pop(c, k)), gap8,
+          ],
         ],
         Btn(t('Remove from family', 'পরিবার থেকে বাদ'), kind: BtnKind.danger, onTap: () => Navigator.pop(c, 'remove')),
       ]));
   if (r == null || !context.mounted) return;
   final call = switch (r) {
     'TEEN' || 'ADULT' => () => ref.api.patch('/family/members/${x['id']}', {'role': r}),
-    'approve' => () => ref.api.patch('/family/members/${x['id']}', {'permissions': {'approve': true}}),
-    'manage' => () => ref.api.patch('/family/members/${x['id']}', {'permissions': {'manage': true}}),
+    'approve' || 'manage' || 'children' => () => ref.api.patch('/family/members/${x['id']}', {'permissions': {r: !perm(x, r)}}),
     _ => () => ref.api.delete('/family/members/${x['id']}'),
   };
   if (r == 'remove' && !await confirm(context, t('Remove ${x['name']}?', '${x['name']}-কে বাদ দেবেন?'), t('Their own entries stay with them. Shared history stays with the family.', 'তাঁর নিজের হিসাব তাঁর কাছেই থাকবে। যৌথ হিসাব পরিবারে থাকবে।'), t('Remove', 'বাদ দিন'), danger: true)) return;
@@ -881,8 +888,8 @@ Future<void> _addChild(BuildContext context, WidgetRef ref) async {
   final kids = await ref.api.get('/health/children') as List? ?? const [];
   if (!context.mounted) return;
   if (kids.isEmpty) {
-    toast(context, t('Add a child profile first in Health → Children.', 'আগে স্বাস্থ্য → সন্তান-এ প্রোফাইল যোগ করুন।'));
-    return context.push('/me/health').then((_) {});
+    toast(context, t('Add a child profile first in Children.', 'আগে "সন্তান" অংশে প্রোফাইল যোগ করুন।'));
+    return context.push('/kids').then((_) {});
   }
   final id = await sheet<String>(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [gap16, Tx(t('Which child?', 'কোন সন্তান?'), (ty) => ty.titleM), gap8, for (final k in kids) RowTile('${k['name']}', lead: Avatar('${k['name']}', size: 32), sub: '${k['birthYear']}', onTap: () => Navigator.pop(c, k['id'] as String))]));
   if (id != null && context.mounted && await attempt(context, () => ref.api.post('/family/children', {'childId': id}))) reloadFamily(ref);

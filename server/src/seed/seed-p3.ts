@@ -2,6 +2,10 @@
 import { cycleCoach, cycleGentleRoutine, cycleRules, cycleSymptoms } from './p3/cycle';
 import { allowancePresets, familyCategories, familyCoach, familyTemplates } from './p3/family';
 import { enc } from '../sealed';
+import { activityIdeas, alertRules, milestones, vaccines } from './p3/kids';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import * as argon2 from 'argon2';
 import { presets, registry } from './p3/registry';
 import { animationFor } from './p3/poses';
@@ -25,6 +29,8 @@ export const BUILT: string[] = [
   'health.cycle', 'health.cycle.plans', 'health.cycle.faith',
   // M31 family hub and joint budget (monetization.familyPlan stays off until payments have keys)
   'area.family', 'family.group', 'family.wallets', 'family.budgets', 'family.bills', 'family.goals', 'family.contributions', 'family.pocketMoney', 'family.requests', 'family.routines', 'family.bazar',
+  // M32 child growth, vaccines and development
+  'area.kids', 'kids.profiles', 'kids.growth', 'kids.vaccines', 'kids.milestones',
 ];
 
 export async function phase3Content(db: any) {
@@ -201,4 +207,40 @@ export async function phase3FamilyDemo(db: any, userId: string) {
     ch({ en: 'Take out the rubbish', bn: 'ময়লা ফেলা' }, 'trash-2', [o.id, t.id], [1, 3, 5], 5),
     ch({ en: 'Family meeting (5 min)', bn: 'পারিবারিক বৈঠক (৫ মিনিট)' }, 'users', [o.id], [5], 0),
   ] });
+}
+
+/**
+ * M32: WHO growth tables (imported once, then a medical reviewer approves them), EPI schedule, alert rules,
+ * milestones and activity ideas (create-only; SEED_UPDATE=1 overwrites).
+ */
+export async function phase3Kids(db: any) {
+  const over = process.env.SEED_UPDATE === '1';
+  if (!(await db.growthStandard.count())) {
+    const raw = JSON.parse(gunzipSync(readFileSync(join(__dirname, '..', '..', 'data', 'growth', 'who-growth.json.gz'))).toString());
+    const rows: any[] = [];
+    const add = (ind: string, sex: string, t: any) => t.lms.forEach((l: number[], i: number) => rows.push({ indicator: ind, sex, x: Math.round((t.start + i * t.step) * 10) / 10, l: l[0], m: l[1], s: l[2], source: raw.source, version: raw.version }));
+    for (const [ind, bySex] of Object.entries(raw.standards) as any) for (const [sex, t] of Object.entries(bySex)) add(ind, sex, t);
+    for (const [ind, bySex] of Object.entries(raw.reference) as any) for (const [sex, t] of Object.entries(bySex)) add(`ref_${ind}`, sex, t);
+    for (let i = 0; i < rows.length; i += 2000) await db.growthStandard.createMany({ data: rows.slice(i, i + 2000), skipDuplicates: true });
+    await db.appConfig.upsert({ where: { key: 'growth.standards' }, create: { key: 'growth.standards', value: { source: raw.source, version: raw.version, rows: rows.length, status: 'REVIEW' } }, update: {} });
+  }
+  const up = async (model: string, rows: any[]) => { for (const r of rows) if (over || !(await db[model].findUnique({ where: { id: r.id } }))) await db[model].upsert({ where: { id: r.id }, create: r, update: r }); };
+  await up('vaccineScheduleItem', vaccines);
+  await up('growthAlertRule', alertRules);
+  await up('milestoneItem', milestones);
+  await up('childActivityIdea', activityIdeas);
+}
+
+/** Demo: the demo family's youngest child gets a birth date, a year of readings, vaccines and milestones. Runs once. */
+export async function phase3KidsDemo(db: any, userId: string) {
+  const child = await db.childProfile.findFirst({ where: { parentUserId: userId }, orderBy: { createdAt: 'asc' } });
+  if (!child || child.birthDate || (await db.growthReading.count({ where: { childId: child.id } }))) return;
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const birth = new Date(today); birth.setUTCDate(birth.getUTCDate() - 430);
+  const at = (d: number) => new Date(birth.getTime() + d * 86_400_000);
+  await db.childProfile.update({ where: { id: child.id }, data: { birthDate: birth, birthYear: birth.getUTCFullYear(), sex: 'MALE' } });
+  const R: [number, number, number, number][] = [[3, 3.4, 50.5, 35.0], [32, 4.6, 54.8, 37.4], [62, 5.6, 58.3, 39.1], [122, 6.6, 63.4, 41.4], [183, 7.6, 67.3, 43.1], [274, 8.6, 71.4, 44.6], [366, 9.4, 75.3, 45.8], [425, 9.9, 78.0, 46.5]];
+  for (const [d, w, h, hc] of R) await db.growthReading.create({ data: { childId: child.id, date: at(d), dataEnc: enc(JSON.stringify({ weightKg: w, heightCm: h, headCm: hc, lying: true, where: d % 2 ? 'CLINIC' : 'HOME' }))!, createdById: userId } });
+  for (const v of vaccines.filter((x) => !x.optional && !x.sexOnly && x.ageDays <= 300)) await db.childVaccine.create({ data: { childId: child.id, itemId: v.id, givenOn: at(v.ageDays + 2), placeEnc: enc('মিরপুর EPI কেন্দ্র') } });
+  for (const m of milestones.filter((x) => x.band <= 12 && !x.text.en.startsWith('Drinks from a cup'))) await db.childMilestone.create({ data: { childId: child.id, itemId: m.id } });
 }
