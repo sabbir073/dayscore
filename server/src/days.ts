@@ -21,7 +21,9 @@ export class DayService {
     const user = await this.db.user.findUnique({ where: { id: userId }, include: { profile: true } });
     if (!user) throw new NotFoundException('Account not found');
     const profile = user.profile ?? (await this.db.profile.create({ data: { userId } }));
-    return { user, profile, today: todayStr(profile.timezone) };
+    // QA center time travel (Phase 4 Part 5.2): only test accounts ever have an offset.
+    const today = todayStr(profile.timezone);
+    return { user, profile, today: user.qaDayOffset ? addDays(today, user.qaDayOffset) : today };
   }
 
   /** True on a logged period day (cycle tracking on): the coach speaks in its gentlest tone (Part 4.3). */

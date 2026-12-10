@@ -184,6 +184,72 @@ const A: Record<string, (o?: any) => Anim> = {
   ball: () => seq([P({ la: 30, le: 100, ra: 30, re: 100 }), P({ la: 170, le: 10, ra: 170, re: 10, lift: 0.02 })], 1400, 'arms', [['Throw up, catch with both hands', 'ওপরে ছুড়ুন, দুই হাতে ধরুন']]),
 };
 
+// ---- Phase 4: prayer, wudu, breathing, stretch, recovery, face (every guided step gets a how-to demo) ----
+const QIYAM = P({ la: 22, le: 95, ra: 22, re: 95 });
+const KNEEL_SIT = P({ tor: 0, la: 40, le: 40, ra: 40, re: 40, lh: 90, lk: 175, rh: 90, rk: 175 });
+const SUJUD = P({ tor: 118, hd: -10, la: 28, le: 70, ra: 28, re: 70, lh: 22, lk: 112, rh: 22, rk: 112 });
+const RUKU = P({ tor: 88, hd: -4, la: -18, le: 0, ra: -18, re: 0 });
+const CROSS = P({ tor: 0, la: 30, le: 140, ra: 30, re: 140, lh: 90, lk: 160, rh: 80, rk: 165 }); // seated cross-legged
+const DUA = P({ la: 48, le: 78, ra: 48, re: 78 });
+const FACE_HANDS = P({ la: 28, le: 150, ra: 28, re: 150 });
+Object.assign(A, {
+  salah: (o: any = {}) => {
+    const m: Record<string, Anim> = {
+      intention: hold(QIYAM, 'full', ['Stand facing the qibla, intend in the heart', 'কিবলার দিকে দাঁড়িয়ে মনে নিয়ত করুন']),
+      takbir: seq([P({}), P({ la: 30, le: 150, ra: 30, re: 150 }), QIYAM], 3000, 'arms', [undefined, ['Hands to the ears: Allahu Akbar', 'হাত কান পর্যন্ত: আল্লাহু আকবার'], ['Fold the hands', 'হাত বাঁধুন']]),
+      qiyam: hold(QIYAM, 'full', [o.cue?.[0] ?? 'Stand still, eyes on the place of sujud', o.cue?.[1] ?? 'স্থির দাঁড়ান, চোখ সিজদার জায়গায়']),
+      ruku: seq([QIYAM, RUKU, RUKU], 4000, 'back', [undefined, ['Back flat, hands on the knees', 'পিঠ সমান, হাত হাঁটুতে'], ['Subhana Rabbiyal Azim x3', 'সুবহানা রব্বিয়াল আযীম ×৩']]),
+      qawmah: seq([RUKU, P({}), P({})], 3500, 'full', [undefined, ['Stand straight up: Sami Allahu liman hamidah', 'সোজা দাঁড়ান: সামিআল্লাহু লিমান হামিদাহ']]),
+      sujud: seq([P({}), KNEEL_SIT, SUJUD, SUJUD], 5000, 'full', [undefined, undefined, ['Forehead, nose, palms, knees and toes down', 'কপাল, নাক, হাত, হাঁটু, পায়ের আঙুল মাটিতে'], ['Subhana Rabbiyal Ala x3', 'সুবহানা রব্বিয়াল আলা ×৩']]),
+      jalsa: seq([SUJUD, KNEEL_SIT, KNEEL_SIT, SUJUD], 5000, 'full', [undefined, ['Sit calmly between the two sujud', 'দুই সিজদার মাঝে শান্তভাবে বসুন']]),
+      tashahhud: hold(P({ ...KNEEL_SIT, ra: 40, re: 55 }), 'full', ['Sit, right index finger raised at the shahada', 'বসুন, শাহাদাতে ডান তর্জনী তুলুন']),
+      salam: seq([P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60 }), P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60, hd: 22 }), P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60 }), P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60, hd: -22 })], 4000, 'neck', [['Turn right, then left: Assalamu alaikum wa rahmatullah', 'ডানে তারপর বামে: আসসালামু আলাইকুম ওয়া রহমাতুল্লাহ']], 'front'),
+      seated: hold(P({ ...SEAT, la: 22, le: 95, ra: 22, re: 95 }), 'full', ['Pray seated; bow a little for ruku, more for sujud', 'বসে নামাজ; রুকুতে অল্প, সিজদায় বেশি ঝুঁকুন'], 'side', { props: chair }),
+    };
+    return m[o.pos ?? 'qiyam'];
+  },
+  dua: (o: any = {}) => hold(o.seated === false ? DUA : P({ ...KNEEL_SIT, la: 48, le: 78, ra: 48, re: 78 }), 'arms', o.cue ?? ['Raise the palms, ask with a present heart', 'হাত তুলে মনোযোগ দিয়ে চান']),
+  dhikr: (o: any = {}) => loop(P({ ...KNEEL_SIT, ra: 40, re: 100 }), P({ ...KNEEL_SIT, ra: 40, re: 108, sh: 0.004 }), 1500, 'arms', o.cue ?? ['Count on the fingers, calm and slow', 'আঙুলে গুনে, শান্তভাবে ধীরে']),
+  recite: (o: any = {}) => hold(P({ ...CROSS, la: 50, le: 50, ra: 50, re: 50, hd: -14 }), 'full', o.cue ?? ['Read slowly with understanding', 'বুঝে ধীরে পড়ুন'], 'side', { props: [{ type: 'book', anchor: 'hands' }] }),
+  meditate: (o: any = {}) => loop(CROSS, P({ ...CROSS, sh: 0.012 }), o.ms ?? 5000, 'core', o.cue ?? ['Sit tall, breathe in… and out', 'সোজা বসুন, শ্বাস নিন… ছাড়ুন']),
+  bow: () => seq([P({ la: 30, le: 140, ra: 30, re: 140 }), KNEEL_SIT, P({ ...SUJUD, la: 60, le: 20, ra: 60, re: 20 }), KNEEL_SIT], 6000, 'full', [undefined, undefined, ['Bow slowly with respect', 'ধীরে শ্রদ্ধায় প্রণাম']]),
+  wudu: (o: any = {}) => {
+    const m: Record<string, [Pose, Pose, string, [string, string]]> = {
+      hands: [P({ la: 40, le: 80, ra: 40, re: 80 }), P({ la: 46, le: 70, ra: 36, re: 90 }), 'arms', ['Wash both hands to the wrists, 3 times', 'দুই হাত কবজি পর্যন্ত ৩ বার ধুন']],
+      mouth: [P({ la: 40, le: 80, ra: 20, re: 40 }), P({ la: 30, le: 150, ra: 20, re: 40, hd: -8 }), 'arms', ['Rinse the mouth and nose, 3 times each', 'কুলি ও নাকে পানি, প্রতিটা ৩ বার']],
+      face: [P({ la: 40, le: 80, ra: 40, re: 80, tor: 12 }), P({ ...FACE_HANDS, tor: 12, hd: -6 }), 'full', ['Wash the whole face, 3 times', 'পুরো মুখ ৩ বার ধুন']],
+      arms: [P({ la: 60, le: 90, ra: 20, re: 10 }), P({ la: 60, le: 90, ra: 50, re: 100 }), 'arms', ['Right arm then left, up to the elbows, 3 times', 'আগে ডান পরে বাম হাত কনুই পর্যন্ত ৩ বার']],
+      head: [P({ la: 150, le: 120, ra: 150, re: 120 }), P({ la: 110, le: 150, ra: 110, re: 150 }), 'arms', ['Wet hands over the head, ears and neck', 'ভেজা হাত মাথা, কান ও ঘাড়ে মাসেহ']],
+      feet: [P({ tor: 40, la: 40, le: 20, ra: 40, re: 20, lh: 70, lk: 80 }), P({ tor: 50, la: 60, le: 10, ra: 60, re: 10, lh: 70, lk: 80 }), 'legs', ['Right foot then left, up to the ankles, 3 times', 'আগে ডান পরে বাম পা গোড়ালি পর্যন্ত ৩ বার']],
+    };
+    const [a, b, hl, cue] = m[o.step ?? 'hands'];
+    return loop(a, b, 2600, hl, cue);
+  },
+  stretch: (o: any = {}) => {
+    const m: Record<string, [Pose, string, [string, string], ('side' | 'front')?]> = {
+      calf: [P({ tor: 20, la: 90, le: 10, ra: 90, re: 10, lh: 30, lk: 30, rh: -30, rk: 0 }), 'calves', ['Back heel stays down', 'পেছনের গোড়ালি মাটিতে']],
+      chest: [P({ la: -40, le: 10, ra: -40, re: 10, hd: 8 }), 'chest', ['Hands behind, open the chest', 'হাত পেছনে, বুক খুলুন']],
+      child: [P({ tor: 125, hd: -10, la: 170, le: 0, ra: 170, re: 0, lh: 50, lk: 140, rh: 50, rk: 140 }), 'back', ['Hips to heels, arms long', 'নিতম্ব গোড়ালিতে, হাত লম্বা']],
+      desk: [P({ ...SEAT, la: 175, le: 0, ra: 175, re: 0, tor: -5 }), 'back', ['Reach up tall, then relax', 'ওপরে লম্বা হোন, তারপর ছাড়ুন']],
+      hamstring: [P({ tor: 70, la: 60, le: 0, ra: 60, re: 0, lh: 0, lk: 0, rh: 0, rk: 0 }), 'legs', ['Hinge forward, knees soft', 'সামনে ঝুঁকুন, হাঁটু নরম']],
+      quad: [P({ ra: -20, re: 40, rh: -10, rk: 160, la: 90, le: 0 }), 'legs', ['Heel to the seat, knees together', 'গোড়ালি নিতম্বে, হাঁটু পাশাপাশি']],
+      shoulder: [P({ ...STAND_F, la: 90, le: 0, ra: 60, re: 120 }), 'shoulders', ['Pull the arm across the chest', 'হাত বুকের ওপর দিয়ে টানুন'], 'front'],
+      twist: [P({ ...CROSS, la: 70, le: 60, ra: -20, re: 10, tor: 4 }), 'back', ['Sit tall, turn slowly', 'সোজা বসে ধীরে ঘুরুন']],
+    };
+    const [p, hl, cue, v] = m[o.kind ?? 'hamstring'];
+    return hold(p, hl, cue, v ?? 'side');
+  },
+  lying: (o: any = {}) => {
+    if (o.kind === 'heel') return loop(BACK_FLAT, P({ ...BACK_FLAT, rh: 130, rk: 100 }), 3000, 'legs', ['Slide the heel toward you, then back', 'গোড়ালি কাছে টানুন, আবার সোজা']);
+    if (o.kind === 'tilt') return loop(P({ ...BACK, la: 60, ra: 60 }), P({ ...BACK, la: 60, ra: 60, tor: -96 }), 3000, 'core', ['Flatten the lower back gently', 'কোমরের নিচ আলতো চেপে সমান করুন']);
+    if (o.kind === 'ankle') return loop(P({ ...BACK_FLAT }), P({ ...BACK_FLAT, lift: 0.005, sh: 0.005 }), 1400, 'calves', ['Point and flex the feet', 'পায়ের পাতা সামনে-পেছনে']);
+    return loop(P({ ...BACK_FLAT, la: 30, ra: 30 }), P({ ...BACK_FLAT, la: 30, ra: 30, sh: 0.01 }), 6000, 'core', o.cue ?? ['Lie still, relax each part', 'স্থির শুয়ে প্রতিটি অংশ ঢিলা করুন']);
+  },
+  faceMove: (o: any = {}) => loop(FACE_HANDS, P({ ...FACE_HANDS, le: 156, la: 30, hd: o.tilt ?? 0, sh: 0.003 }), o.ms ?? 2200, 'neck', o.cue ?? ['Gentle, slow and relaxed', 'আলতো, ধীরে ও আরামে'], 'front'),
+  faceHold: (o: any = {}) => hold(P({ ...STAND_F, hd: o.tilt ?? 0, la: 8, ra: 8 }), 'neck', o.cue ?? ['Hold, then relax', 'ধরে রাখুন, তারপর ছাড়ুন'], 'front'),
+  skin: (o: any = {}) => loop(P({ la: 30, le: 140, ra: 30, re: 140 }), P({ la: 34, le: 150, ra: 24, re: 130 }), 2000, 'arms', o.cue ?? ['Gentle circles', 'আলতো বৃত্তে'], 'front'),
+});
+
 /** Every exercise and kids item -> its archetype and options. */
 const MAP: Record<string, [string, any?]> = {
   'ankle-circles': ['seated', { kind: 'toe' }], 'arm-circles': ['armCircle'], 'arm-pulse': ['lateralRaise', { ms: 600, cue: ['Small pulses at shoulder height', 'কাঁধ সমান উচ্চতায় ছোট ঝাঁকুনি'] }], 'backpack-row': ['row'], 'backpack-squat': ['squat'],
@@ -218,9 +284,61 @@ const MAP: Record<string, [string, any?]> = {
   'kids-stretch-tree': ['tree'], 'kids-superhero': ['squat', { arms: 'up' }], 'kids-yoga-cat': ['catCamel'],
 };
 
+// Phase 4: every non-exercise guided step.
+const S = (pos: string, cue?: [string, string]) => ['salah', { pos, cue }] as [string, any];
+const R = (cue: [string, string]) => ['recite', { cue }] as [string, any];
+const D = (cue: [string, string]) => ['dhikr', { cue }] as [string, any];
+const U = (cue: [string, string]) => ['dua', { cue }] as [string, any];
+Object.assign(MAP, {
+  'salah-intention': S('intention'), 'salah-takbir': ['salah', { pos: 'takbir' }], 'salah-thana': S('qiyam', ['Recite the thana quietly', 'চুপে চুপে সানা পড়ুন']),
+  'salah-fatiha': S('qiyam', ['Recite al-Fatiha', 'সূরা ফাতিহা পড়ুন']), 'salah-surah': S('qiyam', ['Recite a short surah', 'একটি ছোট সূরা পড়ুন']),
+  'salah-ruku': ['salah', { pos: 'ruku' }], 'salah-qawmah': ['salah', { pos: 'qawmah' }], 'salah-sujud': ['salah', { pos: 'sujud' }], 'salah-jalsa': ['salah', { pos: 'jalsa' }],
+  'salah-tashahhud': ['salah', { pos: 'tashahhud' }], 'salah-durood': ['salah', { pos: 'tashahhud' }], 'salah-salam': ['salah', { pos: 'salam' }], 'seated-prayer': ['salah', { pos: 'seated' }],
+  'wudu-intention': U(['Say Bismillah and intend wudu', 'বিসমিল্লাহ বলে ওযুর নিয়ত করুন']), 'wudu-hands': ['wudu', { step: 'hands' }], 'wudu-mouth-nose': ['wudu', { step: 'mouth' }],
+  'wudu-face': ['wudu', { step: 'face' }], 'wudu-arms': ['wudu', { step: 'arms' }], 'wudu-head': ['wudu', { step: 'head' }], 'wudu-feet': ['wudu', { step: 'feet' }],
+  'wudu-dua': ['dua', { seated: false, cue: ['Look up and recite the shahada', 'ওপরে তাকিয়ে কালিমা শাহাদাত পড়ুন'] }],
+  'azan-answer': ['dua', { seated: false, cue: ['Repeat each phrase after the muadhin', 'মুয়াজ্জিনের প্রতিটি বাক্য আপনিও বলুন'] }],
+  'after-adhan-dua': ['dua', { seated: false }], 'jumuah-checklist': R(['Bath, clean clothes, early to the masjid, Surah Kahf', 'গোসল, পরিষ্কার জামা, আগে মসজিদে, সূরা কাহফ']),
+  'ayat-kursi': R(['Recite Ayat al-Kursi', 'আয়াতুল কুরসি পড়ুন']), 'after-salah-ayat': R(['Recite after the salah', 'নামাজের পরে পড়ুন']), 'baqarah-last-two': R(['Recite the last two ayat of al-Baqarah', 'সূরা বাকারার শেষ দুই আয়াত পড়ুন']),
+  'mulk-before-sleep': R(['Recite Surah al-Mulk before sleep', 'ঘুমের আগে সূরা মুলক পড়ুন']), 'morning-adhkar': R(['Morning adhkar, calm and slow', 'সকালের যিকির, শান্তভাবে']), 'evening-adhkar': R(['Evening adhkar, calm and slow', 'সন্ধ্যার যিকির, শান্তভাবে']),
+  'istighfar-100': D(['Astaghfirullah, 100 times on the fingers', 'আস্তাগফিরুল্লাহ, আঙুলে ১০০ বার']), 'sleep-tasbih': D(['33 Subhanallah, 33 Alhamdulillah, 34 Allahu Akbar', '৩৩ সুবহানাল্লাহ, ৩৩ আলহামদুলিল্লাহ, ৩৪ আল্লাহু আকবার']),
+  'christian-bible-reading': R(['Read a passage slowly', 'একটি অংশ ধীরে পড়ুন']), 'christian-psalm23': R(['Read Psalm 23', 'সাম ২৩ পড়ুন']), 'christian-verse': R(['Read and reflect on one verse', 'একটি পদ পড়ে ভাবুন']),
+  'christian-rosary': D(['Pray one bead at a time', 'এক একটি দানায় প্রার্থনা']), 'hindu-gita': R(['Read a verse of the Gita', 'গীতার একটি শ্লোক পড়ুন']), 'hindu-japa': D(['One mantra for each bead', 'প্রতিটি দানায় একটি মন্ত্র']),
+  'buddhist-dhammapada': R(['Read one verse with attention', 'মনোযোগে একটি শ্লোক পড়ুন']), 'buddhist-bows': ['bow'], 'hindu-surya': ['bow'],
+  'buddhist-walking': ['walk', { cue: ['Slow steps, feel each foot', 'ধীর পা, প্রতিটি পদক্ষেপ অনুভব করুন'] }], 'buddhist-anapana': ['meditate', { cue: ['Watch the breath at the nostrils', 'নাকে শ্বাস খেয়াল করুন'] }],
+  'hindu-om': ['meditate', { cue: ['Chant Om on a long out-breath', 'লম্বা শ্বাস ছাড়তে ছাড়তে ওম']}], 'hindu-sandhya': ['meditate'], 'hindu-shanti': ['meditate'], 'hindu-gayatri': ['meditate'], 'hindu-mahamrityunjaya': ['meditate'],
+  'hindu-aarti': ['skin', { cue: ['Circle the lamp gently', 'আলতো করে প্রদীপ ঘোরান'] }], 'hindu-diya': ['dua', { seated: false, cue: ['Light the lamp with a calm mind', 'শান্ত মনে প্রদীপ জ্বালান'] }],
+  'hindu-tulsi': ['dua', { seated: false }], 'hindu-sankalp': ['dua'], 'buddhist-refuge': ['dua'], 'buddhist-precepts': ['dua'], 'buddhist-vandana': ['dua'], 'buddhist-merit': ['dua'], 'buddhist-meal-reflection': ['dua'],
+  'christian-grace': ['dua'], 'christian-lords-prayer': ['dua'], 'christian-morning-offering': ['dua'], 'christian-night-prayer': ['dua'], 'christian-intercession': ['dua'], 'christian-examen': ['meditate', { cue: ['Look back on the day with gratitude', 'কৃতজ্ঞতা নিয়ে দিনটা ফিরে দেখুন'] }],
+  // breathing + quiet time
+  'belly-breathing': ['breathe'], 'box-breathing': ['meditate', { ms: 16000, cue: ['In 4, hold 4, out 4, hold 4', '৪ গুনে নিন, ৪ ধরুন, ৪ ছাড়ুন, ৪ থামুন'] }],
+  'breath-4-6': ['meditate', { ms: 10000, cue: ['In for 4, out for 6', '৪ গুনে নিন, ৬ গুনে ছাড়ুন'] }], 'body-scan': ['lying', { cue: ['Move your attention from toes to head', 'পা থেকে মাথা পর্যন্ত মনোযোগ নিন'] }],
+  'quiet-body-relax': ['lying'], 'silent-sit': ['meditate'], metta: ['meditate', { cue: ['Wish yourself and others well', 'নিজের ও অন্যদের মঙ্গল কামনা করুন'] }],
+  'quiet-gratitude': ['meditate', { cue: ['Think of three things you are thankful for', 'তিনটি কৃতজ্ঞতার কথা ভাবুন'] }], 'quiet-three-good': ['meditate', { cue: ['Recall three good moments today', 'আজকের তিনটি ভালো মুহূর্ত মনে করুন'] }],
+  'quiet-intention': ['meditate'], 'quiet-kindness': ['meditate'], 'quiet-nature': ['walk', { cue: ['Notice sounds, colours and air', 'শব্দ, রং আর বাতাস খেয়াল করুন'] }], 'quiet-plan-tomorrow': ['meditate'],
+  'quiet-reflection': ['meditate'], 'quiet-digital-sunset': ['meditate', { cue: ['Phone away, lights low', 'ফোন দূরে, আলো কম'] }],
+  // stretch + recovery
+  'calf-stretch': ['stretch', { kind: 'calf' }], 'cat-cow': ['catCamel'], 'chest-opener': ['stretch', { kind: 'chest' }], 'child-pose': ['stretch', { kind: 'child' }], 'desk-stretch': ['stretch', { kind: 'desk' }],
+  'hamstring-stretch': ['stretch', { kind: 'hamstring' }], 'quad-stretch': ['stretch', { kind: 'quad' }], 'shoulder-stretch': ['stretch', { kind: 'shoulder' }], 'spinal-twist': ['stretch', { kind: 'twist' }],
+  'ankle-pumps': ['lying', { kind: 'ankle' }], 'gentle-walk': ['walk'], 'heel-slides': ['lying', { kind: 'heel' }], 'pelvic-tilt': ['lying', { kind: 'tilt' }], 'shoulder-rolls': ['shrug'], 'sit-and-breathe': ['breathe'],
+  // face + skin
+  'face-brow-hold': ['faceMove', { cue: ['Fingers on the brows, lift gently', 'ভ্রুতে আঙুল, আলতো তুলুন'] }], 'face-cheek-lift': ['faceHold', { cue: ['Smile wide, lift the cheeks', 'চওড়া হাসি, গাল ওপরে'] }],
+  'face-cheek-puff': ['faceHold', { cue: ['Puff air from cheek to cheek', 'এক গাল থেকে অন্য গালে বাতাস'] }], 'face-eye-palming': ['faceMove', { ms: 4000, cue: ['Warm palms over closed eyes', 'বন্ধ চোখে উষ্ণ তালু'] }],
+  'face-fish': ['faceHold', { cue: ['Suck in the cheeks, hold', 'গাল ভেতরে টানুন, ধরে রাখুন'] }], 'face-forehead-smooth': ['faceMove', { cue: ['Smooth the forehead outward', 'কপাল বাইরের দিকে মসৃণ করুন'] }],
+  'face-jaw-massage': ['faceMove', { cue: ['Small circles along the jaw', 'চোয়ালে ছোট বৃত্ত'] }], 'face-jaw-release': ['faceHold', { cue: ['Let the jaw hang loose', 'চোয়াল ঢিলা ছেড়ে দিন'] }],
+  'face-lion': ['faceHold', { cue: ['Eyes wide, tongue out, breathe out', 'চোখ বড়, জিভ বের, শ্বাস ছাড়ুন'] }], 'face-neck-lift': ['faceHold', { tilt: 14, cue: ['Look up, push the lower lip up', 'ওপরে তাকান, নিচের ঠোঁট ওপরে'] }],
+  'face-neck-stretch': ['neck'], 'face-smile-hold': ['faceHold', { cue: ['Smile and hold 10 seconds', 'হেসে ১০ সেকেন্ড ধরে রাখুন'] }], 'face-temple-massage': ['faceMove', { cue: ['Slow circles at the temples', 'কপালের পাশে ধীরে বৃত্ত'] }],
+  'face-tongue-press': ['faceHold', { tilt: 6, cue: ['Press the tongue to the roof of the mouth', 'জিভ তালুতে চাপুন'] }],
+  'skin-cleanse': ['skin', { cue: ['Gentle circles with a mild cleanser, rinse', 'হালকা ক্লিনজারে আলতো বৃত্ত, ধুয়ে ফেলুন'] }], 'skin-night-cleanse': ['skin', { cue: ['Wash off the day before bed', 'ঘুমের আগে দিনের ময়লা ধুয়ে ফেলুন'] }],
+  'skin-moisturise': ['skin', { cue: ['Pat in a little moisturiser', 'অল্প ময়েশ্চারাইজার আলতো লাগান'] }], 'skin-sunscreen': ['skin', { cue: ['Two finger lengths of sunscreen', 'দুই আঙুল সমান সানস্ক্রিন'] }],
+  'skin-lip-care': ['skin', { cue: ['A thin layer of lip balm', 'পাতলা করে লিপ বাম'] }], 'skin-water-check': ['dua', { seated: false, cue: ['Drink a glass of water', 'এক গ্লাস পানি পান করুন'] }],
+});
+/** Kind fallback so a new item added in admin still gets a demo instead of a bare timer. */
+const KIND_FALLBACK: Record<string, [string, any?]> = { PRAYER: ['dua'], BREATHING: ['meditate'], FACE: ['faceHold'], RECOVERY: ['breathe'], STRETCH: ['stretch'], KIDS: ['dance'], EXERCISE: ['march'] };
+
 /** Build the animation row for one activity item. Unknown slugs fall back to a gentle march so no step is a bare timer. */
 export function animationFor(slug: string, kind: string, formCue?: { en: string; bn: string } | null) {
-  const [name, opts] = MAP[slug] ?? ['march', {}];
+  const [name, opts] = MAP[slug] ?? (slug.startsWith('dhikr-') ? D(['Count on the fingers, calm and slow', 'আঙুলে গুনে, শান্তভাবে ধীরে']) : undefined) ?? KIND_FALLBACK[kind] ?? ['march', {}];
   const anim = A[name](opts ?? {});
   if (kind === 'KIDS') anim.character = 'kid';
   // The item's own form cue shows on the hardest frame.

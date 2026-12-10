@@ -17,6 +17,8 @@ enum Role {
   REVIEWER_FAITH
   PRODUCT_ADMIN
   FINANCE_ADMIN
+  /// Phase 4 (M39): can open the QA & Verify center and time-travel test accounts; nothing else in admin
+  QA_TESTER
 }
 
 enum PlanCode {
@@ -112,6 +114,16 @@ model User {
   recoveryUntil     DateTime? @db.Date
   activityState     String    @default("ACTIVE")
   lastReengageAt    DateTime?
+  // Phase 4 (all additive)
+  /// QA center time travel: this test account's "today" is shifted by this many days (0 for everyone else)
+  qaDayOffset       Int       @default(0)
+  /// Friend-example messages switched off by this person; after two, examples go anonymous for 14 days
+  exampleDismissals Int       @default(0)
+  exampleAnonUntil  DateTime?
+  /// Faith items appear on share cards only when the person turns this on (Phase 2 Part 21.19)
+  shareFaith        Boolean   @default(false)
+  /// Per-prayer alerts: { fajr: { mode: ADHAN|VIBRATE|SILENT|OFF, offset: -10..30 }, ..., extras: [TAHAJJUD, DUHA, ISHRAQ] }
+  prayerAlerts      Json      @default("{}")
 
   profile  Profile?
   sessions Session[]
@@ -177,6 +189,8 @@ model TaskTemplate {
   isCore         Boolean   @default(false)
   isPublished    Boolean   @default(true)
   sortOrder      Int       @default(0)
+  /// Phase 4: the one-tap "why" card for tasks made from this template { en, bn } (falls back to the category line)
+  why            Json?
 }
 
 model UserTask {
@@ -1577,6 +1591,8 @@ model ShareCard {
   userId    String
   type      String
   theme     String    @default("light")
+  /// Phase 4: which of the three headline variants was used (A/B in the share funnel)
+  variant   Int       @default(0)
   payload   Json
   createdAt DateTime  @default(now())
   deletedAt DateTime?
@@ -1616,6 +1632,17 @@ model PoseAnimation {
   character     String    @default("adult")
   mediaUrl      String?
   mediaKind     String?
+  /// Phase 4 Part 3.1: a video link (YouTube, Vimeo or direct MP4) with the part to play, its source and permission note
+  linkUrl       String?
+  linkStart     Int?
+  linkEnd       Int?
+  linkSource    String?
+  linkLicense   String?
+  /// null = not checked yet, true = reachable at the last nightly check, false = broken or private
+  linkOk        Boolean?
+  linkCheckedAt DateTime?
+  /// Which how-to media plays first: VIDEO (uploaded), POSE, LINK or STILLS. null = uploaded video, then pose, then link.
+  preferred     String?
   reviewedById  String?
   reviewedAt    DateTime?
   updatedAt     DateTime  @updatedAt
@@ -2927,4 +2954,46 @@ model UiLocale {
   reviewedBy  String?
   reviewedAt  DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+// ---- Phase 4 (M39-M44): gap fixes, hadith collection, QA & Verify center ----------------------------------------------------
+
+/// Daily hadith and the searchable collection (Phase 2 Part 7.5). Shown with a "pending review" note until a faith reviewer approves.
+model Hadith {
+  id          String        @id
+  collection  String
+  number      String
+  arabic      String?
+  text        Json
+  narrator    Json?
+  grade       String        @default("SAHIH")
+  topic       String        @default("GENERAL")
+  status      ContentStatus @default(PUBLISHED)
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  sortOrder   Int           @default(0)
+}
+
+/// The owner's own mark and comment per requirement (QA center requirements board, Phase 4 Part 5.1).
+model QaMark {
+  reqId     String   @id
+  mark      String?
+  comment   String?
+  byId      String?
+  updatedAt DateTime @updatedAt
+}
+
+/// A recorded QA run: time travel, jobs run now, premium grants, probes, seeding. Its timeline is what the owner reads.
+model QaRun {
+  id       String   @id @default(cuid())
+  kind     String
+  userId   String?
+  byId     String?
+  input    Json     @default("{}")
+  timeline Json     @default("[]")
+  ok       Boolean  @default(true)
+  reqIds   String[] @default([])
+  at       DateTime @default(now())
+
+  @@index([at])
 }
