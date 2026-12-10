@@ -21,6 +21,11 @@
 	<string>DayScore takes a photo when a task asks for a photo to show it is done.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>DayScore lets you pick a photo to show a task is done.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>DayScore uses your location during a run to measure distance and pace.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

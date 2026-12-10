@@ -209,13 +209,23 @@ export class GuidedController {
     return { ...row, date, earned };
   }
 
-  @Feature('fitness.run') @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string }) {
+  /** A tracked walk or run. Distance comes from GPS (outdoor) or steps x stride (indoor); there is no manual distance.
+   *  A session of 10+ minutes ticks today's walk/run task by itself. */
+  @Feature('fitness.run') @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string; mode?: 'OUTDOOR' | 'INDOOR'; steps?: number }) {
     need(b, 'durationSec', 'distanceM');
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
-    const km = b.distanceM / 1000;
-    const row = await this.db.runSession.create({ data: { userId: uid, date: toDate(b.date ?? (await this.p2.today(uid))), durationSec: Math.round(b.durationSec), distanceM: Math.round(b.distanceM), avgPaceSec: km > 0 ? Math.round(b.durationSec / km) : 0, route: (b.route ?? undefined) as any, splits: b.splits ?? [], planCode: b.planCode, caloriesEst: hp?.weightKg ? Math.round(km * hp.weightKg) : null } });
+    const km = Math.max(0, b.distanceM) / 1000;
+    const today = await this.p2.today(uid);
+    const date = b.date ?? today;
+    const row = await this.db.runSession.create({ data: { userId: uid, date: toDate(date), durationSec: Math.round(b.durationSec), distanceM: Math.round(Math.max(0, b.distanceM)), avgPaceSec: km > 0 ? Math.round(b.durationSec / km) : 0, route: (b.mode === 'INDOOR' ? undefined : b.route ?? undefined) as any, splits: b.splits ?? [], planCode: b.planCode ?? (b.mode === 'INDOOR' ? 'INDOOR' : null), caloriesEst: hp?.weightKg ? Math.round(km * hp.weightKg) : null } });
     const earned = km >= 5 ? await this.p2.award(uid, ['RUN_5K']) : [];
-    return { ...row, earned };
+    let completed: string | null = null;
+    if (b.durationSec >= 600 && date === today) {
+      const tasks = await this.days.tasks(uid, date);
+      const t = tasks.find((x: any) => x.status === 'PENDING' && x.category === 'FITNESS' && /walk|run|jog|হাঁট|দৌড়/i.test(`${x.templateId ?? ''} ${x.title?.en ?? ''} ${x.title?.bn ?? ''}`));
+      if (t) { await this.days.log(uid, t.id, date, 'DONE'); completed = t.id; }
+    }
+    return { ...row, earned, completed };
   }
 
   @Feature('fitness.gym') @Get('gym/exercises') gymExercises() { return this.db.gymExercise.findMany({ orderBy: [{ muscleGroup: 'asc' }, { slug: 'asc' }] }); }
@@ -288,6 +298,12 @@ export class GuidedController {
       const row = await this.db.userMilestone.upsert({ where: { userId_ruleCode_key: { userId: uid, ruleCode: r.code, key: m.key } }, create: { userId: uid, ruleCode: r.code, key: m.key, target: m.target, reason: { base }, progress: m.progress, status, reachedAt: status === 'REACHED' ? new Date() : null }, update: { progress: m.progress, status, ...(status === 'REACHED' ? { reachedAt: new Date() } : {}) } });
       out.push({ ...row, title: r.title, icon: r.icon, type: r.type, copy: fill(copy, m.vars) });
     }
-    return { baseline: base, milestones: out };
+    // 5.5: the path also shows steps already reached, oldest first, so people see how far they came.
+    const seen = new Set(out.map((m: any) => m.id));
+    const ruleMap = new Map((await this.db.milestoneRule.findMany()).map((r: any) => [r.code, r]));
+    const reached = (await this.db.userMilestone.findMany({ where: { userId: uid, status: 'REACHED' }, orderBy: { reachedAt: 'asc' }, take: 30 }))
+      .filter((m) => !seen.has(m.id) && ruleMap.has(m.ruleCode) && !(m.ruleCode === 'WEIGHT_STEP' && (hp?.edFlag || hp?.ageBand === 'UNDER_18')))
+      .map((m) => ({ ...m, title: (ruleMap.get(m.ruleCode) as any).title, icon: (ruleMap.get(m.ruleCode) as any).icon, type: (ruleMap.get(m.ruleCode) as any).type }));
+    return { baseline: base, milestones: out, reached };
   }
 }

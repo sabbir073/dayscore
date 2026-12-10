@@ -86,7 +86,6 @@ Future<void> updateScoreWidget(Map home) async {
   } catch (_) {}
 }
 
-num num0(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
 
 /// 21.16: the Play Store passes "code=XXXX" from the invite link. It is read once, kept, and redeemed after sign-in.
 Future<void> applyReferrer(Api api, SharedPreferences prefs) async {

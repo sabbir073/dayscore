@@ -197,7 +197,7 @@ export class SocialController {
       const mine = tasks.filter((t) => t.userId === m.userId);
       const week = [...out.get(m.userId)!.values()];
       return {
-        ...who(users.get(m.userId)!), role: m.role, me: m.userId === uid, buddy: me.buddyId === m.userId, today: day.pct, full: day.full,
+        ...who(users.get(m.userId)!), role: m.role, me: m.userId === uid, buddy: me.buddyId === m.userId, askedMe: m.buddyRequestTo === uid, asked: me.buddyRequestTo === m.userId, today: day.pct, full: day.full,
         week: Math.round(week.reduce((s, x) => s + x.pct, 0) / week.length),
         blocks: Object.fromEntries(mine.filter((t) => t.planBlockId).map((t) => [t.planBlockId, day.done.has(t.id)])),
         adjusted: mine.some((t) => t.adjusted) && m.userId === uid ? mine.filter((t) => t.adjusted).map((t) => ({ block: t.planBlockId, ...(t.adjusted as object) })) : undefined,

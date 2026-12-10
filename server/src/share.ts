@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -77,6 +77,18 @@ export class ShareController {
     // 21.10: a pre-filled caption the user can edit before sharing. 21.11: sharing gives no points or rewards.
     const caption = { en: `${fill(h?.en)} ${url}`.trim(), bn: `${bnDigits(fill(h?.bn))} ${url}`.trim() };
     return { id: card.id, url, image: `${url}/og.png`, caption, invite: u.inviteCode ? `${base}/v1/i/${u.inviteCode}` : null };
+  }
+
+  /** What the share studio needs: themes (premium ones locked on Free), the three headlines for this type, and the faith opt-in. */
+  @Feature('growth.shareCards') @Get('share/options') async options(@Uid() uid: string, @Query('type') type?: string) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: uid }, select: { plan: true, shareFaith: true } });
+    const tpl = type ? await this.db.shareCardTemplate.findFirst({ where: { type, active: true } }) : null;
+    return { themes: Object.entries(THEMES).map(([id, t]) => ({ id, ...t, locked: !!t.premium && u.plan === 'FREE' })), headlines: (tpl?.headlines as L[]) ?? [], shareFaith: u.shareFaith };
+  }
+  /** 21.19: faith items (prayers) appear on cards only after the user turns this on. */
+  @Feature('growth.shareCards') @Put('me/share-faith') async setFaith(@Uid() uid: string, @Body() b: { on: boolean }) {
+    await this.db.user.update({ where: { id: uid }, data: { shareFaith: !!b.on } });
+    return { shareFaith: !!b.on };
   }
 
   @Feature('growth.shareCards') @Get('share/cards') mine(@Uid() uid: string) {

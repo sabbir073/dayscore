@@ -1,5 +1,7 @@
 import 'package:share_plus/share_plus.dart';
 
+import '../screens/p4.dart' show shareStudio;
+
 import 'kit.dart';
 
 /// Shared pieces for the Phase 2 screens.
@@ -96,15 +98,8 @@ Future<void> shareLink(WidgetRef ref, String text, String url, {String? cardId, 
   await SharePlus.instance.share(ShareParams(text: '$text\n$url'));
 }
 
-/// Makes a share card on the server (so the link has a preview) and opens the share sheet.
-Future<void> shareCard(BuildContext context, WidgetRef ref, String type, Map<String, dynamic> payload, String text) async {
-  try {
-    final r = await ref.api.post('/share/cards', {'type': type, 'payload': payload}) as Map;
-    await shareLink(ref, text, r['url'], cardId: r['id']);
-  } catch (e) {
-    if (context.mounted) toast(context, e.toString());
-  }
-}
+/// Makes a share card on the server (theme, headline, caption, picture) and opens the share sheet.
+Future<void> shareCard(BuildContext context, WidgetRef ref, String type, Map<String, dynamic> payload, String text) => shareStudio(context, ref, type, payload, text);
 
 String minSec(int s) => '${n(s ~/ 60)}:${n((s % 60).toString().padLeft(2, '0'))}';
 

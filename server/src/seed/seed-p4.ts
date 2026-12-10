@@ -58,6 +58,15 @@ const learnChecks: Record<string, { q: [string, string]; options: [string, strin
   'salah-asr-learn': [{ q: ['How many fard rak’ahs are in Asr?', 'আসরের ফরজ নামাজ কত রাকাত?'], options: [['Two', 'দুই'], ['Four', 'চার'], ['Three', 'তিন']], answer: 1 }],
   'salah-maghrib-learn': [{ q: ['How many fard rak’ahs are in Maghrib?', 'মাগরিবের ফরজ নামাজ কত রাকাত?'], options: [['Two', 'দুই'], ['Three', 'তিন'], ['Four', 'চার']], answer: 1 }],
   'salah-isha-learn': [{ q: ['What do you say in sujud?', 'সিজদায় কী বলবেন?'], options: [['Subhana Rabbiyal A’la', 'সুবহানা রব্বিয়াল আলা'], ['Sami Allahu liman hamidah', 'সামিআল্লাহু লিমান হামিদাহ'], ['Assalamu alaikum', 'আসসালামু আলাইকুম']], answer: 0 }],
+  // Article check questions (7.18), keyed by article id.
+  'isl-salah-focus': [{ q: ['Where should you look during salah?', 'নামাজে কোথায় তাকাবেন?'], options: [['At the place of sujud', 'সিজদার জায়গায়'], ['At the ceiling', 'ছাদের দিকে'], ['Around the room', 'চারদিকে']], answer: 0 }],
+  'isl-wudu-basics': [{ q: ['Which is an obligatory part of wudu?', 'ওযুর ফরজ অংশ কোনটি?'], options: [['Rinsing the nose', 'নাকে পানি দেওয়া'], ['Washing the face', 'মুখ ধোয়া'], ['Saying the shahada after', 'পরে কালিমা পড়া']], answer: 1 }],
+  'isl-dhikr-daily': [{ q: ['Which phrases are “light on the tongue, heavy on the scale”?', 'কোন বাক্য “জিহ্বায় হালকা, পাল্লায় ভারী”?'], options: [['SubhanAllahi wa bihamdihi, SubhanAllahil Azim', 'সুবহানাল্লাহি ওয়া বিহামদিহি, সুবহানাল্লাহিল আযীম'], ['Bismillah only', 'শুধু বিসমিল্লাহ'], ['Assalamu alaikum', 'আসসালামু আলাইকুম']], answer: 0 }],
+  'isl-quran-habit': [{ q: ['Which deeds are most beloved to Allah?', 'আল্লাহর কাছে সবচেয়ে প্রিয় আমল কোনটি?'], options: [['The biggest ones', 'সবচেয়ে বড়গুলো'], ['The most regular, even if small', 'নিয়মিত, যদিও অল্প'], ['Only those in Ramadan', 'শুধু রমজানেরগুলো']], answer: 1 }],
+  'isl-health-body': [{ q: ['What did the Prophet ﷺ say about the body?', 'শরীর নিয়ে নবী ﷺ কী বলেছেন?'], options: [['It has a right over you', 'তোমার ওপর এর হক আছে'], ['It does not matter', 'এটা গুরুত্বহীন'], ['Only the soul counts', 'শুধু আত্মাই গুরুত্বপূর্ণ']], answer: 0 }],
+  'isl-ramadan-ready': [{ q: ['When is it better to exercise in Ramadan?', 'রমজানে কখন ব্যায়াম করা ভালো?'], options: [['Just before iftar, hard', 'ইফতারের ঠিক আগে, কঠিন'], ['Lightly, after iftar', 'হালকা, ইফতারের পরে'], ['Never', 'কখনো না']], answer: 1 }],
+  'isl-character': [{ q: ['Who is truly strong?', 'আসল শক্তিশালী কে?'], options: [['The one who wins fights', 'যে লড়াইয়ে জেতে'], ['The one who controls himself when angry', 'যে রাগের সময় নিজেকে সামলায়'], ['The richest one', 'যে সবচেয়ে ধনী']], answer: 1 }],
+  'isl-money-halal': [{ q: ['What does charity do to wealth?', 'সদকা সম্পদে কী করে?'], options: [['It does not decrease it', 'কমায় না'], ['It halves it', 'অর্ধেক করে'], ['Nothing is said', 'কিছু বলা নেই']], answer: 0 }],
 };
 
 /** 7.2: adhan sounds bundled in the app; the user picks one per prayer, or vibrate, or silent. */
@@ -95,7 +104,11 @@ export async function phase4Content(db: any) {
     else if (over()) await db.appConfig.update({ where: { key }, data: { value } });
   };
   await cfg('whyByCategory', Object.fromEntries(Object.entries(whyByCategory).map(([k, [en, bn]]) => [k, l(en, bn)])));
-  await cfg('learnChecks', Object.fromEntries(Object.entries(learnChecks).map(([k, qs]) => [k, qs.map((q) => ({ q: l(...q.q), options: q.options.map((o) => l(...o)), answer: q.answer }))])));
+  const checks = Object.fromEntries(Object.entries(learnChecks).map(([k, qs]) => [k, qs.map((q) => ({ q: l(...q.q), options: q.options.map((o) => l(...o)), answer: q.answer }))]));
+  const oldChecks = await db.appConfig.findUnique({ where: { key: 'learnChecks' } });
+  // New keys are added to an existing config without touching what the admin edited.
+  if (oldChecks && !over()) await db.appConfig.update({ where: { key: 'learnChecks' }, data: { value: { ...checks, ...(oldChecks.value as object) } } });
+  else await cfg('learnChecks', checks);
   await cfg('prayerAlerts', prayerAlerts);
   // 21.1: six card types. MILESTONE and BADGE join the four from Phase 2, each with three headline variants (21.6).
   for (const [type, hs] of [

@@ -3,6 +3,7 @@ import '../core/native.dart';
 import '../core/p4.dart' show updateScoreWidget;
 import '../ui/ads.dart';
 import '../ui/kit.dart';
+import '../ui/more.dart' show shareCard;
 import 'tasks.dart';
 import 'cycle.dart';
 import 'meds.dart' show RefillTile;
@@ -296,6 +297,15 @@ class ScoreScreen extends ConsumerWidget {
             Bars([for (final d in last7) (d['score'] ?? 0) / 100], [for (final d in last7) dayShort(parseDay(d['date'])!)]),
           ])),
           Stats([(n(avg7), t('Weekly average', 'সাপ্তাহিক গড়')), (n(best), t('Best day', 'সেরা দিন')), (n(home['streak']), t('Day streak', 'টানা দিন'))]),
+          if (ref.on('growth.shareCards')) Row(children: [
+            Expanded(child: Btn(t('Share today', 'আজকের স্কোর শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'SCORE', {'score': sc.score}, t('My DayScore today: ${sc.score}', 'আজ আমার DayScore: ${sc.score}')))), gap12,
+            Expanded(child: Btn(t('Share my week', 'সপ্তাহ শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.calendarRange, onTap: () {
+              final prev = days.length > 14 ? days.sublist(days.length - 14, days.length - 7) : const [];
+              final pAvg = prev.isEmpty ? 0 : (prev.fold<num>(0, (s, d) => s + (d['score'] ?? 0)) / prev.length).round();
+              final ch = avg7 - pAvg;
+              shareCard(context, ref, 'WEEKLY', {'score': avg7, 'week': avg7, 'change': prev.isEmpty ? '' : '${ch >= 0 ? '+' : ''}$ch'}, t('My week on DayScore: $avg7 average', 'DayScore-এ আমার সপ্তাহ: গড় $avg7'));
+            })),
+          ]),
           if (byCat.isNotEmpty) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
             for (final (i, e) in byCat.entries.indexed) RowTile(catName(e.key), icon: catIcon(e.key), toneIndex: i,
                 sub: t('${e.value.where((x) => x['status'] == 'DONE').length} of ${e.value.length} done', '${n(e.value.length)}টির মধ্যে ${n(e.value.where((x) => x['status'] == 'DONE').length)}টি'),

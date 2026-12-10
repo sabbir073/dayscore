@@ -42,7 +42,6 @@ dependencies:
   timezone: ^0.11.2
   url_launcher: ^6.3.3
   video_player: ^2.14.1
-  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

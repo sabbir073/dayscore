@@ -65,7 +65,7 @@ class RoutineTemplatesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Load('/routine-templates', (rows) {
         final list = rows as List;
         return Screen(back: true, title: t('Daily routines', 'দৈনিক রুটিন'), sub: t('Ready-made mornings, evenings and workdays.', 'তৈরি সকাল, সন্ধ্যা ও কর্মদিবস।'), actionIcon: LucideIcons.sparkles, onAction: () => _quiz(context, ref), children: [
-          Box(color: context.ds.primarySoft, onTap: () => _quiz(context, ref), child: Row(children: [const Icon(LucideIcons.sparkles), gap12, Expanded(child: Tx(t('Not sure? Answer 3 quick questions.', 'নিশ্চিত নন? ৩টি ছোট প্রশ্নের উত্তর দিন।'), (ty) => ty.label))])),
+          Box(color: context.ds.primarySoft, onTap: () => _quiz(context, ref), child: Row(children: [const Icon(LucideIcons.sparkles), gap12, Expanded(child: Tx(t('Not sure? Answer 10 quick questions.', 'নিশ্চিত নন? ১০টি ছোট প্রশ্নের উত্তর দিন।'), (ty) => ty.label))])),
           for (final x in list) _TemplateCard(x),
         ]);
       });
@@ -73,9 +73,11 @@ class RoutineTemplatesScreen extends ConsumerWidget {
   Future<void> _quiz(BuildContext context, WidgetRef ref) async {
     final qs = (ref.read(configProvider).value?['routineQuiz'] as List?) ?? const [];
     final answers = <String>[];
-    for (final q in qs) {
+    for (final (qi, q) in qs.indexed) {
       if (!context.mounted) return;
       final a = await sheet<String>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Tx(t('Question ${qi + 1} of ${qs.length}', 'প্রশ্ন ${n(qi + 1)} / ${n(qs.length)}'), (ty) => ty.caption, color: c.ds.text2), gap4,
+            Bar((qi + 1) / qs.length), gap12,
             Tx(lx(q['q']), (ty) => ty.titleM), gap12,
             for (final o in (q['a'] as List)) Padding(padding: const EdgeInsets.only(bottom: 8), child: Btn(lx(o[0]), kind: BtnKind.soft, onTap: () => Navigator.pop(c, o[1] as String))),
           ]));
@@ -432,7 +434,7 @@ class ProgressScreen extends ConsumerWidget {
               Expanded(child: Bar(num0(a['done']) / top, color: tone(context, i).$2)), gap8, Tx(n(a['done']), (ty) => ty.label),
             ])),
           ])),
-          Btn(t('Share my progress', 'অগ্রগতি শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'STREAK', {'streak': p['streak'], 'score': p['avgScore']}, t('${p['streak']} days in a row on DayScore!', 'DayScore-এ টানা ${n(p['streak'])} দিন!'))),
+          Btn(t('Share my progress', 'অগ্রগতি শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'STREAK', {'streak': p['streak'], 'days': p['streak'], 'score': p['avgScore']}, t('${p['streak']} days in a row on DayScore!', 'DayScore-এ টানা ${n(p['streak'])} দিন!'))),
           const AdBanner('PROGRESS_NATIVE'),
         ]);
       });
