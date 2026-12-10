@@ -58,3 +58,12 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--muted); } tr
 .err { color: var(--danger); font-size: 13px; font-weight: 600; margin: 8px 0; }
 .toggle { width: 44px; height: 26px; border-radius: 999px; border: 0; background: var(--strong); position: relative; cursor: pointer; flex: none; } .toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
 .toggle.on { background: var(--accent); } .toggle.on::after { left: 21px; }
+/* Phase 3: feature tree, switches, search */
+.note.bad { background: var(--danger-soft); }
+.search { display: flex; align-items: center; gap: 8px; } .search .input { flex: 1; }
+.ftree { padding: 8px 0; } .frow { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); } .frow:hover { background: var(--muted); }
+.switch { width: 40px; height: 22px; border-radius: 999px; border: 0; background: var(--border); position: relative; cursor: pointer; flex: none; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch.on { background: var(--ok); } .switch.on i { left: 21px; }
+.bar { height: 8px; border-radius: 999px; background: var(--muted); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--primary); }
+h3 { font-size: 15px; }

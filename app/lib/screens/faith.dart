@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:adhan_dart/adhan_dart.dart';
 
 import '../ui/kit.dart';
+import 'faith3.dart';
 import '../ui/more.dart' show ReviewNote;
 import 'faith2.dart' show RamadanCard;
 import 'home.dart' show logTask;
@@ -69,10 +70,12 @@ class FaithScreen extends ConsumerWidget {
             Tx(daily['reference'] ?? '', (ty) => ty.caption, color: ds.brand),
           ])),
           const RamadanCard(),
+          if (ref.on('faith.qadaPrayer')) const QadaCard(),
           Grid2([
             for (final (i, x) in [(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'), (LucideIcons.circleDot, t('Dhikr counter', 'জিকির কাউন্টার'), '/dhikr'),
               (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'),
               (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas'), (LucideIcons.bookOpen, t('Daily verse', 'আজকের আয়াত'), '/verse'),
+              if (ref.routeShown('/hajj-umrah')) (LucideIcons.mapPin, t('Hajj & Umrah', 'হজ ও উমরাহ'), '/hajj-umrah'), if (ref.routeShown('/qada')) (LucideIcons.history, t('Qada prayers', 'কাজা নামাজ'), '/qada'),
               if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.settings, t('Prayer settings', 'নামাজের সেটিংস'), '/prayer-settings'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection')].indexed)
               Box(pad: const EdgeInsets.all(12), radius: 16, onTap: () => context.push(x.$3), child: Row(children: [IconBadge(x.$1, size: 36, bg: tone(context, i).$1, fg: tone(context, i).$2), gap8, Expanded(child: Tx(x.$2, (ty) => ty.label, max: 2))])),
           ]),

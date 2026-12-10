@@ -1,21 +1,11 @@
+import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { L, Public, Uid, addDays, dstr, need, pick, toDate } from './common';
+import { Feature } from './features';
 import { Db } from './db';
 import { P2 } from './p2';
 
-/** Medicines and diet restrictions are encrypted at rest (AES-256-GCM). */
-const KEY = createHash('sha256').update(process.env.HEALTH_KEY ?? process.env.JWT_SECRET ?? 'dev-only-health-key').digest();
-const enc = (s?: string | null) => {
-  if (!s) return null;
-  const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', KEY, iv);
-  const out = Buffer.concat([c.update(s, 'utf8'), c.final()]);
-  return [iv, c.getAuthTag(), out].map((b) => b.toString('base64')).join('.');
-};
-const dec = (s?: string | null) => {
-  if (!s) return '';
-  try { const [iv, tag, body] = s.split('.').map((x) => Buffer.from(x, 'base64')); const d = createDecipheriv('aes-256-gcm', KEY, iv); d.setAuthTag(tag); return Buffer.concat([d.update(body), d.final()]).toString('utf8'); } catch { return ''; }
-};
+import { dec, enc } from './sealed';
 const AGE: Record<string, number> = { UNDER_18: 15, '18_29': 24, '30_44': 37, '45_59': 52, '60_PLUS': 67 };
 const ACT: Record<string, number> = { SEDENTARY: 1.2, LIGHT: 1.375, MODERATE: 1.55, ACTIVE: 1.725 };
 const LEVEL = ['GREEN', 'AMBER', 'RED'];
@@ -26,26 +16,26 @@ export class HealthController2 {
   constructor(private db: Db, private p2: P2) {}
 
   // ---- Health profile (Part 18.1-18.2) -------------------------------------------------------------------------------------
-  @Get('health/profile') async profile(@Uid() uid: string) {
+  @Feature('health.profile') @Get('health/profile') async profile(@Uid() uid: string) {
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
     const cfg = await this.db.appConfig.findUnique({ where: { key: 'conditions' } });
     const { medicinesEnc, restrictionsEnc, ...rest } = hp ?? ({} as any);
     return { profile: hp ? { ...rest, medicines: dec(medicinesEnc), restrictions: dec(restrictionsEnc) } : null, conditions: cfg?.value ?? [] };
   }
 
-  @Put('health/profile') async save(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('health.profile') @Put('health/profile') async save(@Uid() uid: string, @Body() b: Record<string, any>) {
     if (!b.consent && !(await this.db.healthProfile.findUnique({ where: { userId: uid } }))?.consentAt) throw new BadRequestException('Please agree to store health details first');
     const d: any = pick(b, ['ageBand', 'sex', 'heightCm', 'weightKg', 'pregnancy', 'conditions', 'allergies', 'smoking', 'canFast', 'activity', 'goal', 'edFlag']);
     if (b.medicines !== undefined) d.medicinesEnc = enc(String(b.medicines).slice(0, 1000));
     if (b.restrictions !== undefined) d.restrictionsEnc = enc(String(b.restrictions).slice(0, 1000));
-    if (b.consent) d.consentAt = new Date();
+    if (b.consent) { d.consentAt = new Date(); await logConsent(this.db, uid, 'HEALTH', true); }
     if (d.weightKg && (d.weightKg < 20 || d.weightKg > 300)) throw new BadRequestException('Check the weight');
     await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, ...d }, update: d });
     if (d.weightKg) await this.db.vitalLog.create({ data: { userId: uid, date: toDate(await this.p2.today(uid)), kind: 'WEIGHT', value: Number(d.weightKg) } });
     return this.profile(uid);
   }
 
-  @Delete('health/profile') async wipe(@Uid() uid: string) {
+  @Feature('health.profile') @Delete('health/profile') async wipe(@Uid() uid: string) {
     await this.db.healthProfile.deleteMany({ where: { userId: uid } });
     await this.db.vitalLog.deleteMany({ where: { userId: uid } });
     await this.db.planDecision.deleteMany({ where: { userId: uid } });
@@ -53,14 +43,14 @@ export class HealthController2 {
   }
 
   /** Feeling unwell: the day turns gentle (no exercise prompts) until it is switched off. */
-  @Post('health/sick') async sick(@Uid() uid: string, @Body() b: { sick: boolean }) {
+  @Feature('health.sickMode') @Post('health/sick') async sick(@Uid() uid: string, @Body() b: { sick: boolean }) {
     const data = { sick: !!b.sick, sickSince: b.sick ? new Date() : null };
     await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, ...data }, update: data });
     return { ok: true, ...data };
   }
 
   /** Today's safe-personalisation summary from the condition rules. Rules not yet reviewed say so. */
-  @Get('health/plan') async plan(@Uid() uid: string) {
+  @Feature('health.conditionRules') @Get('health/plan') async plan(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const { hp, set } = await this.p2.conditions(uid);
     const rules = await this.db.conditionRule.findMany({ where: { condition: { in: [...set] } } });
@@ -80,14 +70,14 @@ export class HealthController2 {
     return summary;
   }
 
-  @Public() @Get('safety') async safety() { return (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {}; }
+  @Public() @Feature('core.safety') @Get('safety') async safety() { return (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {}; }
 
-  @Get('health/children') children(@Uid() uid: string) { return this.db.childProfile.findMany({ where: { parentUserId: uid }, orderBy: { createdAt: 'asc' } }); }
-  @Post('health/children') addChild(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('kids.profiles') @Get('health/children') children(@Uid() uid: string) { return this.db.childProfile.findMany({ where: { parentUserId: uid }, orderBy: { createdAt: 'asc' } }); }
+  @Feature('kids.profiles') @Post('health/children') addChild(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'name', 'birthYear');
     return this.db.childProfile.create({ data: { parentUserId: uid, name: String(b.name).slice(0, 40), birthYear: Number(b.birthYear), conditions: b.conditions ?? [] } });
   }
-  @Patch('health/children/:id') async editChild(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+  @Feature('kids.profiles') @Patch('health/children/:id') async editChild(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     const c = await this.db.childProfile.findFirst({ where: { id, parentUserId: uid } });
     if (!c) throw new NotFoundException('Not found');
     const d: any = pick(b, ['name', 'birthYear', 'conditions']);
@@ -95,11 +85,11 @@ export class HealthController2 {
     if (b.weightKg) d.weights = [...(c.weights as any[]), { date: new Date().toISOString().slice(0, 10), kg: Number(b.weightKg) }];
     return this.db.childProfile.update({ where: { id }, data: d });
   }
-  @Delete('health/children/:id') async delChild(@Uid() uid: string, @Param('id') id: string) { await this.db.childProfile.deleteMany({ where: { id, parentUserId: uid } }); return { ok: true }; }
+  @Feature('kids.profiles') @Delete('health/children/:id') async delChild(@Uid() uid: string, @Param('id') id: string) { await this.db.childProfile.deleteMany({ where: { id, parentUserId: uid } }); return { ok: true }; }
 
   // ---- Nutrition (Part 9, 10) ------------------------------------------------------------------------------------------------
   /** Daily energy target. Hidden for under-18s, pregnancy and anyone who flagged an eating-disorder history. */
-  @Get('nutrition/target') async target(@Uid() uid: string) {
+  @Feature('food.energyTarget') @Get('nutrition/target') async target(@Uid() uid: string) {
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
     if (!hp || !hp.weightKg || !hp.heightCm || !hp.ageBand || !hp.sex) return { hidden: true, reason: 'MISSING' };
     if (hp.edFlag) return { hidden: true, reason: 'ED' };
@@ -117,16 +107,16 @@ export class HealthController2 {
     return { hidden: false, kcal: k, tdee: Math.round(tdee), protein: Math.round(hp.weightKg * 0.8), bmi: Math.round((hp.weightKg / (hp.heightCm / 100) ** 2) * 10) / 10, goal: hp.goal, floor };
   }
 
-  @Get('foods') foods(@Query('q') q?: string, @Query('group') group?: string) {
+  @Feature('food.library') @Get('foods') foods(@Query('q') q?: string, @Query('group') group?: string) {
     return this.db.foodItem.findMany({
       where: { status: 'PUBLISHED', ...(group ? { group } : {}), ...(q ? { OR: [{ id: { contains: q.toLowerCase() } }, { synonyms: { has: q.toLowerCase() } }, { name: { path: ['en'], string_contains: q } }, { name: { path: ['bn'], string_contains: q } }] } : {}) },
       orderBy: { id: 'asc' }, take: q || group ? 300 : 120,
     });
   }
-  @Get('dishes') dishes() { return this.db.dish.findMany({ where: { status: 'PUBLISHED' }, orderBy: { id: 'asc' } }); }
+  @Feature('food.library') @Get('dishes') dishes() { return this.db.dish.findMany({ where: { status: 'PUBLISHED' }, orderBy: { id: 'asc' } }); }
 
   /** A food with plain reasons why it suits (or does not suit) this person's conditions. */
-  @Get('foods/:id') async food(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('food.library') @Get('foods/:id') async food(@Uid() uid: string, @Param('id') id: string) {
     const f = await this.db.foodItem.findUnique({ where: { id } });
     if (!f) throw new NotFoundException('Food not found');
     const { set } = await this.p2.conditions(uid);
@@ -140,11 +130,11 @@ export class HealthController2 {
     const logs = await this.db.foodLog.findMany({ where: { userId: uid, date: toDate(date) }, orderBy: { createdAt: 'asc' } });
     return { logs: logs.map((x) => ({ ...x, date: dstr(x.date) })), kcal: logs.reduce((s, x) => s + x.kcal, 0) };
   }
-  @Get('food-log') async foodLog(@Uid() uid: string, @Query('date') date?: string) {
+  @Feature('food.log') @Get('food-log') async foodLog(@Uid() uid: string, @Query('date') date?: string) {
     const d = date ?? (await this.p2.today(uid));
     return { date: d, ...(await this.dayKcal(uid, d)), target: await this.target(uid) };
   }
-  @Post('food-log') async logFood(@Uid() uid: string, @Body() b: { foodItemId?: string; dishId?: string; title?: string; grams: number; slot?: string; date?: string }) {
+  @Feature('food.log') @Post('food-log') async logFood(@Uid() uid: string, @Body() b: { foodItemId?: string; dishId?: string; title?: string; grams: number; slot?: string; date?: string }) {
     const grams = Math.max(1, Math.min(3000, Math.round(Number(b.grams))));
     let per = 0; let title = b.title ?? '';
     if (b.foodItemId) { const f = await this.db.foodItem.findUnique({ where: { id: b.foodItemId } }); if (!f) throw new NotFoundException('Food not found'); per = (f.per100g as any).kcal ?? 0; title ||= (f.name as L).en; }
@@ -156,10 +146,10 @@ export class HealthController2 {
     const earned = days.length >= 7 ? await this.p2.award(uid, ['FOOD_LOG_7']) : [];
     return { ...row, date, earned };
   }
-  @Delete('food-log/:id') async unlog(@Uid() uid: string, @Param('id') id: string) { await this.db.foodLog.deleteMany({ where: { id, userId: uid } }); return { ok: true }; }
+  @Feature('food.log') @Delete('food-log/:id') async unlog(@Uid() uid: string, @Param('id') id: string) { await this.db.foodLog.deleteMany({ where: { id, userId: uid } }); return { ok: true }; }
 
   /** Builds a simple day of Bangladeshi meals near the energy target, avoiding foods that do not suit the person. */
-  @Post('nutrition/plan') async makePlan(@Uid() uid: string, @Body() b: { date?: string }) {
+  @Feature('food.planGenerate') @Post('nutrition/plan') async makePlan(@Uid() uid: string, @Body() b: { date?: string }) {
     const date = b.date ?? addDays(await this.p2.today(uid), 1);
     const t = await this.target(uid);
     const kcal = t.hidden ? 1900 : (t as any).kcal;
@@ -175,7 +165,7 @@ export class HealthController2 {
     }
     return { date, kcal, meals: out.map((m) => ({ ...m, date: dstr(m.date) })), note: t.hidden ? { en: 'Portions are general. Ask your doctor for your own amounts.', bn: 'পরিমাণগুলো সাধারণ। নিজের পরিমাণ ডাক্তারকে জিজ্ঞেস করুন।' } : null };
   }
-  @Post('nutrition/swap') async swap(@Uid() uid: string, @Body() b: { mealId: string }) {
+  @Feature('food.planGenerate') @Post('nutrition/swap') async swap(@Uid() uid: string, @Body() b: { mealId: string }) {
     const m = await this.db.meal.findFirst({ where: { id: b.mealId, userId: uid } });
     if (!m) throw new NotFoundException('Meal not found');
     const pool = (await this.candidates(uid))[m.slot] ?? [];

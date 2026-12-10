@@ -1,0 +1,322 @@
+[
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 20,
+"value": 9.2,
+"pct": 3.0
+},
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 20,
+"value": 14,
+"pct": 97.0
+},
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 20,
+"value": 12.7,
+"pct": 85.0
+},
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 14.3,
+"pct": 3.0
+},
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 23.8,
+"pct": 97.0
+},
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 16,
+"pct": 15.0
+},
+{
+"ind": "wfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 21.1,
+"pct": 85.0
+},
+{
+"ind": "wfa",
+"sex": "female",
+"unit": "month",
+"x": 5,
+"value": 5.5,
+"pct": 3.0
+},
+{
+"ind": "wfa",
+"sex": "female",
+"unit": "month",
+"x": 5,
+"value": 8.7,
+"pct": 97.0
+},
+{
+"ind": "wfa",
+"sex": "female",
+"unit": "month",
+"x": 5,
+"value": 6.1,
+"pct": 15.0
+},
+{
+"ind": "wfa",
+"sex": "female",
+"unit": "month",
+"x": 35,
+"value": 17.6,
+"pct": 97.0
+},
+{
+"ind": "wfa",
+"sex": "female",
+"unit": "month",
+"x": 35,
+"value": 15.7,
+"pct": 85.0
+},
+{
+"ind": "lhfa",
+"sex": "male",
+"unit": "month",
+"x": 4,
+"value": 60,
+"pct": 3.0
+},
+{
+"ind": "lhfa",
+"sex": "male",
+"unit": "month",
+"x": 9,
+"value": 67.7,
+"pct": 3.0
+},
+{
+"ind": "lhfa",
+"sex": "male",
+"unit": "month",
+"x": 9,
+"value": 76.2,
+"pct": 97.0
+},
+{
+"ind": "lhfa",
+"sex": "male",
+"unit": "month",
+"x": 9,
+"value": 69.6,
+"pct": 15.0
+},
+{
+"ind": "lhfa",
+"sex": "female",
+"unit": "month",
+"x": 18,
+"value": 80.7,
+"pct": 50.0
+},
+{
+"ind": "lhfa",
+"sex": "female",
+"unit": "month",
+"x": 18,
+"value": 83.7,
+"pct": 85.0
+},
+{
+"ind": "lhfa",
+"sex": "female",
+"unit": "month",
+"x": 1,
+"value": 53.7,
+"pct": 50.0
+},
+{
+"ind": "lhfa",
+"sex": "female",
+"unit": "month",
+"x": 1,
+"value": 57.4,
+"pct": 97.0
+},
+{
+"ind": "lhfa",
+"sex": "female",
+"unit": "month",
+"x": 1,
+"value": 51.7,
+"pct": 15.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 29,
+"value": 13.7,
+"pct": 3.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 29,
+"value": 15.8,
+"pct": 50.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 29,
+"value": 18.4,
+"pct": 97.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 29,
+"value": 14.6,
+"pct": 15.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 13,
+"pct": 3.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 18.1,
+"pct": 97.0
+},
+{
+"ind": "bfa",
+"sex": "male",
+"unit": "month",
+"x": 60,
+"value": 13.9,
+"pct": 15.0
+},
+{
+"ind": "bfa",
+"sex": "female",
+"unit": "month",
+"x": 50,
+"value": 15.3,
+"pct": 50.0
+},
+{
+"ind": "bfa",
+"sex": "female",
+"unit": "month",
+"x": 26,
+"value": 13.4,
+"pct": 3.0
+},
+{
+"ind": "bfa",
+"sex": "female",
+"unit": "month",
+"x": 26,
+"value": 15.6,
+"pct": 50.0
+},
+{
+"ind": "bfa",
+"sex": "female",
+"unit": "month",
+"x": 26,
+"value": 18.5,
+"pct": 97.0
+},
+{
+"ind": "bfa",
+"sex": "female",
+"unit": "month",
+"x": 26,
+"value": 17.1,
+"pct": 85.0
+},
+{
+"ind": "wfl",
+"sex": "male",
+"unit": "length",
+"x": 56.5,
+"value": 4.3,
+"pct": 3.0
+},
+{
+"ind": "wfl",
+"sex": "male",
+"unit": "length",
+"x": 56.5,
+"value": 5.9,
+"pct": 97.0
+},
+{
+"ind": "wfl",
+"sex": "male",
+"unit": "length",
+"x": 79.5,
+"value": 12.2,
+"pct": 97.0
+},
+{
+"ind": "wfl",
+"sex": "male",
+"unit": "length",
+"x": 79.5,
+"value": 9.5,
+"pct": 15.0
+},
+{
+"ind": "wfl",
+"sex": "female",
+"unit": "length",
+"x": 47.5,
+"value": 2.4,
+"pct": 3.0
+},
+{
+"ind": "wfl",
+"sex": "female",
+"unit": "length",
+"x": 47.5,
+"value": 3.4,
+"pct": 97.0
+},
+{
+"ind": "wfl",
+"sex": "female",
+"unit": "length",
+"x": 47.5,
+"value": 2.6,
+"pct": 15.0
+}
+]

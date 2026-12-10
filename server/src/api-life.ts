@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { L, Uid, addDays, dstr, l, need, pick, toDate } from './common';
+import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
 
@@ -12,7 +13,7 @@ export class LifeController {
 
   // ---- Programs -------------------------------------------------------------------------------------------------
 
-  @Get('programs') async programs(@Uid() uid: string, @Query('category') category?: string) {
+  @Feature('programs.list') @Get('programs') async programs(@Uid() uid: string, @Query('category') category?: string) {
     const [rows, mine] = await Promise.all([
       this.db.program.findMany({ where: { status: 'PUBLISHED', ...(category ? { category: category as any } : {}) }, orderBy: { sortOrder: 'asc' } }),
       this.db.programEnrollment.findMany({ where: { userId: uid, status: { in: ['ACTIVE', 'PAUSED'] } } }),
@@ -25,7 +26,7 @@ export class LifeController {
     const day = Math.min(duration, Math.max(1, Math.round((toDate(today).getTime() - e.startDate.getTime()) / 86_400_000) + 1));
     return { id: e.id, status: e.status, day, of: duration, percent: Math.round((day / duration) * 100), minutes: e.minutes, days: e.days, time: e.time, startDate: dstr(e.startDate) };
   }
-  @Get('programs/:id') async program(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('programs.list') @Get('programs/:id') async program(@Uid() uid: string, @Param('id') id: string) {
     const p = await this.db.program.findFirst({ where: { OR: [{ id }, { slug: id }] }, include: { steps: { orderBy: [{ week: 'asc' }, { sortOrder: 'asc' }] } } });
     if (!p) throw new NotFoundException('Program not found');
     const e = await this.db.programEnrollment.findFirst({ where: { userId: uid, programId: p.id, status: { in: ['ACTIVE', 'PAUSED'] } } });
@@ -33,7 +34,7 @@ export class LifeController {
     return { ...p, enrollment: e ? this.progress(e, p.durationDays, today) : null };
   }
   /** Step 4 of the wizard: starts the program and puts its session into the user's day on the chosen weekdays. */
-  @Post('programs/:id/enroll') async enroll(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+  @Feature('programs.list') @Post('programs/:id/enroll') async enroll(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     const p = await this.db.program.findFirst({ where: { OR: [{ id }, { slug: id }] } });
     if (!p) throw new NotFoundException('Program not found');
     const { today } = await this.days.ctx(uid);
@@ -52,7 +53,7 @@ export class LifeController {
     await this.days.recompute(uid, today);
     return this.progress(e, p.durationDays, today);
   }
-  @Patch('enrollments/:id') async enrollment(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+  @Feature('programs.list') @Patch('enrollments/:id') async enrollment(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     const status = ['ACTIVE', 'PAUSED', 'ENDED'].includes(b?.status) ? b.status : 'ACTIVE';
     const r = await this.db.programEnrollment.updateMany({ where: { id, userId: uid }, data: { status } });
     if (!r.count) throw new NotFoundException('Not found');
@@ -60,8 +61,8 @@ export class LifeController {
     return { ok: true, status };
   }
 
-  @Get('exercises') exercises() { return this.db.exercise.findMany({ orderBy: { sortOrder: 'asc' } }); }
-  @Get('exercises/:slug') async exercise(@Param('slug') slug: string) {
+  @Feature('fitness.routines') @Get('exercises') exercises() { return this.db.exercise.findMany({ orderBy: { sortOrder: 'asc' } }); }
+  @Feature('fitness.routines') @Get('exercises/:slug') async exercise(@Param('slug') slug: string) {
     const e = await this.db.exercise.findFirst({ where: { OR: [{ slug }, { id: slug }] } });
     if (!e) throw new NotFoundException('Exercise not found');
     return e;
@@ -70,7 +71,7 @@ export class LifeController {
   // ---- Faith ----------------------------------------------------------------------------------------------------
 
   /** Prayer times are worked out on the phone (they must work offline); the server sends the content and settings. */
-  @Get('faith/today') async faith(@Uid() uid: string) {
+  @Feature('faith.dailyVerse') @Get('faith/today') async faith(@Uid() uid: string) {
     const { profile, today } = await this.days.ctx(uid);
     const code = profile.religionCode && profile.religionCode !== 'NONE' ? profile.religionCode : 'OTHER';
     const dayIdx = Math.floor(toDate(today).getTime() / 86_400_000);
@@ -86,14 +87,14 @@ export class LifeController {
       daily: daily.length ? daily[dayIdx % daily.length] : null, guides, practice, tasks,
     };
   }
-  @Get('faith/content') async faithContent(@Uid() uid: string, @Query('type') type?: string, @Query('category') category?: string) {
+  @Feature('area.faith') @Get('faith/content') async faithContent(@Uid() uid: string, @Query('type') type?: string, @Query('category') category?: string) {
     const { profile } = await this.days.ctx(uid);
     const code = profile.religionCode && profile.religionCode !== 'NONE' ? profile.religionCode : 'OTHER';
     return this.db.faithContent.findMany({
       where: { religionCode: code, status: 'PUBLISHED', ...(type ? { type: type as any } : {}), ...(category ? { category } : {}) }, orderBy: { sortOrder: 'asc' },
     });
   }
-  @Get('faith/content/:id') async faithItem(@Param('id') id: string) {
+  @Feature('area.faith') @Get('faith/content/:id') async faithItem(@Param('id') id: string) {
     const c = await this.db.faithContent.findUnique({ where: { id } });
     if (!c || c.status !== 'PUBLISHED') throw new NotFoundException('Not found');
     return c;
@@ -101,7 +102,7 @@ export class LifeController {
 
   // ---- Water, sleep, mind ---------------------------------------------------------------------------------------
 
-  @Get('water') async water(@Uid() uid: string, @Query('date') date?: string) {
+  @Feature('food.water') @Get('water') async water(@Uid() uid: string, @Query('date') date?: string) {
     const { today } = await this.days.ctx(uid);
     const d = date ?? today;
     const [row, week] = await Promise.all([
@@ -110,7 +111,7 @@ export class LifeController {
     ]);
     return { date: d, glasses: row?.glasses ?? 0, goal: row?.goal ?? 8, week: week.map((w) => ({ date: dstr(w.date), glasses: w.glasses, goal: w.goal })) };
   }
-  @Put('water') async setWater(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('food.water') @Put('water') async setWater(@Uid() uid: string, @Body() b: Record<string, any>) {
     const { today } = await this.days.ctx(uid);
     const date = toDate(b?.date ?? today);
     const data = pick(b, ['glasses', 'goal']) as { glasses?: number; goal?: number };
@@ -119,13 +120,13 @@ export class LifeController {
     return this.water(uid, dstr(date));
   }
 
-  @Get('sleep') async sleep(@Uid() uid: string) {
+  @Feature('area.health') @Get('sleep') async sleep(@Uid() uid: string) {
     const { today } = await this.days.ctx(uid);
     const rows = await this.db.sleepLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -6)), lte: toDate(today) } }, orderBy: { date: 'asc' } });
     const avg = rows.length ? Number((rows.reduce((s, r) => s + r.hours, 0) / rows.length).toFixed(1)) : 0;
     return { avgHours: avg, nights: rows.map((r) => ({ ...r, userId: undefined, date: dstr(r.date) })) };
   }
-  @Put('sleep') async setSleep(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('area.health') @Put('sleep') async setSleep(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'bedTime', 'wakeTime');
     const { today } = await this.days.ctx(uid);
     const date = toDate(b.date ?? today);
@@ -137,7 +138,7 @@ export class LifeController {
   }
 
   /** Mood check-in. Never a diagnosis: three low days in a week only surfaces the gentle help card. */
-  @Get('mind') async mind(@Uid() uid: string) {
+  @Feature('mind.mood') @Get('mind') async mind(@Uid() uid: string) {
     const { today } = await this.days.ctx(uid);
     const rows = await this.db.moodLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -29)), lte: toDate(today) } }, orderBy: { date: 'asc' } });
     const last7 = rows.filter((r) => dstr(r.date) >= addDays(today, -6));
@@ -158,13 +159,13 @@ export class LifeController {
     const used = await this.db.aiMessage.count({ where: { userId: uid, role: 'user', createdAt: { gte: new Date(`${today}T00:00:00+06:00`) } } });
     return { used, limit, left: Math.max(0, limit - used), plan: user.plan, user, today, profile };
   }
-  @Get('companion') async companion(@Uid() uid: string) {
+  @Feature('ai.chat') @Get('companion') async companion(@Uid() uid: string) {
     const [u, messages] = await Promise.all([this.usage(uid), this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 40 })]);
     return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: messages.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })) };
   }
 
   /** Streams the reply as server-sent events: `data: {"delta": "..."}` chunks, then `data: {"done": true, ...}`. */
-  @Post('companion/chat') async chat(@Uid() uid: string, @Body() b: Record<string, any>, @Res() res: Response) {
+  @Feature('ai.chat') @Post('companion/chat') async chat(@Uid() uid: string, @Body() b: Record<string, any>, @Res() res: Response) {
     const text = String(b?.text ?? '').trim().slice(0, 2000);
     if (!text) throw new BadRequestException('Write a message first');
     const u = await this.usage(uid);

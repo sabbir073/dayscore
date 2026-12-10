@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/a11y.dart';
 import 'core/router.dart';
 import 'core/state.dart';
 import 'core/theme.dart';
@@ -28,14 +29,23 @@ class _DayScoreAppState extends ConsumerState<DayScoreApp> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider);
-    final bn = s.locale == 'bn';
+    final a = ref.watch(a11yProvider);
+    final light = a.highContrast ? Ds.light.contrast() : Ds.light, night = a.highContrast ? Ds.night.contrast() : Ds.night;
     return MaterialApp.router(
       title: 'DayScore', debugShowCheckedModeBanner: false,
       routerConfig: ref.watch(routerProvider),
-      theme: buildTheme(Ds.light, bn), darkTheme: buildTheme(Ds.night, bn), themeMode: s.mode,
-      locale: Locale(s.locale), supportedLocales: const [Locale('bn'), Locale('en')],
+      theme: buildTheme(light, s.locale), darkTheme: buildTheme(night, s.locale), themeMode: s.mode,
+      locale: Locale(s.locale), supportedLocales: const [Locale('bn'), Locale('en'), Locale('hi'), Locale('ur')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: KeyedSubtree(key: ValueKey(s.locale), child: child!)),
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        // Large text: at least 1.3x and up to 2x; reduced motion: the same switch the system setting uses.
+        return MediaQuery(
+          data: mq.copyWith(disableAnimations: mq.disableAnimations || a.reducedMotion, highContrast: mq.highContrast || a.highContrast),
+          child: MediaQuery.withClampedTextScaling(minScaleFactor: a.largeText ? 1.3 : 0, maxScaleFactor: a.largeText ? 2.0 : 1.3,
+              child: KeyedSubtree(key: ValueKey(s.locale), child: child!)),
+        );
+      },
     );
   }
 }

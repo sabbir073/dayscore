@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Automatic step counting with the phone's step sensor -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+    <!-- Phase 3 M38: a 10-second voice praise for a child (recorded only when the parent taps the mic) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="DayScore"
         android:name="${applicationName}"
@@ -33,6 +35,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Phase 3 M34: share a money SMS to DayScore (no SMS permission is requested) -->
+            <intent-filter android:label="DayScore">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

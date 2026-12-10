@@ -35,9 +35,9 @@ class _ProgramsState extends ConsumerState<ProgramsScreen> {
           ])),
           Sec(t('Daily tools', 'প্রতিদিনের টুল')),
           Grid2([
-            for (final (i, x) in [(LucideIcons.playCircle, t('Guided routines', 'গাইডেড রুটিন'), '/routines'), (LucideIcons.dumbbell, t('Workouts', 'ব্যায়াম'), '/workouts'), (LucideIcons.footprints, t('Steps', 'স্টেপ'), '/steps'), (LucideIcons.timer, t('Walk or run', 'হাঁটা বা দৌড়'), '/run'),
+            for (final (i, x) in [(LucideIcons.route, t('My journey', 'আমার যাত্রা'), '/journey'), (LucideIcons.playCircle, t('Guided routines', 'গাইডেড রুটিন'), '/routines'), (LucideIcons.dumbbell, t('Workouts', 'ব্যায়াম'), '/workouts'), (LucideIcons.footprints, t('Steps', 'স্টেপ'), '/steps'), (LucideIcons.timer, t('Walk or run', 'হাঁটা বা দৌড়'), '/run'),
               (LucideIcons.bicepsFlexed, t('Gym log', 'জিম লগ'), '/gym'), (LucideIcons.utensils, t('Food and water', 'খাবার ও পানি'), '/food'), (LucideIcons.apple, t('Food library', 'খাবারের তালিকা'), '/food/library'), (LucideIcons.notebookPen, t('Food diary', 'খাবারের ডায়েরি'), '/food/log'),
-              (LucideIcons.flag, t('Next steps', 'পরের ধাপ'), '/milestones'), (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.bookOpen, t('Study', 'পড়াশোনা'), '/study'), (LucideIcons.bed, t('Sleep', 'ঘুম'), '/sleep')].indexed)
+              (LucideIcons.flag, t('Next steps', 'পরের ধাপ'), '/milestones'), (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.bookOpen, t('Study', 'পড়াশোনা'), '/study'), (LucideIcons.bed, t('Sleep', 'ঘুম'), '/sleep')].where((x) => ref.routeShown(x.$3)).indexed)
               Box(pad: const EdgeInsets.all(12), radius: 16, onTap: () => context.push(x.$3), child: Row(children: [IconBadge(x.$1, size: 36, bg: tone(context, i).$1, fg: tone(context, i).$2), gap8, Expanded(child: Tx(x.$2, (ty) => ty.label))])),
           ], cols: wide ? 4 : 2),
           Sec(t('Popular', 'জনপ্রিয়')),

@@ -5,13 +5,13 @@ import 'kit.dart';
 /// Shared pieces for the Phase 2 screens.
 
 /// A grid of small icon links (used on hubs such as Programs, Faith and Money).
-class LinkGrid extends StatelessWidget {
+class LinkGrid extends ConsumerWidget {
   const LinkGrid(this.items, {super.key, this.cols});
   final List<(IconData, String, String)> items;
   final int? cols;
   @override
-  Widget build(BuildContext context) => Grid2([
-        for (final (i, x) in items.indexed)
+  Widget build(BuildContext context, WidgetRef ref) => Grid2([
+        for (final (i, x) in items.where((x) => ref.routeShown(x.$3)).indexed)
           Box(pad: const EdgeInsets.all(12), radius: 16, onTap: () => context.push(x.$3), child: Row(children: [
             IconBadge(x.$1, size: 36, bg: tone(context, i).$1, fg: tone(context, i).$2), gap8, Expanded(child: Tx(x.$2, (ty) => ty.label, max: 2)),
           ])),

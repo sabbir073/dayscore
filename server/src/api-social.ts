@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { L, Uid, addDays, dstr, need, pick, toDate } from './common';
+import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
 import { P2 } from './p2';
@@ -23,7 +24,7 @@ export class SocialController {
     for (;;) { const c = code6(); try { await this.db.user.update({ where: { id: uid }, data: { inviteCode: c } }); return c; } catch { /* taken, try again */ } }
   }
 
-  @Get('friends') async friends(@Uid() uid: string) {
+  @Feature('social.friends') @Get('friends') async friends(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const rows = await this.db.friendship.findMany({ where: { OR: [{ userId: uid }, { friendId: uid }] } });
     const ids = [...new Set(rows.map((r) => (r.userId === uid ? r.friendId : r.userId)))];
@@ -44,7 +45,7 @@ export class SocialController {
     };
   }
 
-  @Post('friends/add') async addFriend(@Uid() uid: string, @Body() b: { code?: string; userId?: string }) {
+  @Feature('social.friends') @Post('friends/add') async addFriend(@Uid() uid: string, @Body() b: { code?: string; userId?: string }) {
     const other = b.userId ? await this.db.user.findUnique({ where: { id: b.userId } }) : await this.db.user.findUnique({ where: { inviteCode: String(b.code ?? '').trim().toUpperCase() } });
     if (!other) throw new NotFoundException('No one has that code');
     if (other.id === uid) throw new BadRequestException('That is your own code');
@@ -57,7 +58,7 @@ export class SocialController {
     return { status };
   }
 
-  @Post('friends/:id/accept') async accept(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('social.friends') @Post('friends/:id/accept') async accept(@Uid() uid: string, @Param('id') id: string) {
     const r = await this.db.friendship.findUnique({ where: { userId_friendId: { userId: id, friendId: uid } } });
     if (!r) throw new NotFoundException('Request not found');
     await this.db.friendship.update({ where: { id: r.id }, data: { status: 'ACCEPTED' } });
@@ -65,13 +66,13 @@ export class SocialController {
     await Promise.all([this.p2.award(uid, ['FRIEND_1']), this.p2.award(id, ['FRIEND_1'])]);
     return { ok: true };
   }
-  @Delete('friends/:id') async unfriend(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('social.friends') @Delete('friends/:id') async unfriend(@Uid() uid: string, @Param('id') id: string) {
     await this.db.friendship.deleteMany({ where: { OR: [{ userId: uid, friendId: id }, { userId: id, friendId: uid }] } });
     return { ok: true };
   }
 
   /** Invite link and referral progress. Referrals qualify after the friend's 3rd active day; the inviter then gets Premium days. */
-  @Get('invite') async invite(@Uid() uid: string) {
+  @Feature('social.invites') @Get('invite') async invite(@Uid() uid: string) {
     const code = await this.myCode(uid);
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'referral' } }))?.value ?? {}) as any;
     const flag = await this.db.featureFlag.findUnique({ where: { key: 'referral_rewards' } });
@@ -96,7 +97,7 @@ export class SocialController {
   }
 
   /** Called once after sign-up with the code from an invite link or typed by hand. */
-  @Post('invite/redeem') async redeem(@Uid() uid: string, @Body() b: { code: string; source?: string; cardId?: string }) {
+  @Feature('social.invites') @Post('invite/redeem') async redeem(@Uid() uid: string, @Body() b: { code: string; source?: string; cardId?: string }) {
     need(b, 'code');
     const inviter = await this.db.user.findUnique({ where: { inviteCode: b.code.trim().toUpperCase() } });
     if (!inviter || inviter.id === uid) throw new NotFoundException('Code not found');
@@ -139,7 +140,7 @@ export class SocialController {
     return { tasks, out };
   }
 
-  @Get('circles') async circles(@Uid() uid: string) {
+  @Feature('social.circles') @Get('circles') async circles(@Uid() uid: string) {
     const today = await this.p2.today(uid);
     const mine = await this.db.circleMember.findMany({ where: { userId: uid, status: 'ACTIVE' }, include: { circle: true } });
     return Promise.all(mine.map(async (m) => {
@@ -150,9 +151,9 @@ export class SocialController {
     }));
   }
 
-  @Get('circles/templates') templates() { return this.db.circleTemplate.findMany({ orderBy: { sortOrder: 'asc' } }); }
+  @Feature('social.circles') @Get('circles/templates') templates() { return this.db.circleTemplate.findMany({ orderBy: { sortOrder: 'asc' } }); }
 
-  @Post('circles') async create(@Uid() uid: string, @Body() b: { name: string; emoji?: string; purpose?: string; templateId?: string }) {
+  @Feature('social.circles') @Post('circles') async create(@Uid() uid: string, @Body() b: { name: string; emoji?: string; purpose?: string; templateId?: string }) {
     need(b, 'name');
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'social' } }))?.value ?? {}) as any;
     if ((await this.db.circleMember.count({ where: { userId: uid, status: 'ACTIVE' } })) >= (cfg.circlesPerUser ?? 5)) throw new BadRequestException('You are in the most circles allowed');
@@ -169,10 +170,12 @@ export class SocialController {
     return circle;
   }
 
-  @Post('circles/join') async join(@Uid() uid: string, @Body() b: { code: string }) {
+  @Feature('social.circles') @Post('circles/join') async join(@Uid() uid: string, @Body() b: { code: string }) {
     need(b, 'code');
     const c = await this.db.circle.findUnique({ where: { code: b.code.trim().toUpperCase() } });
     if (!c || c.status !== 'ACTIVE') throw new NotFoundException('No circle has that code');
+    // An institution's circle is private to its seat holders (M33).
+    if (c.orgId && !(await this.db.orgSeat.findFirst({ where: { orgId: c.orgId, userId: uid, status: 'ACTIVE' } }))) throw new ForbiddenException('This circle is only for members of its institution');
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'social' } }))?.value ?? {}) as any;
     if ((await this.db.circleMember.count({ where: { circleId: c.id, status: 'ACTIVE' } })) >= (cfg.circleMax ?? 30)) throw new BadRequestException('This circle is full');
     await this.db.circleMember.upsert({ where: { circleId_userId: { circleId: c.id, userId: uid } }, create: { circleId: c.id, userId: uid }, update: { status: 'ACTIVE', leftAt: null } });
@@ -182,7 +185,7 @@ export class SocialController {
     return c;
   }
 
-  @Get('circles/:id') async circle(@Uid() uid: string, @Param('id') id: string, @Query('date') date?: string) {
+  @Feature('social.circles') @Get('circles/:id') async circle(@Uid() uid: string, @Param('id') id: string, @Query('date') date?: string) {
     const me = await this.member(uid, id);
     const today = date ?? (await this.p2.today(uid));
     const members = await this.db.circleMember.findMany({ where: { circleId: id, status: 'ACTIVE' }, orderBy: { joinedAt: 'asc' } });
@@ -205,12 +208,12 @@ export class SocialController {
     return { ...me.circle, role: me.role, buddyId: me.buddyId, plan, board, myTasks, date: today, avg: board.length ? Math.round(board.reduce((s, x) => s + x.today, 0) / board.length) : 0 };
   }
 
-  @Patch('circles/:id') async patch(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, unknown>) {
+  @Feature('social.circles') @Patch('circles/:id') async patch(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     await this.lead(uid, id);
     return this.db.circle.update({ where: { id }, data: pick(b, ['name', 'emoji', 'pinned', 'checkIn', 'showRanks', 'target', 'rules', 'purpose']) });
   }
 
-  @Delete('circles/:id/members/:userId') async leave(@Uid() uid: string, @Param('id') id: string, @Param('userId') userId: string) {
+  @Feature('social.circles') @Delete('circles/:id/members/:userId') async leave(@Uid() uid: string, @Param('id') id: string, @Param('userId') userId: string) {
     const target = userId === 'me' ? uid : userId;
     const me = target === uid ? await this.member(uid, id) : await this.lead(uid, id);
     await this.db.circleMember.updateMany({ where: { circleId: id, userId: target }, data: { status: 'LEFT', leftAt: new Date() } });
@@ -224,7 +227,7 @@ export class SocialController {
   }
 
   /** Leader edits the draft plan. Members see changes only after Publish. */
-  @Put('circles/:id/plan') async savePlan(@Uid() uid: string, @Param('id') id: string, @Body() b: { blocks: any[] }) {
+  @Feature('social.circles.plan') @Put('circles/:id/plan') async savePlan(@Uid() uid: string, @Param('id') id: string, @Body() b: { blocks: any[] }) {
     await this.lead(uid, id);
     if (!Array.isArray(b.blocks) || b.blocks.length > 20) throw new BadRequestException('A plan has 1 to 20 blocks');
     const plan = await this.db.circlePlan.upsert({ where: { circleId: id }, create: { circleId: id }, update: {} });
@@ -239,7 +242,7 @@ export class SocialController {
     return this.db.circlePlan.findUnique({ where: { id: plan.id }, include: { blocks: { orderBy: { order: 'asc' } } } });
   }
 
-  @Post('circles/:id/publish') async publish(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('social.circles.plan') @Post('circles/:id/publish') async publish(@Uid() uid: string, @Param('id') id: string) {
     const m = await this.lead(uid, id);
     const plan = await this.db.circlePlan.update({ where: { circleId: id }, data: { version: { increment: 1 }, publishedAt: new Date() }, include: { blocks: { orderBy: { order: 'asc' } } } });
     const members = await this.db.circleMember.findMany({ where: { circleId: id, status: 'ACTIVE' } });
@@ -283,7 +286,7 @@ export class SocialController {
     }
   }
 
-  @Get('circles/:id/log') async log(@Uid() uid: string, @Param('id') id: string, @Query('days') daysQ?: string) {
+  @Feature('social.circles.log') @Get('circles/:id/log') async log(@Uid() uid: string, @Param('id') id: string, @Query('days') daysQ?: string) {
     await this.member(uid, id);
     const today = await this.p2.today(uid);
     const n = Math.min(60, Number(daysQ ?? 14));
@@ -298,13 +301,20 @@ export class SocialController {
     return rows;
   }
 
-  @Get('circles/:id/messages') async messages(@Uid() uid: string, @Param('id') id: string, @Query('before') before?: string) {
+  @Feature('social.circles.chat') @Get('circles/:id/messages') async messages(@Uid() uid: string, @Param('id') id: string, @Query('before') before?: string) {
     await this.member(uid, id);
     const rows = await this.db.circleMessage.findMany({ where: { circleId: id, ...(before ? { createdAt: { lt: new Date(before) } } : {}) }, orderBy: { createdAt: 'desc' }, take: 60 });
     const users = new Map((await this.db.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.userId, r.targetUserId!]).filter(Boolean))] } }, select: USER })).map((u) => [u.id, who(u)]));
-    return rows.reverse().map((r) => ({ ...r, from: users.get(r.userId), to: r.targetUserId ? users.get(r.targetUserId) : null, mine: r.userId === uid }));
+    // Phase 3 M35: a photo message shows its picture only while the photo is visible (the sender also sees one waiting for a check).
+    const pids = rows.filter((r) => r.kind === 'PHOTO' && r.refId).map((r) => r.refId!);
+    const photos = new Map(pids.length ? (await this.db.chatPhoto.findMany({ where: { id: { in: pids } }, select: { id: true, status: true, userId: true } })).map((p) => [p.id, p]) : []);
+    const photo = (r: { kind: string; refId: string | null }) => {
+      const p = r.kind === 'PHOTO' && r.refId ? photos.get(r.refId) : undefined;
+      return p ? { id: p.id, status: p.status, show: p.status === 'VISIBLE' || (p.status === 'HIDDEN' && p.userId === uid) } : null;
+    };
+    return rows.reverse().map((r) => ({ ...r, from: users.get(r.userId), to: r.targetUserId ? users.get(r.targetUserId) : null, mine: r.userId === uid, photo: photo(r) }));
   }
-  @Post('circles/:id/messages') async send(@Uid() uid: string, @Param('id') id: string, @Body() b: { body: string; kind?: string }) {
+  @Feature('social.circles.chat') @Post('circles/:id/messages') async send(@Uid() uid: string, @Param('id') id: string, @Body() b: { body: string; kind?: string }) {
     await this.member(uid, id);
     const body = String(b.body ?? '').trim().slice(0, 500);
     if (!body) throw new BadRequestException('Write something first');
@@ -312,7 +322,7 @@ export class SocialController {
   }
 
   /** A kind reminder to a member about an open circle task. At most 3 a day from each person. */
-  @Post('circles/:id/nudge') async nudge(@Uid() uid: string, @Param('id') id: string, @Body() b: { userId: string; taskTitle?: string }) {
+  @Feature('social.circles.nudges') @Post('circles/:id/nudge') async nudge(@Uid() uid: string, @Param('id') id: string, @Body() b: { userId: string; taskTitle?: string }) {
     const me = await this.member(uid, id);
     await this.member(b.userId, id);
     const today = await this.p2.today(uid);
@@ -328,7 +338,7 @@ export class SocialController {
     return { ok: true, left: (cfg.nudgesPerDay ?? 3) - sent - 1 };
   }
 
-  @Post('circles/:id/buddy') async buddy(@Uid() uid: string, @Param('id') id: string, @Body() b: { userId: string | null }) {
+  @Feature('social.buddy') @Post('circles/:id/buddy') async buddy(@Uid() uid: string, @Param('id') id: string, @Body() b: { userId: string | null }) {
     const me = await this.member(uid, id);
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'social' } }))?.value ?? {}) as any;
     if (me.buddyChangedAt && Date.now() - me.buddyChangedAt.getTime() < (cfg.buddyChangeDays ?? 7) * 86_400_000 && b.userId) throw new BadRequestException('You can change your buddy once a week');
@@ -349,7 +359,7 @@ export class SocialController {
   }
 
   // ---- Leaderboards and badges (Part 3) -----------------------------------------------------------------------------------
-  @Get('leaderboard') async board(@Uid() uid: string, @Query('scope') scope = 'FRIENDS', @Query('window') window = 'WEEK', @Query('circleId') circleId?: string) {
+  @Feature('social.leaderboard') @Get('leaderboard') async board(@Uid() uid: string, @Query('scope') scope = 'FRIENDS', @Query('window') window = 'WEEK', @Query('circleId') circleId?: string) {
     const today = await this.p2.today(uid);
     const from = this.p2.windowFrom(today, window);
     const len = window === 'MONTH' ? 30 : 7;
@@ -383,12 +393,12 @@ export class SocialController {
     return { scope, window, from, to: today, total: ranked.length, me: mine ?? null, rows: ranked.slice(0, 100) };
   }
 
-  @Patch('board/settings') async boardSettings(@Uid() uid: string, @Body() b: Record<string, unknown>) {
+  @Feature('social.leaderboard') @Patch('board/settings') async boardSettings(@Uid() uid: string, @Body() b: Record<string, unknown>) {
     const d = pick(b, ['boardCountry', 'boardHidden', 'alias', 'district', 'allowAsExample', 'allowShareInCards']);
     return this.db.user.update({ where: { id: uid }, data: d, select: { boardCountry: true, boardHidden: true, alias: true, district: true, allowAsExample: true, allowShareInCards: true } });
   }
 
-  @Get('badges') async badges(@Uid() uid: string) {
+  @Feature('social.badges') @Get('badges') async badges(@Uid() uid: string) {
     const [all, mine] = await Promise.all([this.db.achievement.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.userAchievement.findMany({ where: { userId: uid } })]);
     const got = new Map(mine.map((m) => [m.code, m.earnedAt]));
     return all.map((a) => ({ ...a, earned: got.has(a.code), earnedAt: got.get(a.code) ?? null }));

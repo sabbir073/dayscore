@@ -198,8 +198,8 @@ export const flags = [
 
 export const plans = [
   { code: 'FREE', title: l('Free', 'ফ্রি'), priceBdt: 0, period: 'FOREVER', features: [l('Daily tasks, score and reminders', 'প্রতিদিনের কাজ, স্কোর ও রিমাইন্ডার'), l('10 companion messages a day', 'দিনে ১০টি সঙ্গী বার্তা'), l('1 budget and 2 savings goals', '১টি বাজেট ও ২টি সঞ্চয় লক্ষ্য')] },
-  { code: 'PREMIUM_MONTHLY', title: l('Premium, monthly', 'প্রিমিয়াম, মাসিক'), priceBdt: 99, period: 'MONTH', features: [l('100 companion messages a day', 'দিনে ১০০টি সঙ্গী বার্তা'), l('Deeper weekly review', 'বিস্তারিত সাপ্তাহিক রিভিউ'), l('Unlimited budgets and goals', 'যত খুশি বাজেট ও লক্ষ্য')] },
-  { code: 'PREMIUM_YEARLY', title: l('Premium, yearly', 'প্রিমিয়াম, বার্ষিক'), priceBdt: 999, period: 'YEAR', features: [l('Everything in Premium', 'প্রিমিয়ামের সবকিছু'), l('2 months free', '২ মাস ফ্রি')] },
+  { code: 'PREMIUM_MONTHLY', title: l('Premium, monthly', 'প্রিমিয়াম, মাসিক'), priceBdt: 299, period: 'MONTH', features: [l('100 companion messages a day', 'দিনে ১০০টি সঙ্গী বার্তা'), l('Deeper weekly review', 'বিস্তারিত সাপ্তাহিক রিভিউ'), l('Unlimited budgets and goals', 'যত খুশি বাজেট ও লক্ষ্য')] },
+  { code: 'PREMIUM_YEARLY', title: l('Premium, yearly', 'প্রিমিয়াম, বার্ষিক'), priceBdt: 2999, period: 'YEAR', features: [l('Everything in Premium', 'প্রিমিয়ামের সবকিছু'), l('2 months free', '২ মাস ফ্রি')] },
 ];
 
 /** Phone numbers stay empty until the owner confirms them; the app only shows a Call button when a number is set. */
@@ -222,7 +222,7 @@ export const config: Record<string, unknown> = {
   weather: { sample: true, city: l('Dhaka', 'ঢাকা'), tempC: 24, label: l('Clear', 'পরিষ্কার'), hint: l('Good for a walk', 'হাঁটার জন্য ভালো') },
   texts: {
     'home.rest': l('Light days are rest days.', 'হালকা দিন মানে বিশ্রামের দিন।'),
-    'premium.note': l('Cancel any time in your store account. Until store billing is live, our team turns Premium on for you.', 'স্টোর অ্যাকাউন্ট থেকে যেকোনো সময় বাতিল করা যায়। স্টোর বিলিং চালু না হওয়া পর্যন্ত আমাদের টিম প্রিমিয়াম চালু করে দেবে।'),
+    'premium.note': l("Cancel any time. Store plans renew until you cancel in Google Play or the App Store; bKash, Nagad and card plans don't renew by themselves.", 'যেকোনো সময় বাতিল করুন। স্টোরের প্ল্যান বাতিল না করা পর্যন্ত নবায়ন হয়; বিকাশ, নগদ ও কার্ডের প্ল্যান নিজে থেকে নবায়ন হয় না।'),
     'comingSoon.body': l('We are still building this part. Community, groups, tours, family sharing and health tools arrive in a later update.', 'এই অংশটি এখনো তৈরি হচ্ছে। কমিউনিটি, গ্রুপ, ট্যুর, পরিবার ও স্বাস্থ্য টুল পরের আপডেটে আসবে।'),
   },
 };

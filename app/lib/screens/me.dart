@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
+import '../core/native.dart';
+import 'privacy.dart';
 import 'finance.dart' show askText;
 import 'life.dart' show today;
 
@@ -16,7 +18,7 @@ class MeScreen extends ConsumerWidget {
     final stats = ref.watch(getProvider('/days')).value as Map?;
     final city = a.user?['profile']?['city'] ?? '';
     final rows = [
-      (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
+      (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.link, t('My parents', 'আব্বু-আম্মু'), '/teen'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
       (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
       (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
       (LucideIcons.medal, t('Badges', 'ব্যাজ'), '/badges'), (LucideIcons.chartLine, t('Progress', 'অগ্রগতি'), '/progress'), (LucideIcons.sparkle, t('Motivation and coach', 'অনুপ্রেরণা ও কোচ'), '/me/coach'),
@@ -45,7 +47,7 @@ class MeScreen extends ConsumerWidget {
         const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
       ])),
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        for (final (i, r) in rows.indexed) RowTile(r.$2, icon: r.$1, toneIndex: i, chev: true, onTap: () => context.push(r.$3)),
+        for (final (i, r) in rows.where((r) => ref.routeShown(r.$3)).indexed) RowTile(r.$2, icon: r.$1, toneIndex: i, chev: true, onTap: () => context.push(r.$3)),
       ])),
     ]);
   }
@@ -57,6 +59,10 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a = ref.watch(authProvider);
     final s = ref.watch(settingsProvider);
+    // Interface languages: Bangla and English always; admin-managed ones (Hindi, Urdu, ...) when switched on.
+    final extra = ((ref.watch(getProvider('/i18n')).value as List?) ?? const []).cast<Map>();
+    final langs = <(String, String, bool)>[('bn', 'বাংলা', false), ('en', 'English', false),
+      for (final l in extra) if (ref.on('platform.languages') && (l['featureKey'] == null || ref.on('${l['featureKey']}'))) ('${l['code']}', '${l['nativeName']}', l['status'] != 'PUBLISHED')];
     final modeName = switch (s.mode) { ThemeMode.light => t('Light', 'লাইট'), ThemeMode.dark => t('Dark', 'ডার্ক'), _ => t('Same as phone', 'ফোনের মতো') };
     return Screen(back: true, title: t('Settings', 'সেটিংস'), children: [
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
@@ -66,15 +72,22 @@ class SettingsScreen extends ConsumerWidget {
           for (final (m, label) in [(ThemeMode.system, t('Same as phone', 'ফোনের মতো')), (ThemeMode.light, t('Light', 'লাইট')), (ThemeMode.dark, t('Dark', 'ডার্ক'))])
             RowTile(label, trail: RadioDot(s.mode == m), onTap: () { ref.read(settingsProvider.notifier).setMode(m); Navigator.pop(c); }),
         ]))),
-        RowTile(t('Language', 'ভাষা'), icon: LucideIcons.languages, toneIndex: 3, sub: s.locale == 'bn' ? 'বাংলা' : 'English', chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (code, label) in [('bn', 'বাংলা'), ('en', 'English')]) RowTile(label, trail: RadioDot(s.locale == code), onTap: () { Navigator.pop(c); ref.read(settingsProvider.notifier).setLocale(code); ref.invalidate(getProvider); }),
+        RowTile(t('Language', 'ভাষা'), icon: LucideIcons.languages, toneIndex: 3, sub: langs.firstWhere((l) => l.$1 == s.locale, orElse: () => (s.locale, s.locale, false)).$2, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (code, label, review) in langs) RowTile(label, sub: review ? t('Being reviewed. Some screens stay in English.', 'যাচাই চলছে। কিছু স্ক্রিন ইংরেজিতে থাকবে।') : null, trail: RadioDot(s.locale == code),
+              onTap: () { Navigator.pop(c); ref.read(settingsProvider.notifier).setLocale(code); ref.invalidate(getProvider); }),
         ]))),
+        if (ref.on('platform.a11y')) RowTile(t('Easier to use', 'সহজে ব্যবহার'), icon: LucideIcons.accessibility, toneIndex: 1, sub: t('Large text, high contrast, voice', 'বড় লেখা, উচ্চ কনট্রাস্ট, ভয়েস'), chev: true, onTap: () => context.push('/me/accessibility')),
+        if (AppleHealth.supported && ref.on('platform.appleHealth')) RowTile(t('Apple Health', 'অ্যাপল হেলথ'), icon: LucideIcons.heartPulse, toneIndex: 2, sub: t('Read steps and sleep from the last week', 'গত সপ্তাহের হাঁটা ও ঘুম পড়ুন'), chev: true, onTap: () async {
+          final n = await syncAppleHealth(ref);
+          if (context.mounted) toast(context, n == 0 ? t('Nothing to read, or access is off in the Health app.', 'পড়ার কিছু নেই, বা হেলথ অ্যাপে অনুমতি বন্ধ।') : t('Updated from Apple Health.', 'অ্যাপল হেলথ থেকে হালনাগাদ হয়েছে।'));
+          ref.invalidate(getProvider);
+        }),
       ])),
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
         RowTile(t('Prayer settings', 'নামাজের সেটিংস'), icon: LucideIcons.moon, chev: true, onTap: () => context.push('/prayer-settings')),
-        RowTile(t('Subscription', 'সাবস্ক্রিপশন'), icon: LucideIcons.crown, toneIndex: 2, sub: a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান'), chev: true, onTap: () => context.push('/premium')),
+        RowTile(t('Subscription', 'সাবস্ক্রিপশন'), icon: LucideIcons.crown, toneIndex: 2, sub: a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান'), chev: true, onTap: () => context.push('/subscription')),
         RowTile(t('Devices', 'ডিভাইস'), icon: LucideIcons.smartphone, toneIndex: 3, chev: true, onTap: () => context.push('/devices')),
-        RowTile(t('Privacy and data', 'গোপনীয়তা ও তথ্য'), icon: LucideIcons.shield, toneIndex: 1, chev: true, onTap: () => context.push('/data')),
+        RowTile(t('Privacy and data', 'গোপনীয়তা ও তথ্য'), icon: LucideIcons.shield, toneIndex: 1, chev: true, onTap: () => context.push(ref.on('platform.privacyCenter') ? '/me/privacy' : '/data')),
         RowTile(t('Help and about', 'সাহায্য ও পরিচিতি'), icon: LucideIcons.circleQuestionMark, chev: true, onTap: () => context.push('/help')),
       ])),
       Btn(t('Sign out', 'সাইন আউট'), kind: BtnKind.secondary, onTap: () async {
@@ -302,77 +315,6 @@ class HelpScreen extends ConsumerWidget {
             t('Your data belongs to you. We store it to run your account, never sell it, and you can download or delete it at any time from Privacy and data. DayScore gives general wellbeing guidance and is not medical, legal or financial advice.', 'আপনার তথ্য আপনারই। অ্যাকাউন্ট চালানোর জন্য আমরা তা সংরক্ষণ করি, কখনো বিক্রি করি না, এবং “গোপনীয়তা ও তথ্য” থেকে যেকোনো সময় ডাউনলোড বা মুছে ফেলতে পারবেন। DayScore সাধারণ সুস্থতার পরামর্শ দেয়; এটি চিকিৎসা, আইনি বা আর্থিক পরামর্শ নয়।'))),
       ])),
       Center(child: Column(children: [const Logo(size: 40), gap8, Tx('${app['name'] ?? 'DayScore'} 1.0.0', (ty) => ty.caption, color: context.ds.text2)])),
-    ]);
-  }
-}
-
-class PremiumScreen extends ConsumerStatefulWidget {
-  const PremiumScreen({super.key});
-  @override
-  ConsumerState<PremiumScreen> createState() => _PremiumState();
-}
-
-class _PremiumState extends ConsumerState<PremiumScreen> {
-  String? pick;
-  @override
-  Widget build(BuildContext context) {
-    final ds = context.ds;
-    final cfg = ref.watch(configProvider).value ?? const {};
-    final plans = ((cfg['plans'] as List?) ?? const []).where((p) => p['code'] != 'FREE').toList()..sort((a, b) => (b['priceBdt'] as num).compareTo(a['priceBdt'] as num));
-    final features = <String>{for (final p in plans.reversed) for (final f in p['features'] as List) lx(f)}.toList();
-    pick ??= plans.isEmpty ? null : plans.first['code'];
-    final premium = ref.watch(authProvider).premium;
-    return Screen(back: true, title: '', bottom: [
-      Btn(premium ? t('You are on Premium', 'আপনি প্রিমিয়ামে আছেন') : t('Start Premium', 'প্রিমিয়াম শুরু করুন'), onTap: premium || pick == null ? null : () => context.push('/checkout?plan=$pick')),
-      Btn(t('Maybe later', 'পরে দেখব'), kind: BtnKind.text, onTap: () => context.pop()),
-    ], children: [
-      const Img('art-premium', h: 170, fit: BoxFit.contain, tint: Colors.transparent),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Tx(t('Go further with Premium', 'প্রিমিয়ামে আরও এগিয়ে যান'), (ty) => ty.titleL), gap4,
-        Tx(t('Free stays free. Premium adds more room to grow. No tricks, cancel any time.', 'ফ্রি সবসময় ফ্রি থাকবে। প্রিমিয়ামে আরও সুযোগ মেলে। কোনো ফাঁকি নেই, যেকোনো সময় বাতিল করুন।'), (ty) => ty.bodyM, color: ds.text2),
-      ]),
-      Column(children: [for (final f in features) Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Icon(LucideIcons.check, size: 18, color: Ds.success), gap12, Expanded(child: Tx(f, (ty) => ty.bodyM))]))]),
-      Grid2([
-        for (final p in plans) Box(color: pick == p['code'] ? ds.primarySoft : ds.surface, border: pick == p['code'] ? ds.accent : ds.border, radius: 16, pad: const EdgeInsets.all(12), onTap: () => setState(() => pick = p['code']),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Tx(lx(p['title']), (ty) => ty.caption, color: ds.text2), gap4, Tx(taka(p['priceBdt']), (ty) => ty.titleM), gap4,
-              Tx(p['period'] == 'YEAR' ? t('per year', 'প্রতি বছর') : t('per month', 'প্রতি মাস'), (ty) => ty.caption, color: ds.brand),
-            ])),
-      ]),
-      Tx(lx(cfg['texts']?['premium.note']), (ty) => ty.caption, color: ds.text2, align: TextAlign.center),
-    ]);
-  }
-}
-
-class CheckoutScreen extends ConsumerStatefulWidget {
-  const CheckoutScreen({super.key, required this.plan});
-  final String plan;
-  @override
-  ConsumerState<CheckoutScreen> createState() => _CheckoutState();
-}
-
-class _CheckoutState extends ConsumerState<CheckoutScreen> {
-  int store = 0;
-  @override
-  Widget build(BuildContext context) {
-    final ds = context.ds;
-    final cfg = ref.watch(configProvider).value ?? const {};
-    final p = ((cfg['plans'] as List?) ?? const []).where((x) => x['code'] == widget.plan).firstOrNull as Map?;
-    if (p == null) return Screen(back: true, title: t('Checkout', 'চেকআউট'), children: [Empty(t('Plan not found', 'প্ল্যান পাওয়া যায়নি'), '')]);
-    final per = p['period'] == 'YEAR' ? t('per year', 'প্রতি বছর') : t('per month', 'প্রতি মাস');
-    return Screen(back: true, title: t('Checkout', 'চেকআউট'), bottom: [
-      Btn(t('Pay ${taka(p['priceBdt'])}', '${taka(p['priceBdt'])} পরিশোধ করুন'), onTap: () => showDialog(context: context, builder: (c) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), title: Text(t('Store billing is not live yet', 'স্টোর বিলিং এখনো চালু হয়নি')),
-        content: Text(lx(cfg['texts']?['premium.note'])), actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Okay', 'ঠিক আছে'), style: TextStyle(color: c.ds.brand)))]))),
-      Tx(lx(cfg['texts']?['premium.note']), (ty) => ty.caption, color: ds.text2, align: TextAlign.center),
-    ], children: [
-      NoteCard('DayScore ${t('Premium', 'প্রিমিয়াম')}', '${lx(p['title'])} · ${taka(p['priceBdt'])} $per'),
-      Sec(t('You pay through your app store', 'আপনার অ্যাপ স্টোরের মাধ্যমে পরিশোধ করবেন')),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile('Google Play', icon: LucideIcons.smartphone, sub: t('On Android phones and tablets', 'অ্যান্ড্রয়েড ফোন ও ট্যাবলেটে'), trail: RadioDot(store == 0), onTap: () => setState(() => store = 0)),
-        RowTile('App Store', icon: LucideIcons.tablet, toneIndex: 3, sub: t('On iPhone and iPad', 'আইফোন ও আইপ্যাডে'), trail: RadioDot(store == 1), onTap: () => setState(() => store = 1)),
-      ])),
-      Box(child: Row(children: [Expanded(child: Tx(t('Total', 'মোট'), (ty) => ty.titleS)), Tx(taka(p['priceBdt']), (ty) => ty.label, color: ds.brand)])),
     ]);
   }
 }

@@ -1,6 +1,7 @@
 import '../core/router.dart';
 import '../core/steps.dart';
 import '../ui/kit.dart';
+import 'smsimport.dart';
 
 /// Bottom tab bar on phones, side rail on tablets, with the offline notice on top.
 class AppShell extends ConsumerWidget {
@@ -21,6 +22,7 @@ class AppShell extends ConsumerWidget {
       (LucideIcons.moon, t('Faith', 'ধর্ম')), (LucideIcons.user, t('Me', 'আমি')),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 720;
+    final tabs = [for (var i = 0; i < 5; i++) if (ref.routeShown(_paths[i])) i];
     Widget item(int i, {bool rail = false}) {
       final on = i == active;
       final w = InkWell(
@@ -36,11 +38,11 @@ class AppShell extends ConsumerWidget {
       return rail ? w : Expanded(child: w);
     }
 
-    final body = Column(children: [const OfflineNotice(), Expanded(child: child)]);
+    final body = Column(children: [const OfflineNotice(), const ShareWatcher(), Expanded(child: child)]);
     if (wide) {
       return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Row(children: [
         Container(width: 92, decoration: BoxDecoration(color: ds.surface, border: Border(right: BorderSide(color: ds.border))),
-            child: Column(children: [const SizedBox(height: 20), const Logo(size: 40), const SizedBox(height: 24), for (var i = 0; i < 5; i++) SizedBox(width: 80, child: item(i, rail: true))])),
+            child: Column(children: [const SizedBox(height: 20), const Logo(size: 40), const SizedBox(height: 24), for (final i in tabs) SizedBox(width: 80, child: item(i, rail: true))])),
         Expanded(child: body),
       ])));
     }
@@ -48,7 +50,7 @@ class AppShell extends ConsumerWidget {
       backgroundColor: ds.canvas, body: body,
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(color: ds.surface, border: Border(top: BorderSide(color: ds.border))),
-        child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 6), child: Row(children: [for (var i = 0; i < 5; i++) item(i)]))),
+        child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 6), child: Row(children: [for (final i in tabs) item(i)]))),
       ),
     );
   }

@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, Param, Post, Res } from '@n
 import type { Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { L, Public, Uid } from './common';
+import { Feature } from './features';
 import { Db } from './db';
 
 const TYPES = ['INVITE', 'CIRCLE', 'SCORE', 'STREAK', 'WEEKLY', 'BOARD', 'BADGE', 'MILESTONE'];
@@ -26,10 +27,10 @@ a.btn{display:block;background:#7656C9;color:#fff;text-decoration:none;font-weig
 export class ShareController {
   constructor(private db: Db) {}
 
-  @Get('share/templates') templates() { return this.db.shareCardTemplate.findMany({ where: { active: true } }); }
+  @Feature('growth.shareCards') @Get('share/templates') templates() { return this.db.shareCardTemplate.findMany({ where: { active: true } }); }
 
   /** Saves what a card shows so its link can render a preview. Only first names or aliases go in, never health or money details. */
-  @Post('share/cards') async card(@Uid() uid: string, @Body() b: { type: string; theme?: string; payload?: Record<string, unknown> }) {
+  @Feature('growth.shareCards') @Post('share/cards') async card(@Uid() uid: string, @Body() b: { type: string; theme?: string; payload?: Record<string, unknown> }) {
     if (!TYPES.includes(b.type)) throw new BadRequestException('Unknown card');
     const u = await this.db.user.findUniqueOrThrow({ where: { id: uid }, select: { name: true, alias: true, inviteCode: true } });
     const safe = Object.fromEntries(Object.entries(b.payload ?? {}).filter(([k]) => ['score', 'streak', 'days', 'rank', 'change', 'title', 'circle', 'code', 'badge'].includes(k)).map(([k, v]) => [k, typeof v === 'object' ? v : String(v).slice(0, 60)]));
@@ -39,19 +40,19 @@ export class ShareController {
     return { id: card.id, url: `${base}/v1/c/${card.id}`, invite: u.inviteCode ? `${base}/v1/i/${u.inviteCode}` : null };
   }
 
-  @Post('share/events') async event(@Body() b: { cardId?: string; code?: string; channel?: string; event: string }) {
+  @Feature('growth.shareCards') @Post('share/events') async event(@Body() b: { cardId?: string; code?: string; channel?: string; event: string }) {
     await this.db.shareEvent.create({ data: { cardId: b.cardId ?? null, code: b.code ?? null, channel: (b.channel ?? 'OTHER').slice(0, 20), event: (b.event ?? 'SHARE').slice(0, 20) } });
     return { ok: true };
   }
 
-  @Public() @Get('i/:code') async invite(@Param('code') code: string, @Res() res: Response) {
+  @Public() @Feature('growth.shareCards') @Get('i/:code') async invite(@Param('code') code: string, @Res() res: Response) {
     const u = await this.db.user.findUnique({ where: { inviteCode: code.toUpperCase() }, select: { name: true, alias: true } });
     await this.db.shareEvent.create({ data: { code: code.toUpperCase(), event: 'OPEN' } });
     const name = u ? u.alias || u.name.split(' ')[0] : 'A friend';
     res.type('html').send(page({ title: `${name} invited you to DayScore`, desc: 'Organise your day with me. Prayer, health, study and money in one place, in Bangla. · আমার সাথে দিন গোছাও।', code: u ? code.toUpperCase() : undefined, url: `/v1/i/${code}` }));
   }
 
-  @Public() @Get('c/:id') async show(@Param('id') id: string, @Res() res: Response) {
+  @Public() @Feature('growth.shareCards') @Get('c/:id') async show(@Param('id') id: string, @Res() res: Response) {
     const c = await this.db.shareCard.findUnique({ where: { id } });
     if (!c || c.deletedAt) { res.status(404).type('html').send(page({ title: 'DayScore', desc: 'This card is no longer available.', url: `/v1/c/${id}` })); return; }
     await this.db.shareEvent.create({ data: { cardId: id, event: 'OPEN' } });

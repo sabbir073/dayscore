@@ -3,9 +3,44 @@
 class Lang {
   static String code = 'bn';
   static bool get bn => code == 'bn';
+  /// Admin-managed interface languages (Phase 3 M36): English UI text -> translation. Missing strings stay English.
+  static Map<String, String> dict = const {};
+  /// Languages with their own fonts and taller lines (Devanagari, Nastaliq).
+  static bool get other => code != 'bn' && code != 'en';
+  static List<(RegExp, String, bool)> _tpl = const [];
+  static final Map<String, String> _memo = {};
+
+  /// Loads a language. Keys with {} are templates for texts built with numbers or names ("{} of {} done");
+  /// their translations place the values with {1}, {2}, ...
+  static void load(Map<String, String> d) {
+    dict = d;
+    _memo.clear();
+    _tpl = [
+      for (final e in d.entries)
+        if (e.key.contains('{}'))
+          (RegExp('^${e.key.split('{}').map(RegExp.escape).join('(.+?)')}\$', dotAll: true), e.value,
+              e.key.replaceAll('{}', '').replaceAll(RegExp(r'[^A-Za-z]'), '').length < 8),
+    ]..sort((a, b) => b.$1.pattern.length.compareTo(a.$1.pattern.length));
+  }
+
+  static String fill(String en) {
+    final hit = _memo[en];
+    if (hit != null) return hit;
+    var out = en;
+    for (final (re, tr, needDigits) in _tpl) {
+      final m = re.firstMatch(en);
+      if (m == null) continue;
+      // short templates like "{} of {}" only match values with numbers, so "Rest of day" is never touched
+      if (needDigits && [for (var i = 1; i <= m.groupCount; i++) m.group(i)!].any((g) => !RegExp(r'\d').hasMatch(g))) continue;
+      out = tr.replaceAllMapped(RegExp(r'\{(\d)\}'), (x) { final i = int.parse(x[1]!); return i <= m.groupCount ? m.group(i)! : ''; });
+      break;
+    }
+    if (_memo.length > 5000) _memo.clear();
+    return _memo[en] = out;
+  }
 }
 
-String t(String en, String bn) => Lang.bn ? bn : en;
+String t(String en, String bn) => Lang.bn ? bn : Lang.dict.isEmpty ? en : (Lang.dict[en] ?? Lang.fill(en));
 
 /// Picks the right language from a server text. Accepts a plain string too.
 String lx(dynamic v) {

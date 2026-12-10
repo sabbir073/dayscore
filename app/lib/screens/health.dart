@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -75,6 +78,11 @@ class _HealthState extends ConsumerState<HealthProfileScreen> {
       _pick(t('Age', 'বয়স'), 'ageBand', [('UNDER_18', t('Under 18', '১৮-র কম')), ('18_29', '18–29'), ('30_44', '30–44'), ('45_59', '45–59'), ('60_PLUS', '60+')]),
       _pick(t('Sex', 'লিঙ্গ'), 'sex', [('FEMALE', t('Female', 'নারী')), ('MALE', t('Male', 'পুরুষ'))]),
       Row(children: [Expanded(child: Field(t('Height (cm)', 'উচ্চতা (সেমি)'), h, kb: TextInputType.number)), gap12, Expanded(child: Field(t('Weight (kg)', 'ওজন (কেজি)'), w, kb: const TextInputType.numberWithOptions(decimal: true)))]),
+      if (p!['sex'] == 'FEMALE' && p!['consentAt'] != null && ref.routeShown('/health/cycle')) Box(onTap: () => context.push('/health/cycle'), child: Row(children: [
+        IconBadge(LucideIcons.flower2, bg: tone(context, 4).$1, fg: tone(context, 4).$2), gap12,
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t('Period and body', 'পিরিয়ড ও শরীর'), (ty) => ty.label), Tx(t('Private cycle log; your plan follows it if you want.', 'গোপন চক্রের লগ; চাইলে আপনার প্ল্যান সেই অনুযায়ী চলবে।'), (ty) => ty.caption, color: ds.text2)])),
+        Icon(LucideIcons.chevronRight, color: ds.icon),
+      ])),
       if (p!['sex'] == 'FEMALE') _pick(t('Pregnancy', 'গর্ভাবস্থা'), 'pregnancy', [('PREGNANT', t('Pregnant', 'গর্ভবতী')), ('BREASTFEEDING', t('Breastfeeding', 'বুকের দুধ খাওয়াচ্ছেন')), ('NONE', t('No', 'না'))]),
       _pick(t('How active are you?', 'আপনি কতটা সক্রিয়?'), 'activity', [('SEDENTARY', t('Mostly sitting', 'বেশিরভাগ বসে')), ('LIGHT', t('Light', 'হালকা')), ('MODERATE', t('Moderate', 'মাঝারি')), ('ACTIVE', t('Very active', 'খুব সক্রিয়'))]),
       _pick(t('Goal', 'লক্ষ্য'), 'goal', [('WELLNESS', t('Feel well', 'ভালো থাকা')), ('LOSS', t('Lose weight', 'ওজন কমানো')), ('GAIN', t('Gain weight', 'ওজন বাড়ানো')), ('CONTROL', t('Manage a condition', 'রোগ নিয়ন্ত্রণ'))]),
@@ -126,6 +134,12 @@ class HealthPlanScreen extends ConsumerWidget {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t('I feel unwell today', 'আজ শরীর ভালো নেই'), (ty) => ty.label), Tx(t('Exercise is paused and the day turns gentle.', 'ব্যায়াম বন্ধ থাকবে, দিন হালকা হবে।'), (ty) => ty.caption, color: ds.text2)])),
             Sw(p['sick'] == true),
           ])),
+          LinkGrid([
+            (LucideIcons.pill, t('Medicines', 'ওষুধ'), '/health/medicines'),
+            (LucideIcons.fileText, t('Prescriptions', 'প্রেসক্রিপশন'), '/health/prescriptions'),
+            (LucideIcons.stethoscope, t('Doctor visits', 'ডাক্তার দেখানো'), '/health/visits'),
+            (LucideIcons.heartHandshake, t('Family medicines', 'পরিবারের ওষুধ'), '/health/care'),
+          ]),
           Stats([(n(p['water']?['glasses'] ?? 8), t('Glasses of water', 'গ্লাস পানি')), (switch (p['exercise']?['maxIntensity']) { 'NONE' => t('Rest', 'বিশ্রাম'), 'LIGHT' => t('Light', 'হালকা'), 'MODERATE' => t('Moderate', 'মাঝারি'), _ => t('Any', 'যেকোনো') }, t('Exercise', 'ব্যায়াম'))], colored: true),
           if ((food['prefer'] as List? ?? const []).isNotEmpty || (food['avoid'] as List? ?? const []).isNotEmpty) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Food', 'খাবার'), (ty) => ty.titleS), gap8,
@@ -301,6 +315,54 @@ class _FoodLogState extends ConsumerState<FoodLogScreen> {
                 })),
             if (plan!['note'] != null) Tx(lx(plan!['note']), (ty) => ty.caption, color: ds.text2),
           ])),
-        ], bottom: [Btn(t('Add food', 'খাবার যোগ করুন'), icon: LucideIcons.plus, onTap: () => context.push('/food/library'))]);
+        ], bottom: [
+          if (ref.on('food.photo') && !hidden) Btn(t('Snap my plate', 'প্লেটের ছবি তুলুন'), kind: BtnKind.soft, icon: LucideIcons.camera, onTap: () => foodPhoto(context, ref)),
+          Btn(t('Add food', 'খাবার যোগ করুন'), icon: LucideIcons.plus, onTap: () => context.push('/food/library')),
+        ]);
       });
+}
+
+/// Phase 3 M35 food photo: opt-in, the photo suggests 1-3 foods with portion chips, and nothing is logged until the user confirms.
+Future<void> foodPhoto(BuildContext context, WidgetRef ref) async {
+  final prefs = ref.read(prefsProvider);
+  if (prefs.getBool('foodPhotoOk') != true) {
+    final ok = await confirm(context, t('Use a photo of your plate?', 'প্লেটের ছবি ব্যবহার করবেন?'),
+        t('The photo is sent to our AI helper to suggest what is on the plate. You check and confirm every item. The photo is deleted after 24 hours.', 'প্লেটে কী আছে বলতে ছবিটি আমাদের এআই সহকারীর কাছে যাবে। প্রতিটি খাবার আপনি দেখে নিশ্চিত করবেন। ছবিটি ২৪ ঘণ্টা পর মুছে যাবে।'), t('I agree', 'রাজি'));
+    if (!ok) return;
+    await prefs.setBool('foodPhotoOk', true);
+  }
+  if (!context.mounted) return;
+  final src = await sheet<ImageSource>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        gap16, Btn(t('Take a photo', 'ছবি তুলুন'), icon: LucideIcons.camera, onTap: () => Navigator.pop(c, ImageSource.camera)), gap8,
+        Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)), gap8,
+      ]));
+  if (src == null) return;
+  final f = await ImagePicker().pickImage(source: src, maxWidth: 1024, maxHeight: 1024, imageQuality: 65);
+  if (f == null || !context.mounted) return;
+  final bytes = await f.readAsBytes();
+  Map? r;
+  final ok = await attempt(context, () async => r = await ref.api.post('/food/photo', {'mime': f.mimeType ?? 'image/jpeg', 'data': base64Encode(bytes), 'consent': true}) as Map);
+  if (!ok || r == null || !context.mounted) return;
+  final items = (r!['items'] as List).cast<Map>();
+  if (items.isEmpty) { toast(context, t('No food found in this photo. Add it by name.', 'ছবিতে খাবার পাওয়া যায়নি। নাম দিয়ে যোগ করুন।')); return; }
+  final pick = {for (final x in items) x['id'] as String: true};
+  final grams = {for (final x in items) x['id'] as String: num0(x['grams']).round()};
+  final h = DateTime.now().hour;
+  var slot = h < 11 ? 'BREAKFAST' : h < 16 ? 'LUNCH' : h < 19 ? 'SNACK' : 'DINNER';
+  final slots = [('BREAKFAST', t('Breakfast', 'সকালের নাস্তা')), ('LUNCH', t('Lunch', 'দুপুর')), ('SNACK', t('Snack', 'নাস্তা')), ('DINNER', t('Dinner', 'রাত'))];
+  final save = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        gap16, Tx(t('Is this right?', 'ঠিক আছে?'), (ty) => ty.titleM), gap4, Tx(lx(r!['note']), (ty) => ty.caption, color: c.ds.text2), gap12,
+        for (final x in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: Box(shadow: false, border: pick[x['id']] == true ? c.ds.accent : null, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          InkWell(onTap: () => set(() => pick[x['id']] = !(pick[x['id']] ?? false)), child: Row(children: [CheckDot(pick[x['id']] == true, square: true), gap8, Expanded(child: Tx(lx(x['name']), (ty) => ty.titleS))])), gap8,
+          Wrap(spacing: 8, children: [for (final g in (x['chips'] as List)) Pill('${n(g)} g', selected: grams[x['id']] == g, onTap: () => set(() => grams[x['id']] = (g as num).round()))]),
+        ]))),
+        Chips([for (final s in slots) s.$2], isOn: (i) => slots[i].$1 == slot, onTap: (i) => set(() => slot = slots[i].$1)), gap16,
+        Btn(t('Add to my diary', 'ডায়েরিতে যোগ করুন'), onTap: () => Navigator.pop(c, true)), gap8,
+      ])));
+  if (save != true || !context.mounted) return;
+  for (final x in items.where((x) => pick[x['id']] == true)) {
+    await attempt(context, () => ref.api.post('/food-log', {x['kind'] == 'dish' ? 'dishId' : 'foodItemId': x['id'], 'grams': grams[x['id']], 'slot': slot}));
+  }
+  ref.reload(['/food-log', '/home']);
+  if (context.mounted) toast(context, t('Added', 'যোগ হয়েছে'));
 }

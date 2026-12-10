@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'store.dart';
 import 'i18n.dart';
 
 final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
@@ -23,13 +26,32 @@ class SettingsCtl extends Notifier<Settings> {
     final p = ref.watch(prefsProvider);
     final s = Settings(p.getString('locale') ?? 'bn', ThemeMode.values[p.getInt('theme') ?? 0]);
     Lang.code = s.locale;
+    _dict(s.locale);
+    if (Lang.other) Future.microtask(() => _fetch(s.locale));
     return s;
+  }
+
+  /// Saved translations for hi/ur (and any later admin-added language).
+  void _dict(String code) {
+    if (code == 'bn' || code == 'en') { Lang.load(const {}); return; }
+    try { Lang.load((jsonDecode(ref.read(prefsProvider).getString('i18n.$code') ?? '{}') as Map).cast<String, String>()); } catch (_) { Lang.load(const {}); }
+  }
+
+  Future<void> _fetch(String code) async {
+    try {
+      final r = await ref.read(apiProvider).send('GET', '/i18n/$code', null, false, false) as Map;
+      final strings = (r['strings'] as Map? ?? const {}).map((k, v) => MapEntry('$k', '$v'));
+      ref.read(prefsProvider).setString('i18n.$code', jsonEncode(strings));
+      if (Lang.code == code) { Lang.load(strings); state = Settings(code, state.mode); }
+    } catch (_) {}
   }
 
   void setLocale(String code, {bool sync = true}) {
     Lang.code = code;
+    _dict(code);
     ref.read(prefsProvider).setString('locale', code);
     state = Settings(code, state.mode);
+    if (Lang.other) _fetch(code);
     if (sync && ref.read(authProvider).signedIn) ref.read(apiProvider).patch('/me', {'locale': code}).ignore();
   }
 
@@ -44,15 +66,17 @@ final settingsProvider = NotifierProvider<SettingsCtl, Settings>(SettingsCtl.new
 // ---- Sign-in ------------------------------------------------------------------------------------------------------
 
 class Auth {
-  const Auth({this.ready = false, this.user, this.onboarded = false, this.guestStep = 0});
+  const Auth({this.ready = false, this.user, this.onboarded = false, this.guestStep = 0, this.kid});
   final bool ready;
+  /// Set while this phone is in Kid Mode: `{id, name}` of the child.
+  final Map<String, dynamic>? kid;
   final Map<String, dynamic>? user;
   final bool onboarded;
   final int guestStep;
   bool get signedIn => user != null;
   String get name => (user?['nickname'] ?? user?['name'] ?? '').toString();
   String get firstName => name.split(' ').first;
-  bool get premium => user?['plan'] == 'PREMIUM';
+  bool get premium => user?['plan'] == 'PREMIUM' || (DateTime.tryParse('${user?['premiumUntil']}')?.isAfter(DateTime.now()) ?? false);
 }
 
 class AuthCtl extends Notifier<Auth> {
@@ -61,12 +85,24 @@ class AuthCtl extends Notifier<Auth> {
   @override
   Auth build() {
     ref.read(apiProvider).onSignedOut = () => state = const Auth(ready: true);
+    ref.read(apiProvider).onKidEnded = () async { await _api.leaveKid(); state = const Auth(ready: true); };
     return const Auth();
   }
 
   /// Runs once at start: picks up the saved session, if there is one.
   Future<void> start() async {
     await _api.restore();
+    if (_api.kidMode) {
+      try {
+        final k = (await _api.get('/kid') as Map).cast<String, dynamic>();
+        state = Auth(ready: true, kid: (k['child'] as Map).cast<String, dynamic>());
+      } catch (e) {
+        // Offline: stay locked in Kid Mode with the last saved view.
+        final saved = _api.cached('/kid');
+        if (saved != null) { state = Auth(ready: true, kid: ((saved as Map)['child'] as Map).cast<String, dynamic>()); } else { await _api.leaveKid(); state = const Auth(ready: true); }
+      }
+      return;
+    }
     if (!_api.hasSession) {
       state = const Auth(ready: true);
       return;
@@ -85,6 +121,7 @@ class AuthCtl extends Notifier<Auth> {
     if (loc is String && prefs.getString('locale') == null) ref.read(settingsProvider.notifier).setLocale(loc, sync: false);
     state = Auth(ready: true, user: user, onboarded: onboarded);
     _api.flush();
+    StoreBilling.start(_api);
   }
 
   Map<String, String> get _device => {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name, 'deviceName': kIsWeb ? 'Web browser' : switch (defaultTargetPlatform) { TargetPlatform.android => 'Android phone', TargetPlatform.iOS => 'iPhone', _ => 'This device' }};
@@ -137,6 +174,21 @@ class AuthCtl extends Notifier<Auth> {
   Future<void> saveProfile(Map<String, dynamic> body) async {
     final me = (await _api.patch('/me', body) as Map).cast<String, dynamic>();
     state = Auth(ready: true, user: me, onboarded: state.onboarded);
+  }
+
+  /// Locks this phone to one child (Phase 3 Part 8.1). Needs the parent's PIN to leave.
+  Future<void> enterKidMode(String childId) async {
+    final r = await _api.post('/parent/kid-mode', {'childId': childId, ..._device}) as Map;
+    await _api.enterKid(r['token'] as String);
+    state = Auth(ready: true, kid: (r['child'] as Map).cast<String, dynamic>());
+  }
+
+  Future<void> exitKidMode(String pin) async {
+    final r = await _api.post('/kid/exit', {'pin': pin, ..._device}) as Map;
+    await _api.leaveKid();
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+    await refreshMe();
   }
 
   Future<void> signOut() async {

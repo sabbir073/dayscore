@@ -2,10 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>DayScore reads your steps and sleep from Apple Health to fill your day. Nothing is written to Health and nothing is shared.</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>bn</string>
+		<string>en</string>
+		<string>hi</string>
+		<string>ur</string>
+	</array>
 	<key>NSMotionUsageDescription</key>
 	<string>DayScore counts your steps with the phone's motion sensor.</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>DayScore records a short voice praise for your child when you tap the microphone.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>DayScore takes a photo when a task asks for a photo to show it is done.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DayScore lets you pick a photo to show a task is done.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>DayScore uses your location during a run to measure distance and pace.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

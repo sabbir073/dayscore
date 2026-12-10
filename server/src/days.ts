@@ -1,24 +1,34 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Cycle } from './cycle-service';
+import { pausable } from './cycle-engine';
 import { addDays, dstr, ruleMatches, toDate, todayStr } from './common';
 import { Db } from './db';
+import { CATEGORY_KEY, Features } from './features';
 
 export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
-  status: 'PENDING' | 'DONE' | 'RESTED' | 'MOVED'; points: number; enrollmentId: string | null;
-  areaId?: string | null; circleId?: string | null; routineId?: string | null; adjusted?: unknown;
+  status: 'PENDING' | 'DONE' | 'RESTED' | 'MOVED' | 'PAUSED'; points: number; enrollmentId: string | null;
+  areaId?: string | null; circleId?: string | null; routineId?: string | null; hifzId?: string | null; adjusted?: unknown; hidden?: boolean;
 };
 
 const STREAK_BADGES: [number, string][] = [[3, 'STREAK_3'], [7, 'STREAK_7'], [30, 'STREAK_30']];
 
 @Injectable()
 export class DayService {
-  constructor(private db: Db) {}
+  constructor(private db: Db, private features: Features, @Optional() private cycle?: Cycle) {}
 
   async ctx(userId: string) {
     const user = await this.db.user.findUnique({ where: { id: userId }, include: { profile: true } });
     if (!user) throw new NotFoundException('Account not found');
     const profile = user.profile ?? (await this.db.profile.create({ data: { userId } }));
     return { user, profile, today: todayStr(profile.timezone) };
+  }
+
+  /** True on a logged period day (cycle tracking on): the coach speaks in its gentlest tone (Part 4.3). */
+  async softToday(userId: string) {
+    if (!this.cycle) return false;
+    const { today } = await this.ctx(userId);
+    return !!(await this.cycle.dayState(userId, today))?.period;
   }
 
   /** The task list of one calendar day, with each task's status. */
@@ -28,14 +38,22 @@ export class DayService {
       this.db.taskLog.findMany({ where: { userId, date: toDate(date) } }),
     ]);
     const byTask = new Map(logs.map((x) => [x.userTaskId, x]));
+    // Tasks of a feature admin turned off leave the day (and its possible points), so nobody loses score or streak.
+    const off = await this.features.offSet(userId);
+    const keyOff = (t: { category: string; routineId: string | null; circleId: string | null; enrollmentId: string | null }) =>
+      off.has(CATEGORY_KEY[t.category] ?? '') || (!!t.routineId && off.has('programs.player')) || (!!t.circleId && off.has('social.circles')) || (!!t.enrollmentId && off.has('programs.list'));
+    // Cycle (Part 4.4): on a period day with the faith pause on, prayer and fasting tasks show "বিরতি" (not missed).
+    const cyc = this.cycle ? await this.cycle.dayState(userId, date, todayStr((await this.db.profile.findUnique({ where: { userId }, select: { timezone: true } }))?.timezone ?? 'Asia/Dhaka')) : null;
+    const pause = (t: { templateId: string | null; title: unknown; category: string }) => !!cyc && (cyc.pauseFaith || cyc.pauseOther) && pausable(t, { faith: !!cyc.pauseFaith, other: !!cyc.pauseOther });
     return tasks
-      .filter((t) => ruleMatches(t.rrule, dstr(t.startDate), date))
+      .filter((t) => (ruleMatches(t.rrule, dstr(t.startDate), date) || (t.rrule === 'FREQ=DUE' && byTask.has(t.id))) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
       .map((t) => {
         const log = byTask.get(t.id);
         return {
+          ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
-          status: log?.status ?? 'PENDING', points: log?.points ?? 0, enrollmentId: t.enrollmentId,
-          areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, adjusted: t.adjusted,
+          status: log?.status ?? (pause(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
         };
       });
   }
@@ -91,8 +109,10 @@ export class DayService {
     const from = addDays(today, -59);
     const map = new Map((await this.range(userId, from, today)).map((r) => [r.date, r]));
     let streak = 0;
+    // Period days with the faith pause on are neutral: they never break a streak (Part 4.4).
+    const neutral = this.cycle ? await this.cycle.pausedDays(userId, from, today) : new Set<string>();
     let cursor = (map.get(today)?.done ?? 0) > 0 ? today : addDays(today, -1);
-    while ((map.get(cursor)?.done ?? 0) > 0) { streak++; cursor = addDays(cursor, -1); }
+    while ((map.get(cursor)?.done ?? 0) > 0 || (neutral.has(cursor) && cursor >= from)) { if ((map.get(cursor)?.done ?? 0) > 0) streak++; cursor = addDays(cursor, -1); }
     let active = 0; let sum = 0; let n = 0;
     for (let i = 0; i < 30; i++) {
       const r = map.get(addDays(today, -i));

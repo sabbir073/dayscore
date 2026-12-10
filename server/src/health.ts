@@ -1,3 +1,4 @@
+import { FeatureExempt } from './features';
 import { Controller, Get, NotFoundException, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { existsSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { Db } from './db';
 const MEDIA_DIR = process.env.MEDIA_DIR ?? join(process.cwd(), 'media');
 const TYPES: Record<string, string> = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml' };
 
+@FeatureExempt('admin or system')
 @Controller()
 export class HealthController {
   constructor(private db: Db) {}

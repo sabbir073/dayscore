@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Put, Query } from '@nestjs/common';
 import { Uid, addDays, dstr, need, toDate } from './common';
+import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
 
@@ -17,7 +18,7 @@ export class MoneyController {
   private poisha = (v: unknown) => Math.round(Number(v ?? 0) * 100);
   private taka = (p: number) => (p / 100).toFixed(2);
 
-  @Get('summary') async summary(@Uid() uid: string, @Query('month') month?: string) {
+  @Feature('area.money') @Get('summary') async summary(@Uid() uid: string, @Query('month') month?: string) {
     const { today } = await this.days.ctx(uid);
     const m = month ?? monthOf(today);
     const [tx, budget, bills, goals, cats] = await Promise.all([
@@ -50,7 +51,7 @@ export class MoneyController {
     };
   }
 
-  @Put('budget') async setBudget(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('money.budgets') @Put('budget') async setBudget(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'income');
     const { today } = await this.days.ctx(uid);
     const month = b.month ?? monthOf(today);
@@ -59,7 +60,7 @@ export class MoneyController {
     return this.summary(uid, month);
   }
 
-  @Get('report') async report(@Uid() uid: string) {
+  @Feature('money.reports') @Get('report') async report(@Uid() uid: string) {
     const { today } = await this.days.ctx(uid);
     const months: string[] = [];
     const [y, m] = today.split('-').map(Number);

@@ -1,8 +1,10 @@
+import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { AuthUser, Me, Public, need } from './common';
+import { Feature } from './features';
 import { Db } from './db';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -44,6 +46,7 @@ export class AuthService {
         profile: { create: {} },
       },
     });
+    await logConsent(this.db, user.id, 'TERMS', true, 'signup');
     return { user: this.publicUser(user), onboardingDone: false, ...(await this.issue(user, b)) };
   }
 
@@ -68,28 +71,28 @@ export class AuthService {
 export class AuthController {
   constructor(private auth: AuthService, private db: Db) {}
 
-  @Public() @Post('register') register(@Body() b: Record<string, any>) { return this.auth.register(b); }
-  @Public() @Post('login') login(@Body() b: Record<string, any>) { return this.auth.login(b); }
-  @Public() @Post('refresh') refresh(@Body() b: Record<string, any>) { return this.auth.refresh(b?.refreshToken); }
+  @Public() @Feature('core.auth') @Post('register') register(@Body() b: Record<string, any>) { return this.auth.register(b); }
+  @Public() @Feature('core.auth') @Post('login') login(@Body() b: Record<string, any>) { return this.auth.login(b); }
+  @Public() @Feature('core.auth') @Post('refresh') refresh(@Body() b: Record<string, any>) { return this.auth.refresh(b?.refreshToken); }
 
   /** Email delivery is not connected yet: these accept the request so the screens work end to end. */
-  @Public() @Post('forgot') forgot() { return { ok: true }; }
-  @Public() @Post('verify') verify(@Body() b: Record<string, any>) {
+  @Public() @Feature('core.auth') @Post('forgot') forgot() { return { ok: true }; }
+  @Public() @Feature('core.auth') @Post('verify') verify(@Body() b: Record<string, any>) {
     if (String(b?.code ?? '').length !== 6) throw new BadRequestException('Enter the 6 digit code');
     return { ok: true };
   }
 
-  @Post('logout') async logout(@Me() me: AuthUser) {
+  @Feature('core.auth') @Post('logout') async logout(@Me() me: AuthUser) {
     await this.db.session.updateMany({ where: { id: me.sid }, data: { revokedAt: new Date() } });
     return { ok: true };
   }
 
-  @Get('sessions') async sessions(@Me() me: AuthUser) {
+  @Feature('core.auth') @Get('sessions') async sessions(@Me() me: AuthUser) {
     const rows = await this.db.session.findMany({ where: { userId: me.id, revokedAt: null }, orderBy: { lastSeenAt: 'desc' } });
     return rows.map((s) => ({ id: s.id, deviceName: s.deviceName, platform: s.platform, city: s.city, lastSeenAt: s.lastSeenAt, current: s.id === me.sid }));
   }
 
-  @Delete('sessions/:id') async revoke(@Me() me: AuthUser, @Param('id') id: string) {
+  @Feature('core.auth') @Delete('sessions/:id') async revoke(@Me() me: AuthUser, @Param('id') id: string) {
     const where = id === 'others' ? { userId: me.id, id: { not: me.sid } } : { userId: me.id, id };
     await this.db.session.updateMany({ where, data: { revokedAt: new Date() } });
     return { ok: true };

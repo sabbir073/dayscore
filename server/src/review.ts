@@ -1,3 +1,4 @@
+import { FeatureExempt } from './features';
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post } from '@nestjs/common';
 import { ADMIN_ROLES, AuthUser, Me, Roles } from './common';
 import { Db } from './db';
@@ -10,8 +11,14 @@ const QUEUES: Record<string, { model: string; id: string; role: string; title: s
   prayers: { model: 'activityItem', id: 'slug', role: 'REVIEWER_FAITH', title: 'name' },
   duas: { model: 'dua', id: 'id', role: 'REVIEWER_FAITH', title: 'title' },
   articles: { model: 'selfCareArticle', id: 'id', role: 'REVIEWER_MEDICAL', title: 'title' },
+  'cycle-rules': { model: 'cycleRule', id: 'id', role: 'REVIEWER_MEDICAL', title: 'action' },
+  vaccines: { model: 'vaccineScheduleItem', id: 'id', role: 'REVIEWER_MEDICAL', title: 'name' },
+  'milestone-items': { model: 'milestoneItem', id: 'id', role: 'REVIEWER_MEDICAL', title: 'text' },
+  'growth-rules': { model: 'growthAlertRule', id: 'id', role: 'REVIEWER_MEDICAL', title: 'message' },
+  pilgrimage: { model: 'pilgrimageRite', id: 'id', role: 'REVIEWER_FAITH', title: 'title' },
 };
 
+@FeatureExempt('admin or system')
 @Roles(...ADMIN_ROLES, 'REVIEWER_MEDICAL', 'REVIEWER_FAITH')
 @Controller('admin/review')
 export class ReviewController {
@@ -21,7 +28,7 @@ export class ReviewController {
     const out: Record<string, unknown[]> = {};
     for (const [name, q] of Object.entries(QUEUES)) {
       if (!ADMIN_ROLES.includes(me.role) && me.role !== q.role) continue;
-      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : name === 'conditions' ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
+      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : ['conditions', 'cycle-rules', 'vaccines', 'milestone-items', 'growth-rules', 'pilgrimage'].includes(name) ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
       out[name] = await (this.db as any)[q.model].findMany({ where, take: 200 });
     }
     return out;

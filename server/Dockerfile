@@ -9,6 +9,8 @@ RUN pnpm build
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+# openssl here and in the runtime image (ffmpeg pulls it in there), so Prisma downloads the matching engines at build time
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 COPY server/package.json server/pnpm-lock.yaml server/prisma.config.ts server/tsconfig.json ./
 COPY server/prisma ./prisma
@@ -18,13 +20,16 @@ RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production UPLOAD_DIR=/app/uploads
+# ffmpeg turns admin-uploaded activity videos into short loops or HLS (Phase 3 M35).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg openssl ca-certificates && rm -rf /var/lib/apt/lists/* && mkdir -p /app/uploads && chown node:node /app/uploads
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY --from=admin /admin/out ./admin
 COPY server/package.json server/prisma.config.ts ./
 COPY server/media ./media
+COPY server/data ./data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD node -e "fetch('http://127.0.0.1:3000/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

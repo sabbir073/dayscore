@@ -17,11 +17,13 @@ class MoneyMoreGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LinkGrid([
         (LucideIcons.wallet, t('Accounts', 'অ্যাকাউন্ট'), '/finance/accounts'),
+        (LucideIcons.messageSquareText, t('Add from SMS', 'SMS থেকে হিসাব'), '/finance/import'),
         (LucideIcons.handCoins, t('Lent and borrowed', 'ধার দেওয়া-নেওয়া'), '/finance/debts'),
         (LucideIcons.gift, t('Occasions', 'উপলক্ষ'), '/finance/occasions'),
         (LucideIcons.repeat, t('Repeating', 'নিয়মিত'), '/finance/recurring'),
         (LucideIcons.calculator, t('Zakat', 'যাকাত'), '/finance/zakat'),
         (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
+        (LucideIcons.house, t('Family money', 'পরিবারের হিসাব'), '/family'),
       ]);
 }
 
