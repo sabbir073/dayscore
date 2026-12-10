@@ -1,0 +1,10 @@
+.git
+app
+deploy
+**/node_modules
+**/dist
+**/.next
+**/out
+server/src/generated
+**/.env*
+**/*.tsbuildinfo

@@ -4,7 +4,9 @@ name: dayscore
 
 services:
   dayscore-api:
-    build: ../server
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     image: dayscore/api:latest
     container_name: dayscore-api
     restart: unless-stopped
@@ -16,6 +18,8 @@ services:
     depends_on:
       dayscore-db:
         condition: service_healthy
+    volumes:
+      - dayscore-uploads:/app/uploads
     networks: [internal, gamesyap]
     deploy:
       resources:
@@ -40,6 +44,7 @@ services:
 
 volumes:
   dayscore-db:
+  dayscore-uploads:
 
 networks:
   internal:

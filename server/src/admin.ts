@@ -1,5 +1,7 @@
+import { FeatureExempt } from './features';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { ADMIN_ROLES, AuthUser, Me, Roles, addDays, dstr, pick, toDate, todayStr } from './common';
+import { Billing } from './api-billing';
 import { DayService } from './days';
 import { Db } from './db';
 
@@ -25,13 +27,51 @@ export const CONTENT: Record<string, Content> = {
   help: { model: 'helpResource', id: 'id', order: { sortOrder: 'asc' }, editors: EDIT },
   achievements: { model: 'achievement', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
   broadcasts: { model: 'broadcast', id: 'id', order: { createdAt: 'desc' }, editors: EDIT },
+  // Phase 2 content
+  activities: { model: 'activityItem', id: 'slug', order: { kind: 'asc' } },
+  routines: { model: 'guidedRoutine', id: 'slug', order: { sortOrder: 'asc' } },
+  'routine-steps': { model: 'routineStep', id: 'id', order: { order: 'asc' } },
+  foods: { model: 'foodItem', id: 'id', order: { id: 'asc' } },
+  dishes: { model: 'dish', id: 'id', order: { id: 'asc' } },
+  conditions: { model: 'conditionRule', id: 'id', order: { condition: 'asc' } },
+  'cycle-rules': { model: 'cycleRule', id: 'id', order: { sortOrder: 'asc' } },
+  'cycle-symptoms': { model: 'cycleSymptom', id: 'code', order: { sortOrder: 'asc' } },
+  'family-templates': { model: 'familyTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'vaccine-schedule': { model: 'vaccineScheduleItem', id: 'id', order: { sortOrder: 'asc' } },
+  'milestone-items': { model: 'milestoneItem', id: 'id', order: { sortOrder: 'asc' } },
+  'growth-alert-rules': { model: 'growthAlertRule', id: 'id', order: { sortOrder: 'asc' } },
+  'child-activities': { model: 'childActivityIdea', id: 'id', order: { sortOrder: 'asc' } },
+  'child-plan-templates': { model: 'childPlanTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'reward-ideas': { model: 'rewardIdea', id: 'id', order: { sortOrder: 'asc' } },
+  'pilgrimage-rites': { model: 'pilgrimageRite', id: 'id', order: { sortOrder: 'asc' } },
+  duas: { model: 'dua', id: 'id', order: { sortOrder: 'asc' } },
+  ayahs: { model: 'quranAyah', id: 'id', order: { surah: 'asc' } },
+  'reading-plans': { model: 'readingPlan', id: 'id', order: { sortOrder: 'asc' } },
+  festivals: { model: 'festival', id: 'id', order: { date: 'asc' } },
+  gym: { model: 'gymExercise', id: 'slug', order: { muscleGroup: 'asc' } },
+  articles: { model: 'selfCareArticle', id: 'id', order: { sortOrder: 'asc' } },
+  quotes: { model: 'quote', id: 'id', order: { id: 'asc' } },
+  personas: { model: 'personaTemplate', id: 'code', order: { sortOrder: 'asc' } },
+  areas: { model: 'area', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
+  'circle-templates': { model: 'circleTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'routine-templates': { model: 'routineTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'list-templates': { model: 'listTemplate', id: 'id', order: { sortOrder: 'asc' } },
+  'bazar-staples': { model: 'bazarStaple', id: 'id', order: { sortOrder: 'asc' } },
+  milestones: { model: 'milestoneRule', id: 'code', order: { sortOrder: 'asc' } },
+  'share-templates': { model: 'shareCardTemplate', id: 'id', order: { type: 'asc' } },
+  // Phase 3 M37: progression journey content
+  'progression-chains': { model: 'progressionChain', id: 'id', order: { sortOrder: 'asc' } },
+  'chain-steps': { model: 'chainStep', id: 'id', order: { order: 'asc' } },
+  'goal-ceilings': { model: 'goalCeiling', id: 'id', order: { sortOrder: 'asc' } },
+  'habit-tracks': { model: 'progressionTrack', id: 'id', order: { sortOrder: 'asc' } },
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 
+@FeatureExempt('admin or system')
 @Roles(...ADMIN_ROLES)
 @Controller('admin')
 export class AdminController {
-  constructor(private db: Db, private days: DayService) {}
+  constructor(private db: Db, private days: DayService, private billing: Billing) {}
 
   private audit(actorId: string, action: string, entity: string, entityId: string, before: unknown, after: unknown) {
     return this.db.auditLog.create({ data: { actorId, action, entity, entityId, before: (before ?? undefined) as any, after: (after ?? undefined) as any } });
@@ -51,6 +91,20 @@ export class AdminController {
       return { date: d, activeUsers: rows.length, avgScore: rows.length ? Math.round(rows.reduce((s, r) => s + r.score, 0) / rows.length) : 0 };
     });
     return { users, premium, newThisWeek: fresh, activeToday: perDay[6].activeUsers, avgScoreToday: perDay[6].avgScore, flagsOn: flags, perDay, recent };
+  }
+
+  /** Phase 2 numbers: social, guided sessions, sharing and the review queue. */
+  @Get('overview2') async overview2() {
+    const today = toDate(todayStr());
+    const [circles, members, friends, sessions, sessionsToday, cards, opens, referrals, qualified, drafts, ads] = await Promise.all([
+      this.db.circle.count({ where: { status: 'ACTIVE' } }), this.db.circleMember.count({ where: { status: 'ACTIVE' } }), this.db.friendship.count({ where: { status: 'ACCEPTED' } }),
+      this.db.activitySession.count({ where: { endedAt: { not: null } } }), this.db.activitySession.count({ where: { date: today, endedAt: { not: null } } }),
+      this.db.shareCard.count(), this.db.shareEvent.count({ where: { event: 'OPEN' } }), this.db.referral.count(), this.db.referral.count({ where: { qualifiedAt: { not: null } } }),
+      this.db.conditionRule.count({ where: { status: { not: 'PUBLISHED' } } }), this.db.adImpression.count({ where: { date: today } }),
+    ]);
+    const top = await this.db.activitySession.groupBy({ by: ['routineId'], _count: { _all: true }, orderBy: { _count: { routineId: 'desc' } }, take: 5 });
+    const names = new Map((await this.db.guidedRoutine.findMany({ where: { id: { in: top.map((t) => t.routineId) } }, select: { id: true, title: true } })).map((r) => [r.id, r.title]));
+    return { circles, members, friendships: friends / 2, sessions, sessionsToday, shareCards: cards, linkOpens: opens, referrals, referralsQualified: qualified, reviewQueue: drafts, adsToday: ads, topRoutines: top.map((t) => ({ title: names.get(t.routineId), count: t._count._all })) };
   }
 
   @Get('users') async users(@Query() q: Record<string, string>) {
@@ -95,7 +149,15 @@ export class AdminController {
     const d = pick(b, ['plan', 'premiumUntil', 'status', 'role']);
     if (d.role !== undefined && me.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only the owner can change roles');
     if (typeof d.premiumUntil === 'string') d.premiumUntil = new Date(d.premiumUntil);
-    const after = await this.db.user.update({ where: { id }, data: d, select: { role: true, plan: true, premiumUntil: true, status: true } });
+    // Plan changes go through the Manual provider (M33) so the entitlement service stays the one source of truth.
+    const plan = d.plan; delete d.plan;
+    if (plan === 'PREMIUM' && !(await this.db.subscription.findFirst({ where: { userId: id, provider: 'MANUAL', status: 'ACTIVE' } }))) {
+      await this.db.subscription.create({ data: { userId: id, planCode: 'PREMIUM_MONTHLY', provider: 'MANUAL', status: 'ACTIVE', endsAt: null, meta: { by: me.id, via: 'user page' } } });
+    }
+    if (plan === 'FREE') await this.db.subscription.updateMany({ where: { userId: id, provider: { in: ['MANUAL', 'TRIAL', 'PROMO'] }, status: { in: ['ACTIVE', 'TRIAL'] } }, data: { status: 'REVOKED', endsAt: new Date() } });
+    if (Object.keys(d).length) await this.db.user.update({ where: { id }, data: d });
+    await this.billing.refresh(id);
+    const after = await this.db.user.findUnique({ where: { id }, select: { role: true, plan: true, premiumUntil: true, status: true } });
     await this.audit(me.id, 'update', 'user', id, before, after);
     return after;
   }
@@ -138,7 +200,7 @@ export class AdminController {
   @Get('c/:name') list(@Param('name') name: string, @Query() q: Record<string, string>) {
     const { c, m } = this.content(name);
     const where: Record<string, unknown> = {};
-    for (const k of ['status', 'religionCode', 'type', 'moment', 'category', 'programId']) if (q[k]) where[k] = q[k];
+    for (const k of ['status', 'religionCode', 'type', 'moment', 'category', 'programId', 'kind', 'group', 'situation', 'routineId', 'tone', 'chainId', 'goal']) if (q[k]) where[k] = q[k];
     return m.findMany({ where, orderBy: c.order, take: 500 });
   }
   @Post('c/:name') async create(@Me() me: AuthUser, @Param('name') name: string, @Body() body: Record<string, any>) {
