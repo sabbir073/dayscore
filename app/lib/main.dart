@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/a11y.dart';
+import 'core/p4.dart';
 import 'core/router.dart';
 import 'core/state.dart';
 import 'core/theme.dart';
@@ -19,15 +20,45 @@ class DayScoreApp extends ConsumerStatefulWidget {
   ConsumerState<DayScoreApp> createState() => _DayScoreAppState();
 }
 
-class _DayScoreAppState extends ConsumerState<DayScoreApp> {
+class _DayScoreAppState extends ConsumerState<DayScoreApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() => ref.read(authProvider.notifier).start());
+    // Widget taps, shortcuts and prayer alerts ask for a screen; open it once the router is ready.
+    pendingRoute.addListener(_openPending);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    pendingRoute.removeListener(_openPending);
+    super.dispose();
+  }
+
+  void _openPending() {
+    final r = pendingRoute.value;
+    final a = ref.read(authProvider);
+    if (r == null || !a.signedIn || !a.onboarded) return;
+    pendingRoute.value = null;
+    ref.read(routerProvider).push(r);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) Boot.resumed(ref);
   }
 
   @override
   Widget build(BuildContext context) {
+    // Phase 4: once signed in and set up, steps, prayer alerts, widgets and shortcuts start by themselves.
+    ref.listen(authProvider, (prev, next) {
+      if (next.signedIn && next.onboarded && !(prev?.signedIn == true && prev?.onboarded == true)) {
+        Boot.signedIn(ref);
+        Future.delayed(const Duration(seconds: 2), _openPending);
+      }
+    });
     final s = ref.watch(settingsProvider);
     final a = ref.watch(a11yProvider);
     final light = a.highContrast ? Ds.light.contrast() : Ds.light, night = a.highContrast ? Ds.night.contrast() : Ds.night;

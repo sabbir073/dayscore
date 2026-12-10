@@ -108,6 +108,21 @@ export class GuidedController {
     };
   }
 
+  /** Phase 4 P0: "Start today's session" always opens the guided player (demo, reps, sets, rest, auto-next), never a bare timer. */
+  @Feature('programs.player') @Get('fitness/today-session') async todaySession(@Uid() uid: string) {
+    const ens = await this.db.programEnrollment.findMany({ where: { userId: uid, status: 'ACTIVE' }, orderBy: { startDate: 'desc' } });
+    for (const e of ens) {
+      const p = await this.db.program.findUnique({ where: { id: e.programId }, select: { category: true } });
+      if (p?.category !== 'FITNESS') continue;
+      const s = await this.enrollmentSession(uid, e.id);
+      if (s.routine || s.rest) return { slug: s.routine, rest: s.rest, day: s.day, of: s.of, from: 'PROGRAM' };
+    }
+    const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
+    const ramadan = !!(await this.db.festival.findFirst({ where: { mode: 'RAMADAN', kind: 'SEASON', date: { lte: toDate(await this.p2.today(uid)) }, endDate: { gte: toDate(await this.p2.today(uid)) } } }));
+    const slug = hp?.sick ? 'warmup-3' : ramadan ? 'ramadan-light' : hp?.sex === 'FEMALE' && (hp?.pregnancy && hp.pregnancy !== 'NO') ? 'women-low-impact' : 'full-body-7-beginner';
+    return { slug, rest: false, from: 'DEFAULT' };
+  }
+
   /** Which routine an enrolled Phase 2 program plays today (or a rest day). Uses the Ramadan variant during Ramadan. */
   @Feature('programs.player') @Get('enrollments/:id/session') async enrollmentSession(@Uid() uid: string, @Param('id') id: string) {
     const e = await this.db.programEnrollment.findFirst({ where: { id, userId: uid } });

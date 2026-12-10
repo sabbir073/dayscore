@@ -497,10 +497,12 @@ class ScoreRing extends StatelessWidget {
 
 /// One task of the day with its tick circle and points.
 class TaskCard extends StatelessWidget {
-  const TaskCard(this.task, {super.key, required this.onToggle, this.onMore, this.waiting = false});
+  const TaskCard(this.task, {super.key, required this.onToggle, this.onMore, this.onWhy, this.waiting = false});
   final Map task;
   final VoidCallback onToggle;
   final VoidCallback? onMore;
+  /// Phase 4 11.3: one tap opens the "why" card.
+  final VoidCallback? onWhy;
   final bool waiting;
   @override
   Widget build(BuildContext context) {
@@ -518,6 +520,8 @@ class TaskCard extends StatelessWidget {
           const SizedBox(height: 2),
           Tx(sub, (ty) => ty.caption, color: ds.text2),
         ]))),
+        if (onWhy != null) Semantics(button: true, label: t('Why this task?', 'কেন এই কাজ?'), excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: onWhy,
+            child: Padding(padding: const EdgeInsets.all(8), child: Icon(LucideIcons.info, size: 18, color: ds.icon)))),
         Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: done ? ds.successSoft : ds.primarySoft, borderRadius: BorderRadius.circular(10)),
             child: Tx('+${n(task['weight'] ?? 0)}', (ty) => ty.caption, color: done ? ds.textSuccess : ds.brand)),
       ]),

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:health/health.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +28,10 @@ class StepCounter {
 
   final today = ValueNotifier<int?>(null);
   StreamSubscription<StepCount>? _sub;
+  Timer? _timer;
+  final _health = Health();
+  int _goal = 6000;
+  String _source = 'PHONE';
   DateTime _lastSent = DateTime(2000);
   int _lastSentSteps = -1;
   bool _asked = false;
@@ -86,8 +92,74 @@ class StepCounter {
     if (steps == null || steps <= 0) return;
     _lastSent = DateTime.now();
     _lastSentSteps = steps;
+    unawaited(widget());
     try {
-      await api.post('/steps', {'steps': steps, 'source': 'PHONE', 'date': _day(DateTime.now())});
+      await api.post('/steps', {'steps': steps, 'source': _source, 'date': _day(DateTime.now())});
+    } catch (_) {}
+  }
+
+  // ---- Phase 4 P0: steps count on their own ---------------------------------------------------------------------------------
+
+  /// Called when the app starts (signed in) and every time it comes back to the front: listen to the step sensor,
+  /// read Health Connect / Apple Health if connected, send, and keep sending every 30 minutes while the app is open.
+  Future<void> boot() async {
+    if (!supported) return;
+    await start();
+    await syncHealth();
+    await send();
+    _timer ??= Timer.periodic(const Duration(minutes: 30), (_) async { await syncHealth(); await send(); });
+  }
+
+  void stop() { _timer?.cancel(); _timer = null; }
+
+  bool get healthOn => prefs.getBool('hc_on') ?? false;
+  /// True once the person saw the explainer (so we do not show it again on every open).
+  bool get explained => prefs.getBool('steps_explained') ?? false;
+  void markExplained() => prefs.setBool('steps_explained', true);
+
+  /// Connects Health Connect (Android: Google Fit, Samsung Health and most watches write there) or Apple Health.
+  /// Returns null when Health Connect has to be installed first (the Play Store opens).
+  Future<bool?> connectHealth() async {
+    try {
+      await _health.configure();
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final st = await _health.getHealthConnectSdkStatus();
+        if (st != HealthConnectSdkStatus.sdkAvailable) { await _health.installHealthConnect(); return null; }
+      }
+      final ok = await _health.requestAuthorization([HealthDataType.STEPS], permissions: [HealthDataAccess.READ]);
+      if (ok && defaultTargetPlatform == TargetPlatform.android) { try { await _health.requestHealthDataInBackgroundAuthorization(); } catch (_) {} }
+      await prefs.setBool('hc_on', ok);
+      if (ok) { await syncHealth(); await send(); }
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> disconnectHealth() async { await prefs.setBool('hc_on', false); _source = 'PHONE'; }
+
+  /// Today's steps from Health Connect / Apple Health (all apps and watches). The higher of the two sources wins.
+  Future<void> syncHealth() async {
+    if (!healthOn) return;
+    try {
+      await _health.configure();
+      final now = DateTime.now();
+      final s = await _health.getTotalStepsInInterval(DateTime(now.year, now.month, now.day), now);
+      if (s > (today.value ?? 0)) { today.value = s; _source = defaultTargetPlatform == TargetPlatform.iOS ? 'APPLE_HEALTH' : 'HEALTH_CONNECT'; }
+    } catch (_) {}
+  }
+
+  set goal(int g) { if (g > 0) _goal = g; }
+
+  /// Home-screen widget (6.10).
+  Future<void> widget() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final steps = today.value ?? 0;
+    try {
+      await HomeWidget.saveWidgetData<String>('steps', steps.toString());
+      await HomeWidget.saveWidgetData<int>('stepsPct', (steps * 100 ~/ (_goal == 0 ? 1 : _goal)).clamp(0, 100));
+      await HomeWidget.saveWidgetData<String>('stepsGoalLine', 'Goal $_goal');
+      await HomeWidget.updateWidget(qualifiedAndroidName: 'app.dayscore.dayscore.StepsWidget');
     } catch (_) {}
   }
 }

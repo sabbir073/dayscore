@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../ui/kit.dart';
+import '../ui/pose.dart';
 import 'onboarding.dart' show dayCodes, dayLabels;
 
 String levelName(String? l) => switch (l) { 'BEGINNER' => t('Beginner', 'শুরুর স্তর'), 'INTERMEDIATE' => t('Intermediate', 'মাঝারি'), 'ADVANCED' => t('Advanced', 'উন্নত'), _ => t('Easy', 'সহজ') };
@@ -251,7 +252,11 @@ class ExerciseScreen extends ConsumerWidget {
         final ds = context.ds;
         final steps = (e['steps'] as List?) ?? const [];
         return Screen(back: true, title: t('Exercise', 'ব্যায়াম'), bottom: [Btn(t('Start a session', 'সেশন শুরু করুন'), onTap: () => context.pushReplacement('/fitness/session'))], children: [
-          Img(e['imageKey'], h: 150),
+          // Phase 4 P0: the how-to demo, not just a picture.
+          FutureBuilder(future: ref.read(apiProvider).get('/activities/${_exItem[slug] ?? slug}').then((v) => v as Map?, onError: (_) => null), builder: (c, snap) {
+            final a = snap.data?['animation'] as Map?;
+            return a == null ? Img(e['imageKey'], h: 150) : Box(pad: const EdgeInsets.fromLTRB(8, 12, 8, 4), child: PoseDemo(a, height: 200));
+          }),
           NoteCard(lx(e['title']), lx(e['summary'])),
           Wrap(spacing: 8, runSpacing: 8, children: [Pill(levelName(e['level'])), if (lx(e['area']).isNotEmpty) Pill(lx(e['area'])), Pill(exAmount(e)), Pill(t('No equipment', 'সরঞ্জাম ছাড়া'))]),
           Sec(t('How to do it', 'যেভাবে করবেন')),
@@ -264,6 +269,25 @@ class ExerciseScreen extends ConsumerWidget {
 }
 
 /// Walks through today's exercises one by one with a countdown.
+/// Phase 4 P0: "Start today's session" opens the guided player with today's routine (program day, or a starter routine).
+class TodaySessionScreen extends ConsumerWidget {
+  const TodaySessionScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load('/fitness/today-session', (d) {
+        if (d['slug'] != null && d['rest'] != true) {
+          WidgetsBinding.instance.addPostFrameCallback((_) { if (context.mounted) context.pushReplacement('/play/${d['slug']}'); });
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        return Screen(back: true, title: t('Rest day', 'বিশ্রামের দিন'), children: [
+          const Img('art-welcome', h: 150, radius: 24),
+          NoteCard(t('Today is a rest day in your program', 'আজ আপনার প্রোগ্রামে বিশ্রামের দিন'), t('Rest is part of getting stronger. A short stretch is fine if you feel like moving.', 'বিশ্রামও শক্তি বাড়ানোর অংশ। নড়াচড়া করতে চাইলে ছোট একটা স্ট্রেচ করতে পারেন।')),
+        ], bottom: [Btn(t('Do a 3-minute stretch', '৩ মিনিটের স্ট্রেচ করুন'), kind: BtnKind.soft, onTap: () => context.pushReplacement('/play/warmup-3'))]);
+      });
+}
+
+/// Phase 1 exercise slugs that have a guided item with a demo under another name.
+const _exItem = {'wall-push-up': 'pushup-wall', 'side-stretch': 'chair-side-bend'};
+
 class SessionPlayerScreen extends ConsumerStatefulWidget {
   const SessionPlayerScreen({super.key});
   @override

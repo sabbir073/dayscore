@@ -9,3 +9,16 @@
 
 # WorkManager / startup initializers are named in the merged manifest.
 -keep class * implements androidx.startup.Initializer { <init>(); }
+
+# Phase 4: prayer alerts keep their schedule as JSON through Gson (flutter_local_notifications)
+-keep class com.dexterous.** { *; }
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+-keepattributes Signature
+# Home-screen widgets are named in the manifest
+-keep class app.dayscore.dayscore.ScoreWidget
+-keep class app.dayscore.dayscore.StepsWidget
+-keep class es.antonborri.home_widget.** { *; }
+# Health Connect
+-keep class androidx.health.** { *; }
+-dontwarn androidx.health.**

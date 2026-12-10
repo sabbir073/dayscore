@@ -1,5 +1,6 @@
 import '../core/a11y.dart';
 import '../core/native.dart';
+import '../core/p4.dart' show updateScoreWidget;
 import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'tasks.dart';
@@ -55,7 +56,10 @@ class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/home', (data) => _Home(data as Map));
+  Widget build(BuildContext context, WidgetRef ref) => Load('/home', (data) {
+        updateScoreWidget(data as Map);
+        return _Home(data);
+      });
 }
 
 class _Home extends ConsumerWidget {
@@ -93,21 +97,31 @@ class _Home extends ConsumerWidget {
       return t('$left left. One at a time.', '${n(left)}টি বাকি। একটি একটি করে।');
     }
 
-    Widget taskGroup(String key, String label) {
-      final list = groups[key]!;
+    // 13.2: circle tasks sit together under their circle, the rest by time of day.
+    final circleNames = {for (final c in (h['circles'] as List? ?? const [])) c['id']: '${c['emoji'] ?? '🌱'} ${c['name']}'};
+    bool inCircle(Map x) => x['circleId'] != null && circleNames.containsKey(x['circleId']);
+    Widget taskList(List<Map> list, String label) {
       if (list.isEmpty) return const SizedBox.shrink();
       final dn = list.where((x) => x['status'] == 'DONE').length;
       return Padding(padding: const EdgeInsets.only(bottom: 16), child: Column(children: [
         Row(children: [Expanded(child: Tx(label, (ty) => ty.titleS)), Tx(t('$dn of ${list.length}', '${n(dn)}/${n(list.length)}'), (ty) => ty.caption, color: ds.text2)]),
         for (final x in list) Padding(padding: const EdgeInsets.only(top: 10), child: TaskCard(x, waiting: waiting.containsKey(x['id']),
+            onWhy: () => showWhy(context, ref, x),
             onToggle: () {
               final done = x['status'] != 'DONE';
               logTask(ref, x['id'], done ? 'DONE' : 'PENDING', date: h['date']);
-              // voice-first: say what just happened and what is left
               final rest = left + (done ? -1 : 1);
               Voice.speak(done ? '${t('Done', 'হয়েছে')}: ${lx(x['title'])}. ${rest <= 0 ? t('All done for today.', 'আজকের সব শেষ।') : t('$rest left.', '${n(rest)}টি বাকি।')}' : '${t('Undone', 'ফেরানো হয়েছে')}: ${lx(x['title'])}');
             }, onMore: () => showTaskActions(context, ref, x, h['date']))),
       ]));
+    }
+    Widget circleGroups() => Column(children: [
+      for (final e in circleNames.entries) taskList([for (final x in all) if (x['circleId'] == e.key) x.cast<String, dynamic>()], e.value),
+    ]);
+
+    Widget taskGroup(String key, String label) {
+      final list = [for (final x in groups[key]!) if (!inCircle(x)) x];
+      return taskList([for (final x in list) (x as Map)], label);
     }
 
     final tileTones = [ds.primarySoft, ds.successSoft, ds.infoSoft, ds.warningSoft, ds.successSoft, ds.primarySoft];
@@ -182,6 +196,7 @@ class _Home extends ConsumerWidget {
             Btn(t('Browse routines', 'রুটিন দেখুন'), kind: BtnKind.secondary, onTap: () => context.go('/programs')),
           ])
         : Column(children: [
+            circleGroups(),
             taskGroup('MORNING', t('Morning', 'সকাল')), taskGroup('AFTERNOON', t('Afternoon', 'দুপুর')), taskGroup('EVENING', t('Evening', 'সন্ধ্যা')),
             Row(children: [
               Expanded(child: Btn(t('Add task', 'কাজ যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () => context.push('/task/new'))),
@@ -220,7 +235,11 @@ class _Home extends ConsumerWidget {
       ])),
       if (h['ramadan'] != null && ref.on('faith.ramadan')) Box(color: ds.primarySoft, shadow: false, onTap: () => context.push('/festivals'), child: Row(children: [
         Icon(LucideIcons.moonStar, color: ds.brand), gap12,
-        Expanded(child: Tx(t('Ramadan Mubarak · day ${h['ramadan']['day']}. Your day follows the Ramadan schedule.', 'রমজান মোবারক · ${n(h['ramadan']['day'])}তম দিন। আপনার দিন রমজানের সময়সূচিতে চলছে।'), (ty) => ty.bodyM)),
+        Expanded(child: Tx(t('Ramadan Mubarak · day ${h['ramadan']['day']}. Your day follows the Ramadan schedule.', 'রমজান মোবারক · দিন ${n(h['ramadan']['day'])}। আপনার দিন রমজানের সময়সূচিতে চলছে।'), (ty) => ty.bodyM)),
+      ])),
+      if (h['safety'] != null && h['safety'] != 'GREEN') Box(color: h['safety'] == 'RED' ? ds.dangerSoft : ds.warningSoft, shadow: false, onTap: () => context.push('/me/health/plan'), child: Row(children: [
+        Icon(LucideIcons.shieldAlert, color: h['safety'] == 'RED' ? Ds.danger : tone(context, 2).$2), gap12,
+        Expanded(child: Tx(h['safety'] == 'RED' ? t('Safety: today’s plan is limited for your health. Tap to see why.', 'নিরাপত্তা: আপনার স্বাস্থ্যের জন্য আজকের পরিকল্পনা সীমিত। কেন, দেখতে ট্যাপ করুন।') : t('Safety: take it easy today. Tap to see what to watch.', 'নিরাপত্তা: আজ একটু ধীরে। কী খেয়াল রাখবেন দেখতে ট্যাপ করুন।'), (ty) => ty.bodyM)),
       ])),
       const ReengageCard(),
       if (ref.on('health.cycle')) const CycleTile(),
