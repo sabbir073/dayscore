@@ -9,6 +9,8 @@ RUN pnpm build
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+# openssl here and in the runtime image (ffmpeg pulls it in there), so Prisma downloads the matching engines at build time
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 COPY server/package.json server/pnpm-lock.yaml server/prisma.config.ts server/tsconfig.json ./
 COPY server/prisma ./prisma
@@ -20,7 +22,7 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production UPLOAD_DIR=/app/uploads
 # ffmpeg turns admin-uploaded activity videos into short loops or HLS (Phase 3 M35).
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/* && mkdir -p /app/uploads && chown node:node /app/uploads
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg openssl ca-certificates && rm -rf /var/lib/apt/lists/* && mkdir -p /app/uploads && chown node:node /app/uploads
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
