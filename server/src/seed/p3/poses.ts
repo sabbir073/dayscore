@@ -206,7 +206,9 @@ Object.assign(A, {
       salam: seq([P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60 }), P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60, hd: 22 }), P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60 }), P({ ...STAND_F, lh: 90, lk: 175, rh: 90, rk: 175, la: 20, ra: 20, le: 60, re: 60, hd: -22 })], 4000, 'neck', [['Turn right, then left: Assalamu alaikum wa rahmatullah', 'ডানে তারপর বামে: আসসালামু আলাইকুম ওয়া রহমাতুল্লাহ']], 'front'),
       seated: hold(P({ ...SEAT, la: 22, le: 95, ra: 22, re: 95 }), 'full', ['Pray seated; bow a little for ruku, more for sujud', 'বসে নামাজ; রুকুতে অল্প, সিজদায় বেশি ঝুঁকুন'], 'side', { props: chair }),
     };
-    return m[o.pos ?? 'qiyam'];
+    const a = m[o.pos ?? 'qiyam'];
+    if (o.pos !== 'seated') a.props = [...(a.props ?? []), { type: 'mat', anchor: 'floor' }];
+    return a;
   },
   dua: (o: any = {}) => hold(o.seated === false ? DUA : P({ ...KNEEL_SIT, la: 48, le: 78, ra: 48, re: 78 }), 'arms', o.cue ?? ['Raise the palms, ask with a present heart', 'হাত তুলে মনোযোগ দিয়ে চান']),
   dhikr: (o: any = {}) => loop(P({ ...KNEEL_SIT, ra: 40, re: 100 }), P({ ...KNEEL_SIT, ra: 40, re: 108, sh: 0.004 }), 1500, 'arms', o.cue ?? ['Count on the fingers, calm and slow', 'আঙুলে গুনে, শান্তভাবে ধীরে']),

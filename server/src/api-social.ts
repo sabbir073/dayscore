@@ -370,6 +370,12 @@ export class SocialController {
     else if (scope === 'COUNTRY') ids = (await this.db.user.findMany({ where: { boardCountry: true, boardHidden: false, country: me.country }, select: { id: true }, take: 5000 })).map((x) => x.id);
     else ids = [uid, ...(await this.p2.friendIds(uid))];
     if (!ids.includes(uid)) ids.push(uid);
+    // 3.9: children and teens never appear on any board (only their own row, for themselves).
+    const minors = new Set([
+      ...(await this.db.healthProfile.findMany({ where: { userId: { in: ids }, ageBand: 'UNDER_18' }, select: { userId: true } })).map((h) => h.userId),
+      ...(await this.db.familyMember.findMany({ where: { userId: { in: ids }, role: { in: ['TEEN', 'CHILD'] } }, select: { userId: true } })).map((m) => m.userId!),
+    ]);
+    ids = ids.filter((id) => id === uid || !minors.has(id));
     const users = await this.db.user.findMany({ where: { id: { in: ids } }, select: { ...USER, boardHidden: true } });
     const sums = await this.p2.scores(ids, from, today);
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'board' } }))?.value ?? {}) as any;
@@ -395,6 +401,9 @@ export class SocialController {
 
   @Feature('social.leaderboard') @Patch('board/settings') async boardSettings(@Uid() uid: string, @Body() b: Record<string, unknown>) {
     const d = pick(b, ['boardCountry', 'boardHidden', 'alias', 'district', 'allowAsExample', 'allowShareInCards']);
+    // 3.9: under-18s and family teens/children cannot join public boards.
+    const minor = (await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { ageBand: true } }))?.ageBand === 'UNDER_18' || !!(await this.db.familyMember.findFirst({ where: { userId: uid, role: { in: ['TEEN', 'CHILD'] }, leftAt: null } }));
+    if (minor) d.boardCountry = false;
     return this.db.user.update({ where: { id: uid }, data: d, select: { boardCountry: true, boardHidden: true, alias: true, district: true, allowAsExample: true, allowShareInCards: true } });
   }
 

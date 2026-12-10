@@ -9,6 +9,17 @@ type Content = { model: string; id: string; order?: Record<string, 'asc' | 'desc
 const EDIT = ['ADMIN', 'SUPER_ADMIN'];
 
 /** Admin-managed tables. Moderators can read everything and edit content; settings need an admin. */
+/** Item slugs used in these routines (by id or slug) that have no pose animation, uploaded video or working video link. */
+export async function missingMedia(db: any, routines: string[]) {
+  const rs = await db.guidedRoutine.findMany({ where: { OR: [{ id: { in: routines } }, { slug: { in: routines } }] }, include: { steps: true } });
+  const slugs = [...new Set(rs.flatMap((r: any) => r.steps.map((s: any) => s.itemSlug)))] as string[];
+  const anims = await db.poseAnimation.findMany({ where: { itemSlug: { in: slugs } }, select: { itemSlug: true, keyframes: true, mediaUrl: true, linkUrl: true, linkOk: true } });
+  const ok = new Set(anims.filter((a: any) => (Array.isArray(a.keyframes) && a.keyframes.length) || a.mediaUrl || (a.linkUrl && a.linkOk !== false)).map((a: any) => a.itemSlug));
+  const vids = await db.mediaVideo.findMany({ where: { itemSlug: { in: slugs }, status: 'READY' }, select: { itemSlug: true } });
+  for (const v of vids) ok.add(v.itemSlug);
+  return slugs.filter((x) => !ok.has(x));
+}
+
 export const CONTENT: Record<string, Content> = {
   religions: { model: 'religion', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
   professions: { model: 'profession', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
@@ -216,6 +227,11 @@ export class AdminController {
     const before = await m.findUnique({ where: { [c.id]: id } });
     if (!before) throw new NotFoundException('Not found');
     this.checkFaith(c, body, me, before);
+    // Phase 4 P0: a routine or program cannot go live while any of its steps has no how-to media (animation, video or link).
+    if (body.status === 'PUBLISHED' && before.status !== 'PUBLISHED' && (name === 'routines' || name === 'programs')) {
+      const missing = await missingMedia(this.db, name === 'routines' ? [before.id] : ((before.schedule ?? []) as (string | null)[]).filter(Boolean) as string[]);
+      if (missing.length) throw new BadRequestException(`These steps need a demo first: ${missing.slice(0, 10).join(', ')}`);
+    }
     delete body[c.id];
     const row = await m.update({ where: { [c.id]: id }, data: body });
     await this.audit(me.id, 'update', name, id, before, row);

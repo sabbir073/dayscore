@@ -47,6 +47,9 @@ export class DayService {
     // Cycle (Part 4.4): on a period day with the faith pause on, prayer and fasting tasks show "বিরতি" (not missed).
     const cyc = this.cycle ? await this.cycle.dayState(userId, date, todayStr((await this.db.profile.findUnique({ where: { userId }, select: { timezone: true } }))?.timezone ?? 'Asia/Dhaka')) : null;
     const pause = (t: { templateId: string | null; title: unknown; category: string }) => !!cyc && (cyc.pauseFaith || cyc.pauseOther) && pausable(t, { faith: !!cyc.pauseFaith, other: !!cyc.pauseOther });
+    // 4.15: while the person is sick, exercise tasks freeze (shown as paused, out of the score), so being ill never costs points.
+    const sick = !!(await this.db.healthProfile.findUnique({ where: { userId }, select: { sick: true } }))?.sick && date >= todayStr('Asia/Dhaka', new Date(Date.now() - 86_400_000));
+    const frozen = (t: { category: string }) => sick && t.category === 'FITNESS';
     return tasks
       .filter((t) => (ruleMatches(t.rrule, dstr(t.startDate), date) || (t.rrule === 'FREQ=DUE' && byTask.has(t.id))) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
       .map((t) => {
@@ -54,7 +57,7 @@ export class DayService {
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
-          status: log?.status ?? (pause(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          status: log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
         };
       });

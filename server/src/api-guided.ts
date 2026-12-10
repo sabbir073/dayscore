@@ -257,7 +257,10 @@ export class GuidedController {
       } else if (r.code === 'WEIGHT_STEP' && hp?.goal === 'LOSS' && !hp.edFlag && hp.ageBand !== 'UNDER_18' && hp.weightKg) {
         const first = await this.db.vitalLog.findFirst({ where: { userId: uid, kind: 'WEIGHT' }, orderBy: { date: 'asc' } });
         const lost = first ? first.value - hp.weightKg : 0;
-        m = { key: `weight-${first?.id ?? 'none'}`, target: { kg: f.kg }, progress: Math.max(0, Math.min(1, lost / f.kg)), vars: {} };
+        // 5.4: never faster than 0.5 kg a week. The step's earliest date follows from that cap, and a faster loss gets a slow-down note.
+        const weeks = first ? Math.max(1, (toDate(today).getTime() - first.date.getTime()) / (7 * 86_400_000)) : 1;
+        const kg = Math.min(Number(f.kg ?? 2), 2);
+        m = { key: `weight-${first?.id ?? 'none'}`, target: { kg, maxPerWeek: 0.5, minWeeks: Math.ceil(kg / 0.5) }, progress: Math.max(0, Math.min(1, lost / kg)), vars: { weeks: Math.ceil(kg / 0.5), tooFast: lost / weeks > 0.5 ? 1 : 0 } };
       } else if (r.code === 'PLANK_60') m = { key: 'plank-60', target: { sec: 60 }, progress: 0, vars: {} };
       else if (r.code === 'NO_SPEND_3') {
         const month = today.slice(0, 8) + '01';
