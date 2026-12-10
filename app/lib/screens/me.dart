@@ -27,7 +27,7 @@ class MeScreen extends ConsumerWidget {
       (LucideIcons.heartHandshake, t('My people', 'আমার মানুষেরা'), '/people'), (LucideIcons.luggage, t('Trips', 'ভ্রমণ'), '/trips'), (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
       (LucideIcons.house, t('Home chores', 'ঘরের কাজ'), '/chores'), (LucideIcons.sunrise, t('Daily routines', 'দৈনিক রুটিন'), '/routine-templates'), (LucideIcons.bookOpen, t('Read and learn', 'পড়ুন ও শিখুন'), '/articles'),
       (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),
-      (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.image, t('My share cards', 'আমার শেয়ার কার্ড'), '/share-cards'), (LucideIcons.sparkles, t('Companion', 'সঙ্গী'), '/companion'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
+      (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.image, t('My share cards', 'আমার শেয়ার কার্ড'), '/share-cards'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
       (LucideIcons.settings, t('Settings', 'সেটিংস'), '/settings'),
     ];
     return Screen(onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [

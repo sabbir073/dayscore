@@ -15,12 +15,11 @@ class AppShell extends ConsumerWidget {
     final ds = context.ds;
     final steps = ref.read(stepCounterProvider);
     Future.microtask(steps.start);
-    // 13.1: Circles is the third tab; when circles are switched off the Companion takes its place.
-    final circles = ref.routeShown('/circles');
-    final paths = ['/home', '/programs', circles ? '/circles' : '/companion', '/faith', '/me'];
-    final active = tabFor(location, circles: circles);
+    // Owner 2026-12-10: keep the original five tabs (Companion third). Circles open from Me and Home.
+    final paths = ['/home', '/programs', '/companion', '/faith', '/me'];
+    final active = tabFor(location, circles: false);
     final items = [
-      (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layoutGrid, t('Programs', 'প্রোগ্রাম')), circles ? (LucideIcons.usersRound, t('Circles', 'সার্কেল')) : (LucideIcons.sparkles, t('Companion', 'সঙ্গী')),
+      (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layoutGrid, t('Programs', 'প্রোগ্রাম')), (LucideIcons.sparkles, t('Companion', 'সঙ্গী')),
       (LucideIcons.moon, t('Faith', 'ধর্ম')), (LucideIcons.user, t('Me', 'আমি')),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 720;
@@ -50,10 +49,16 @@ class AppShell extends ConsumerWidget {
     }
     return Scaffold(
       backgroundColor: ds.canvas, body: body,
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(color: ds.surface, border: Border(top: BorderSide(color: ds.border))),
-        child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 6), child: Row(children: [for (final i in tabs) item(i)]))),
-      ),
+      bottomNavigationBar: SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 10), child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+        child: Container(
+          decoration: BoxDecoration(
+            color: ds.surface, borderRadius: BorderRadius.circular(28), border: Border.all(color: ds.border),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 18, offset: const Offset(0, 6))],
+          ),
+          child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: Row(children: [for (final i in tabs) item(i)]))),
+        ),
+      )),
     );
   }
 }
