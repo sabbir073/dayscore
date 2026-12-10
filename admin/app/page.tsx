@@ -12,13 +12,15 @@ import { BillingPage, OrgsPage } from './p3/billing';
 import { SmsPatternsPage } from './p3/sms';
 import { ChatPhotosPage, VideosPage } from './p3/media';
 import { ExperimentsPage, LanguagesPage } from './p3/platform';
+import { CoveragePage, QaPage, ShareFunnelPage } from './p3/qa';
 import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
 
 
-type Page = { reviewer?: boolean; key: string; label: [string, string]; icon: any; content?: string; sub?: [string, string]; filter?: { field: string; values: string[] } };
+type Page = { qa?: boolean; reviewer?: boolean; key: string; label: [string, string]; icon: any; content?: string; sub?: [string, string]; filter?: { field: string; values: string[] } };
 const PAGES: Page[] = [
   { key: 'overview', label: ['Overview', 'সারসংক্ষেপ'], icon: Home },
   { key: 'users', label: ['Users', 'ব্যবহারকারী'], icon: User },
+  { qa: true, key: 'qa', label: ['QA and verify', 'QA ও যাচাই'], icon: ShieldCheck },
   { key: 'features', label: ['Feature control', 'ফিচার নিয়ন্ত্রণ'], icon: ToggleRight },
   { key: 'integrations', label: ['Integrations and keys', 'ইন্টিগ্রেশন ও কী'], icon: KeyRound },
   { key: 'billing', label: ['Payments', 'পেমেন্ট'], icon: CreditCard },
@@ -36,6 +38,9 @@ const PAGES: Page[] = [
   { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'videos', label: ['Activity videos', 'অ্যাক্টিভিটির ভিডিও'], icon: Film },
   { key: 'chat-photos', label: ['Chat photos', 'চ্যাটের ছবি'], icon: ImageIcon },
+  { key: 'coverage', label: ['How-to media', 'কীভাবে-করবেন মিডিয়া'], icon: Film },
+  { key: 'share-funnel', label: ['Share funnel', 'শেয়ার ফানেল'], icon: Sparkles },
+  { reviewer: true, key: 'hadith', label: ['Hadith', 'হাদিস'], icon: BookOpen, content: 'hadith', sub: ['Daily hadith with collection, number and grade. New ones wait for a faith reviewer.', 'সংকলন, নম্বর ও মানসহ দৈনিক হাদিস। নতুনগুলো ধর্মীয় যাচাইকারীর অপেক্ষায়।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { reviewer: true, key: 'animations', label: ['Exercise animations', 'ব্যায়ামের অ্যানিমেশন'], icon: PlayCircle },
   { key: 'activities', label: ['Activity library', 'অ্যাক্টিভিটি'], icon: Flame, content: 'activities', sub: ['Single moves, breaths and prayer steps used by routines.', 'রুটিনে ব্যবহৃত একক নড়াচড়া, শ্বাস ও নামাজের ধাপ।'], filter: { field: 'kind', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'foods', label: ['Food library', 'খাবারের তালিকা'], icon: Apple, content: 'foods', sub: ['Bangladeshi foods with nutrition per 100 g and condition tags.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি ও রোগভিত্তিক ট্যাগ।'], filter: { field: 'group', values: ['GRAIN', 'PULSE', 'VEGETABLE', 'LEAFY', 'FRUIT', 'FISH', 'MEAT', 'EGG_DAIRY', 'DISH', 'SNACK', 'SWEET', 'DRINK'] } },
@@ -143,7 +148,7 @@ function Overview2({ go }: { go: (k: string) => void }) {
 }
 
 // ---- Review queue (medical and faith reviewers) -----------------------------------------------------------------------
-const QUEUE_NAMES: Record<string, [string, string]> = { conditions: ['Health rules', 'স্বাস্থ্য নিয়ম'], foods: ['Foods', 'খাবার'], activities: ['Activities', 'অ্যাক্টিভিটি'], prayers: ['Prayer steps', 'নামাজের ধাপ'], duas: ['Duas', 'দোয়া'], articles: ['Articles', 'লেখা'] };
+const QUEUE_NAMES: Record<string, [string, string]> = { conditions: ['Health rules', 'স্বাস্থ্য নিয়ম'], foods: ['Foods', 'খাবার'], activities: ['Activities', 'অ্যাক্টিভিটি'], prayers: ['Prayer steps', 'নামাজের ধাপ'], duas: ['Duas', 'দোয়া'], articles: ['Articles', 'লেখা'], 'islamic-articles': ['Islamic articles', 'ইসলামিক লেখা'], hadith: ['Hadith', 'হাদিস'], 'cycle-rules': ['Cycle rules', 'চক্রের নিয়ম'], vaccines: ['Vaccines', 'টিকা'], 'milestone-items': ['Child milestones', 'শিশুর মাইলস্টোন'], 'growth-rules': ['Growth alerts', 'বৃদ্ধির সতর্কতা'], pilgrimage: ['Hajj and Umrah', 'হজ ও উমরাহ'] };
 function Review({ toast }: { toast: (s: string) => void }) {
   const { data, error, reload } = useLoad<Record<string, any[]>>('/admin/review');
   const [tab, setTab] = useState('conditions');
@@ -369,7 +374,8 @@ export default function Admin() {
   if (session === undefined) return null;
   if (!session) return <Login onDone={setSession} />;
   const reviewerOnly = REVIEWERS.includes(session.user.role);
-  const pages = PAGES.filter((x) => !reviewerOnly || x.reviewer);
+  const qaOnly = session.user.role === 'QA_TESTER';
+  const pages = PAGES.filter((x) => (qaOnly ? x.qa : !reviewerOnly || (x.reviewer && x.key !== 'hadith') || (x.key === 'hadith' && session.user.role === 'REVIEWER_FAITH')));
   const p = pages.find((x) => x.key === page) ?? pages[0];
   return (
     <div className="app">
@@ -398,6 +404,9 @@ export default function Admin() {
         {p.key === 'experiments' && <ExperimentsPage toast={toast} />}
         {p.key === 'languages' && <LanguagesPage toast={toast} />}
         {p.key === 'chat-photos' && <ChatPhotosPage toast={toast} />}
+        {p.key === 'qa' && <QaPage toast={toast} />}
+        {p.key === 'coverage' && <CoveragePage toast={toast} />}
+        {p.key === 'share-funnel' && <ShareFunnelPage />}
         {p.key === 'audit' && <Audit />}
         {p.key === 'settings' && <SettingsPage toast={toast} />}
       </main>

@@ -87,12 +87,13 @@ class InviteScreen extends ConsumerWidget {
 // ---- Circles (Part 2.4-2.9) ----------------------------------------------------------------------------------------
 
 class CirclesScreen extends ConsumerWidget {
-  const CirclesScreen({super.key});
+  const CirclesScreen({super.key, this.tab = false});
+  final bool tab;
   @override
   Widget build(BuildContext context, WidgetRef ref) => Load('/circles', (rows) {
         final list = rows as List;
         Future<void> reload() => ref.refresh(getProvider('/circles').future);
-        return Screen(back: true, title: t('Circles', 'সার্কেল'), sub: t('Small groups that follow one plan together.', 'ছোট দল, একসাথে এক প্ল্যান।'), onRefresh: reload, children: [
+        return Screen(back: !tab, title: t('Circles', 'সার্কেল'), sub: t('Small groups that follow one plan together.', 'ছোট দল, একসাথে এক প্ল্যান।'), actionIcon: LucideIcons.trophy, onAction: () => context.push('/leaderboard'), onRefresh: reload, children: [
           if (list.isEmpty) const Img('art-welcome', h: 150, radius: 24),
           for (final c in list) Box(onTap: () => context.push('/circles/${c['id']}'), child: Row(children: [
             Container(width: 52, height: 52, alignment: Alignment.center, decoration: BoxDecoration(color: context.ds.primarySoft, borderRadius: BorderRadius.circular(16)), child: Text(c['emoji'] ?? '🌱', style: const TextStyle(fontSize: 26))), gap12,
@@ -128,29 +129,73 @@ class CircleNewScreen extends ConsumerStatefulWidget {
 class _CircleNewState extends ConsumerState<CircleNewScreen> {
   final name = TextEditingController();
   String? tpl;
+  String emoji = '🌱';
+  int step = 0, days = 21, target = 70;
   bool busy = false;
+  static const emojis = ['🌱', '🌅', '🏃', '💪', '🧘', '📖', '🕌', '🤲', '🍎', '💧', '😴', '📚', '💼', '👨‍👩‍👧', '❤️', '⭐', '🔥', '🌙', '☀️', '🎯'];
+
+  Future<void> _create() async {
+    setState(() => busy = true);
+    try {
+      final c = await ref.api.post('/circles', {'name': name.text.trim().isEmpty ? t('My circle', 'আমার সার্কেল') : name.text.trim(), 'emoji': emoji, 'templateId': ?tpl}) as Map;
+      await ref.api.patch('/circles/${c['id']}', {'target': {'days': days, 'value': target}});
+      ref.reload(['/circles', '/home']);
+      if (mounted) context.pushReplacement(tpl == null ? '/circles/${c['id']}/plan' : '/circles/${c['id']}');
+    } catch (e) { if (mounted) toast(context, e.toString()); }
+    if (mounted) setState(() => busy = false);
+  }
+
   @override
   Widget build(BuildContext context) => Load('/circles/templates', (rows) {
         final list = rows as List;
-        return Screen(back: true, title: t('New circle', 'নতুন সার্কেল'), children: [
-          Field(t('Circle name', 'সার্কেলের নাম'), name, hint: t('Morning Movers', 'সকালের দল')),
-          Sec(t('Start from a plan', 'একটি প্ল্যান থেকে শুরু')),
-          for (final x in list) Box(border: tpl == x['id'] ? context.ds.accent : null, onTap: () => setState(() { tpl = x['id']; if (name.text.isEmpty) name.text = lx(x['title']); }), child: Row(children: [
-            Text(x['emoji'] ?? '🌱', style: const TextStyle(fontSize: 28)), gap12,
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(lx(x['title']), (ty) => ty.titleS), gap4, Tx(lx(x['summary']), (ty) => ty.caption, color: context.ds.text2)])),
-            RadioDot(tpl == x['id']),
-          ])),
-          Box(border: tpl == null ? context.ds.accent : null, onTap: () => setState(() => tpl = null), child: RowTile(t('Blank plan', 'খালি প্ল্যান'), icon: LucideIcons.pencil, sub: t('Build your own blocks', 'নিজের মতো ব্লক বানান'), trail: RadioDot(tpl == null))),
+        final ds = context.ds;
+        final titles = [t('Name and look', 'নাম ও চেহারা'), t('Pick a plan', 'প্ল্যান বাছুন'), t('Set a goal', 'লক্ষ্য ঠিক করুন'), t('Check and create', 'দেখে তৈরি করুন')];
+        final chosen = list.where((x) => x['id'] == tpl).firstOrNull;
+        final body = switch (step) {
+          0 => <Widget>[
+              Center(child: Container(width: 88, height: 88, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(28)), child: Text(emoji, style: const TextStyle(fontSize: 44)))),
+              Field(t('Circle name', 'সার্কেলের নাম'), name, hint: t('Morning Movers', 'সকালের দল')),
+              Sec(t('Choose an emoji', 'একটি ইমোজি বাছুন')),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final e in emojis) InkWell(borderRadius: BorderRadius.circular(14), onTap: () => setState(() => emoji = e), child: Container(width: 48, height: 48, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: e == emoji ? ds.primarySoft : ds.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: e == emoji ? ds.accent : ds.border, width: e == emoji ? 2 : 1)), child: Text(e, style: const TextStyle(fontSize: 24)))),
+              ]),
+            ],
+          1 => <Widget>[
+              for (final x in list) Box(border: tpl == x['id'] ? ds.accent : null, onTap: () => setState(() { tpl = x['id']; if (name.text.isEmpty) name.text = lx(x['title']); if (x['emoji'] != null) emoji = x['emoji']; final tg = x['target'] as Map?; if (tg != null) { days = num0(tg['days'] ?? days).toInt(); target = num0(tg['value'] ?? target).toInt(); } }), child: Row(children: [
+                Text(x['emoji'] ?? '🌱', style: const TextStyle(fontSize: 28)), gap12,
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(lx(x['title']), (ty) => ty.titleS), gap4, Tx(lx(x['summary']), (ty) => ty.caption, color: ds.text2)])),
+                RadioDot(tpl == x['id']),
+              ])),
+              Box(border: tpl == null ? ds.accent : null, onTap: () => setState(() => tpl = null), child: RowTile(t('Blank plan', 'খালি প্ল্যান'), icon: LucideIcons.pencil, sub: t('Build your own blocks', 'নিজের মতো ব্লক বানান'), trail: RadioDot(tpl == null))),
+            ],
+          2 => <Widget>[
+              Sec(t('How many days?', 'কত দিন?')),
+              Chips([for (final d in const [7, 14, 21, 30, 40]) t('$d days', '${n(d)} দিন')], isOn: (i) => const [7, 14, 21, 30, 40][i] == days, onTap: (i) => setState(() => days = const [7, 14, 21, 30, 40][i])),
+              Sec(t('Group average to reach', 'দলের যে গড়ে পৌঁছাতে চান')),
+              Chips([for (final v in const [50, 60, 70, 80, 90]) n(v)], isOn: (i) => const [50, 60, 70, 80, 90][i] == target, onTap: (i) => setState(() => target = const [50, 60, 70, 80, 90][i])),
+              NoteCard(t('Kind goals work best', 'সহজ লক্ষ্যই ভালো কাজ করে'), t('Most groups do well with 21 days at 70. You can change this later.', 'বেশিরভাগ দল ২১ দিন ৭০ গড়ে ভালো করে। পরে বদলাতে পারবেন।'), icon: LucideIcons.target),
+            ],
+          _ => <Widget>[
+              Box(child: Row(children: [
+                Container(width: 64, height: 64, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(20)), child: Text(emoji, style: const TextStyle(fontSize: 32))), gap16,
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(name.text.trim().isEmpty ? t('My circle', 'আমার সার্কেল') : name.text.trim(), (ty) => ty.titleM), gap4,
+                  Tx(chosen == null ? t('Blank plan', 'খালি প্ল্যান') : lx(chosen['title']), (ty) => ty.bodyM, color: ds.text2),
+                  Tx(t('Goal: $target average for $days days', 'লক্ষ্য: ${n(days)} দিন গড় ${n(target)}'), (ty) => ty.caption, color: ds.text2),
+                ])),
+              ])),
+              Tx(t('After you create it, share the code so friends can join. Everyone gets the plan as tasks in their day.', 'তৈরি করার পর কোড শেয়ার করুন যাতে বন্ধুরা যোগ দিতে পারে। সবাই প্ল্যানটি দিনের কাজ হিসেবে পাবে।'), (ty) => ty.bodyM, color: ds.text2),
+            ],
+        };
+        return Screen(back: true, title: t('New circle', 'নতুন সার্কেল'), sub: '${t('Step ${step + 1} of 4', 'ধাপ ${n(step + 1)} / ৪')} · ${titles[step]}', children: [
+          StepBar(step + 1, 4),
+          ...body,
         ], bottom: [
-          Btn(t('Create circle', 'সার্কেল তৈরি করুন'), busy: busy, onTap: name.text.trim().isEmpty && tpl == null ? null : () async {
-            setState(() => busy = true);
-            try {
-              final c = await ref.api.post('/circles', {'name': name.text.trim().isEmpty ? 'My circle' : name.text.trim(), 'templateId': ?tpl}) as Map;
-              ref.reload(['/circles', '/home']);
-              if (mounted) context.pushReplacement(tpl == null ? '/circles/${c['id']}/plan' : '/circles/${c['id']}');
-            } catch (e) { if (mounted) toast(context, e.toString()); }
-            if (mounted) setState(() => busy = false);
-          }),
+          Row(children: [
+            if (step > 0) ...[Expanded(child: Btn(t('Back', 'পেছনে'), kind: BtnKind.soft, onTap: () => setState(() => step--))), gap12],
+            Expanded(child: step < 3 ? Btn(t('Next', 'পরবর্তী'), onTap: () => setState(() => step++)) : Btn(t('Create circle', 'সার্কেল তৈরি করুন'), busy: busy, onTap: _create)),
+          ]),
         ]);
       });
 }
@@ -193,6 +238,9 @@ class _CircleState extends ConsumerState<CircleScreen> {
             }, bare: true)],
           _ => [
               if ((c['pinned'] ?? '').toString().isNotEmpty) NoteCard(t('Pinned', 'পিন করা'), c['pinned'], icon: LucideIcons.pin),
+              // 2.13: blocks changed for this person's health profile ("adjusted for you").
+              for (final a in ((board.firstWhere((x) => x['me'] == true, orElse: () => const {})['adjusted'] as List?) ?? const []))
+                NoteCard(t('Adjusted for you', 'আপনার জন্য বদলানো'), '${lx((blocks.where((x) => x['id'] == a['block']).firstOrNull ?? const {})['title'])}: ${lx(a['note'])}', icon: LucideIcons.heartPulse),
               if (mine.isNotEmpty) ...[
                 Sec(t('Your circle tasks', 'আপনার সার্কেলের কাজ')),
                 Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
@@ -206,23 +254,27 @@ class _CircleState extends ConsumerState<CircleScreen> {
               ],
               Sec(t('Members · group ${c['avg']}% today', 'সদস্য · আজ দল ${n(c['avg'])}%')),
               Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(children: [
-                for (final (i, m) in board.indexed) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
+                for (final (i, m) in board.indexed) InkWell(onTap: m['me'] == true && !lead ? null : () => _member(context, c, m as Map, blocks, lead), borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
                   if (c['showRanks'] == true) SizedBox(width: 24, child: Tx(n(i + 1), (ty) => ty.label, color: ds.text2)),
                   Avatar(m['name'], size: 36, ring: m['buddy'] == true), gap8,
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [Flexible(child: Tx(m['me'] == true ? t('You', 'আপনি') : m['name'], (ty) => ty.label, max: 1)), if (m['buddy'] == true) ...[gap4, Tag(t('Buddy', 'বাডি'))], if (m['role'] == 'LEADER') ...[gap4, Tag(t('Leader', 'লিডার'), i: 2)]]),
+                    Row(children: [Flexible(child: Tx(m['me'] == true ? t('You', 'আপনি') : m['name'], (ty) => ty.label, max: 1)), if (m['buddy'] == true) ...[gap4, Tag(t('Buddy', 'বাডি'))], if (m['askedMe'] == true) ...[gap4, Tag(t('Wants to be your buddy', 'আপনার বাডি হতে চায়'), i: 1)], if (m['asked'] == true) ...[gap4, Tag(t('Asked', 'অনুরোধ পাঠানো'), i: 3)], if (m['role'] == 'LEADER') ...[gap4, Tag(t('Leader', 'লিডার'), i: 2)]]),
                     gap4, Wrap(spacing: 4, children: [for (final b in blocks) Icon((m['blocks']?[b['id']] == true) ? LucideIcons.circleCheck : LucideIcons.circle, size: 14, color: (m['blocks']?[b['id']] == true) ? Ds.success : ds.border)]),
                   ])),
                   Tx('${n(m['today'])}%', (ty) => ty.label, color: ds.brand), gap8,
                   if (m['me'] != true && m['full'] != true) CircleBtn(LucideIcons.handHeart, size: 34, onTap: () async {
                     try { final r = await ref.api.post('$path/nudge', {'userId': m['id']}) as Map; if (context.mounted) toast(context, t('Nudge sent. ${r['left']} left today', 'মনে করানো হয়েছে। আজ আর ${n(r['left'] ?? 0)}টি')); } catch (e) { if (context.mounted) toast(context, e.toString()); }
                   })
-                  else if (m['me'] != true && m['buddy'] != true && c['buddyId'] == null) CircleBtn(LucideIcons.userPlus, size: 34, onTap: () async {
+                  else if (m['askedMe'] == true && c['buddyId'] == null) CircleBtn(LucideIcons.userCheck, size: 34, filled: true, onTap: () async {
+                    if (await attempt(context, () => ref.api.post('$path/buddy', {'userId': m['id']}))) { toast(context, t('You are buddies now', 'এখন আপনারা বাডি')); reload(); }
+                  })
+                  else if (m['me'] != true && m['buddy'] != true && m['asked'] != true && c['buddyId'] == null) CircleBtn(LucideIcons.userPlus, size: 34, onTap: () async {
                     if (await attempt(context, () => ref.api.post('$path/buddy', {'userId': m['id']}))) { toast(context, t('Buddy request sent', 'বাডি অনুরোধ পাঠানো হয়েছে')); reload(); }
                   }) else const SizedBox(width: 34),
-                ])),
+                ]))),
               ])),
-              Tx(t('Nudges are kind reminders. Everyone can send three a day.', 'মনে করানো মানে সদয় স্মরণ। প্রত্যেকে দিনে তিনটি পাঠাতে পারেন।'), (ty) => ty.caption, color: ds.text2),
+              _NeedsHelp(circleId: widget.id),
+              Tx(t('Nudges are kind reminders. Everyone can send three a day. One buddy per circle; you can change once a week. Tap a member for more.', 'মনে করানো মানে সদয় স্মরণ। প্রত্যেকে দিনে তিনটি পাঠাতে পারেন। প্রতি সার্কেলে একজন বাডি; সপ্তাহে একবার বদলানো যায়। আরও দেখতে সদস্যে ট্যাপ করুন।'), (ty) => ty.caption, color: ds.text2),
             ],
         };
         return Screen(back: true, title: '${c['emoji']} ${c['name']}', actionIcon: LucideIcons.ellipsis, onAction: () => _menu(context, c, lead), onRefresh: reload, children: [
@@ -249,6 +301,42 @@ class _CircleState extends ConsumerState<CircleScreen> {
         if (lead) Btn(t('Edit plan', 'প্ল্যান বদলান'), kind: BtnKind.soft, icon: LucideIcons.pencil, onTap: () => context.push('/circles/${widget.id}/plan')),
       ];
 
+  /// Member actions (2.23): nudge, buddy, and for the leader, move or skip this member's block.
+  void _member(BuildContext context, Map c, Map m, List blocks, bool lead) => sheet(context, (s) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Avatar(m['name'], size: 44), gap12, Expanded(child: Tx(m['me'] == true ? t('You', 'আপনি') : m['name'], (ty) => ty.titleM)), Tx('${n(m['today'])}%', (ty) => ty.titleM, color: s.ds.brand)]), gap12,
+        if (m['me'] != true && m['full'] != true) RowTile(t('Send a kind nudge', 'সদয়ভাবে মনে করান'), icon: LucideIcons.handHeart, onTap: () async {
+          Navigator.pop(s);
+          try { final r = await ref.api.post('$path/nudge', {'userId': m['id']}) as Map; if (context.mounted) toast(context, t('Nudge sent. ${r['left']} left today', 'মনে করানো হয়েছে। আজ আর ${n(r['left'] ?? 0)}টি')); } catch (e) { if (context.mounted) toast(context, e.toString()); }
+        }),
+        if (m['me'] != true && m['buddy'] != true && c['buddyId'] == null) RowTile(m['askedMe'] == true ? t('Accept as buddy', 'বাডি হিসেবে গ্রহণ') : t('Ask to be buddies', 'বাডি হতে অনুরোধ'), icon: LucideIcons.userPlus, toneIndex: 1,
+            sub: t('Buddies see each other’s day and cheer first', 'বাডিরা একে অপরের দিন দেখে, আগে উৎসাহ দেয়'), onTap: () async {
+          Navigator.pop(s);
+          if (await attempt(context, () => ref.api.post('$path/buddy', {'userId': m['id']}))) { toast(context, m['askedMe'] == true ? t('You are buddies now', 'এখন আপনারা বাডি') : t('Buddy request sent', 'বাডি অনুরোধ পাঠানো হয়েছে')); ref.reload([path]); }
+        }),
+        if ((lead || m['me'] == true) && blocks.isNotEmpty) ...[
+          Sec(m['me'] == true ? t('Move my block', 'আমার ব্লক সরান') : t('Move a block for ${m['name']}', '${m['name']}-এর ব্লক সরান')),
+          for (final b in blocks) RowTile(lx(b['title']), icon: ic(b['icon']), sub: clock(_hm(b['startMin'])), chev: true, onTap: () async {
+            Navigator.pop(s);
+            final choice = await sheet<String>(context, (c2) => Column(mainAxisSize: MainAxisSize.min, children: [
+                  RowTile(t('Change the time', 'সময় বদলান'), icon: LucideIcons.clock, onTap: () => Navigator.pop(c2, 'time')),
+                  RowTile(t('Skip it tomorrow', 'আগামীকাল বাদ দিন'), icon: LucideIcons.calendarX, toneIndex: 3, onTap: () => Navigator.pop(c2, 'skip')),
+                ]));
+            if (choice == null || !context.mounted) return;
+            Map<String, dynamic> body = {'userId': m['id'], 'blockId': b['id']};
+            if (choice == 'time') {
+              final v = (b['startMin'] as num).toInt();
+              final tm = await showTimePicker(context: context, initialTime: TimeOfDay(hour: v ~/ 60, minute: v % 60));
+              if (tm == null) return;
+              body['time'] = '${tm.hour.toString().padLeft(2, '0')}:${tm.minute.toString().padLeft(2, '0')}';
+            } else {
+              final d = DateTime.now().add(const Duration(days: 1));
+              body['skipDate'] = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+            }
+            if (context.mounted && await attempt(context, () => ref.api.post('$path/reschedule', body))) { toast(context, t('Done', 'হয়ে গেছে')); ref.reload([path, '/home']); }
+          }),
+        ],
+      ]));
+
   void _menu(BuildContext context, Map c, bool lead) => sheet(context, (s) => Column(mainAxisSize: MainAxisSize.min, children: [
         if (lead) RowTile(t('Pin a message', 'বার্তা পিন করুন'), icon: LucideIcons.pin, onTap: () async {
           Navigator.pop(s);
@@ -256,6 +344,18 @@ class _CircleState extends ConsumerState<CircleScreen> {
           if (v != null) { await ref.api.patch(path, {'pinned': v}); ref.reload([path]); }
         }),
         if (lead) RowTile(c['showRanks'] == true ? t('Hide ranks', 'র‍্যাঙ্ক লুকান') : t('Show ranks', 'র‍্যাঙ্ক দেখান'), icon: LucideIcons.listOrdered, toneIndex: 1, onTap: () async { Navigator.pop(s); await ref.api.patch(path, {'showRanks': c['showRanks'] != true}); ref.reload([path]); }),
+        if (lead) RowTile((c['rules'] as Map?)?['light'] != null ? t('End festival light plan', 'উৎসবের হালকা প্ল্যান শেষ') : t('Festival light plan', 'উৎসবের হালকা প্ল্যান'), icon: LucideIcons.partyPopper, toneIndex: 4,
+            sub: t('Keep only the first two blocks during Eid or a holiday', 'ঈদ বা ছুটিতে শুধু প্রথম দুটি ব্লক থাকবে'), onTap: () async {
+          Navigator.pop(s);
+          final on = (c['rules'] as Map?)?['light'] == null;
+          String? until;
+          if (on) {
+            final d = await showDatePicker(context: context, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 14)), initialDate: DateTime.now().add(const Duration(days: 3)), helpText: t('Light plan until', 'হালকা প্ল্যান কবে পর্যন্ত'));
+            if (d == null) return;
+            until = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+          }
+          if (context.mounted && await attempt(context, () => ref.api.post('$path/light', {'on': on, 'until': ?until}))) ref.reload([path, '/home']);
+        }),
         RowTile(t('Circle leaderboard', 'সার্কেল লিডারবোর্ড'), icon: LucideIcons.trophy, toneIndex: 2, onTap: () { Navigator.pop(s); context.push('/leaderboard?scope=CIRCLE&circleId=${widget.id}'); }),
         if (c['buddyId'] != null) RowTile(t('End buddy pairing', 'বাডি জুটি শেষ করুন'), icon: LucideIcons.userMinus, toneIndex: 3, onTap: () async { Navigator.pop(s); await attempt(context, () => ref.api.post('$path/buddy', {'userId': null})); ref.reload([path]); }),
         RowTile(t('Leave circle', 'সার্কেল ছাড়ুন'), icon: LucideIcons.logOut, onTap: () async {
@@ -512,11 +612,12 @@ class BadgesScreen extends ConsumerWidget {
         final kinds = <String>[for (final x in list) x['kind'] as String].toSet().toList();
         String kindName(String k) => switch (k) { 'BOARD' => t('Leaderboard', 'লিডারবোর্ড'), 'CIRCLE' => t('Circles', 'সার্কেল'), 'SOCIAL' => t('Friends', 'বন্ধু'), 'GUIDED' => t('Guided sessions', 'গাইডেড সেশন'), 'PROGRAM' => t('Programs', 'প্রোগ্রাম'), 'FAITH' => t('Faith', 'ইবাদত'), 'FITNESS' => t('Fitness', 'ফিটনেস'), 'FOOD' => t('Food', 'খাবার'), 'MONEY' => t('Money', 'টাকা'), 'CONSISTENCY' => t('Consistency', 'ধারাবাহিকতা'), 'RECOVERY' => t('Comeback', 'ফিরে আসা'), _ => t('Everyday', 'প্রতিদিন') };
         Color tier(String? x) => switch (x) { 'GOLD' => const Color(0xFFE0A526), 'SILVER' => const Color(0xFF9AA3AE), 'PLATINUM' => const Color(0xFF6C8EBF), _ => const Color(0xFFB87333) };
-        return Screen(back: true, title: t('Badges', 'ব্যাজ'), sub: t('$earned of ${list.length} earned', '${n(list.length)}টির মধ্যে ${n(earned)}টি পেয়েছেন'), children: [
+        return Screen(back: true, title: t('Badges', 'ব্যাজ'), sub: t('$earned of ${list.length} earned · tap one to share', '${n(list.length)}টির মধ্যে ${n(earned)}টি পেয়েছেন · শেয়ার করতে ট্যাপ করুন'), children: [
           for (final k in kinds) ...[
             Sec(kindName(k)),
             Grid2([
-              for (final x in list.where((x) => x['kind'] == k)) Box(pad: const EdgeInsets.all(12), radius: 16, color: x['earned'] == true ? null : ds.muted, child: Column(children: [
+              for (final x in list.where((x) => x['kind'] == k)) Box(pad: const EdgeInsets.all(12), radius: 16, color: x['earned'] == true ? null : ds.muted,
+                  onTap: x['earned'] == true ? () => shareCard(context, ref, 'BADGE', {'badge': x['title']}, t('I earned the “${lx(x['title'])}” badge on DayScore', 'DayScore-এ “${lx(x['title'])}” ব্যাজ পেয়েছি')) : null, child: Column(children: [
                 Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: x['earned'] == true ? tier(x['tier']).withValues(alpha: .18) : ds.surface),
                     child: Icon(ic(x['icon']), color: x['earned'] == true ? tier(x['tier']) : ds.disabled)), gap8,
                 Tx(lx(x['title']), (ty) => ty.label, align: TextAlign.center, max: 2, color: x['earned'] == true ? null : ds.text2),
@@ -525,4 +626,23 @@ class BadgesScreen extends ConsumerWidget {
           ],
         ]);
       });
+}
+
+
+/// "Who needs help" (2.23): members with no circle task done in the last three days, so others can cheer. Never a ranking.
+class _NeedsHelp extends ConsumerWidget {
+  const _NeedsHelp({required this.circleId});
+  final String circleId;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load('/circles/$circleId/help', (h) {
+        final list = (h['members'] as List?) ?? const [];
+        if (list.isEmpty) return const SizedBox.shrink();
+        return Box(color: context.ds.warningSoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Tx(t('Could use a cheer', 'একটু উৎসাহ দরকার'), (ty) => ty.titleS), gap4,
+          Tx(t('No circle task in the last ${h['days']} days. A kind word helps more than a reminder.', 'গত ${n(h['days'])} দিনে সার্কেলের কোনো কাজ হয়নি। মনে করানোর চেয়ে একটি সদয় কথা বেশি কাজে দেয়।'), (ty) => ty.caption, color: context.ds.text2), gap8,
+          for (final m in list) RowTile(m['name'], lead: Avatar(m['name'], size: 32), trail: CircleBtn(LucideIcons.handHeart, size: 32, onTap: () async {
+            try { await ref.api.post('/circles/$circleId/nudge', {'userId': m['id']}); if (context.mounted) toast(context, t('Sent with care', 'যত্ন নিয়ে পাঠানো হয়েছে')); } catch (e) { if (context.mounted) toast(context, e.toString()); }
+          })),
+        ]));
+      }, bare: true);
 }

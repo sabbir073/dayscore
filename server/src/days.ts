@@ -21,7 +21,9 @@ export class DayService {
     const user = await this.db.user.findUnique({ where: { id: userId }, include: { profile: true } });
     if (!user) throw new NotFoundException('Account not found');
     const profile = user.profile ?? (await this.db.profile.create({ data: { userId } }));
-    return { user, profile, today: todayStr(profile.timezone) };
+    // QA center time travel (Phase 4 Part 5.2): only test accounts ever have an offset.
+    const today = todayStr(profile.timezone);
+    return { user, profile, today: user.qaDayOffset ? addDays(today, user.qaDayOffset) : today };
   }
 
   /** True on a logged period day (cycle tracking on): the coach speaks in its gentlest tone (Part 4.3). */
@@ -45,6 +47,9 @@ export class DayService {
     // Cycle (Part 4.4): on a period day with the faith pause on, prayer and fasting tasks show "বিরতি" (not missed).
     const cyc = this.cycle ? await this.cycle.dayState(userId, date, todayStr((await this.db.profile.findUnique({ where: { userId }, select: { timezone: true } }))?.timezone ?? 'Asia/Dhaka')) : null;
     const pause = (t: { templateId: string | null; title: unknown; category: string }) => !!cyc && (cyc.pauseFaith || cyc.pauseOther) && pausable(t, { faith: !!cyc.pauseFaith, other: !!cyc.pauseOther });
+    // 4.15: while the person is sick, exercise tasks freeze (shown as paused, out of the score), so being ill never costs points.
+    const sick = !!(await this.db.healthProfile.findUnique({ where: { userId }, select: { sick: true } }))?.sick && date >= todayStr('Asia/Dhaka', new Date(Date.now() - 86_400_000));
+    const frozen = (t: { category: string }) => sick && t.category === 'FITNESS';
     return tasks
       .filter((t) => (ruleMatches(t.rrule, dstr(t.startDate), date) || (t.rrule === 'FREQ=DUE' && byTask.has(t.id))) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
       .map((t) => {
@@ -52,7 +57,7 @@ export class DayService {
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
-          status: log?.status ?? (pause(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          status: log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
         };
       });

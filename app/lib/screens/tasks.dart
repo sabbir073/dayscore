@@ -5,6 +5,20 @@ import 'onboarding.dart' show dayCodes, dayLabels;
 const taskCats = ['FAITH', 'FITNESS', 'FOOD', 'STUDY', 'FINANCE', 'FAMILY', 'MIND', 'WORK', 'SLEEP', 'CUSTOM'];
 
 /// The sheet that opens when a task is tapped: done, move, rest, edit or remove.
+/// Phase 4 11.3: the one-tap "why" card. Lines come from the task's template, circle, program, routine and health profile.
+Future<void> showWhy(BuildContext context, WidgetRef ref, Map task) => sheet(context, (c) => Load('/tasks/${task['id']}/why', bare: true, (w) {
+      final lines = (w['lines'] as List);
+      final label = {'TEMPLATE': t('Why it helps', 'কেন উপকারী'), 'CATEGORY': t('Why it helps', 'কেন উপকারী'), 'BENEFIT': t('What it does', 'এটি কী করে'), 'CIRCLE': t('Your circle', 'আপনার সার্কেল'), 'PROGRAM': t('Your program', 'আপনার প্রোগ্রাম'), 'ADJUSTED': t('Made for you', 'আপনার জন্য')};
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [const IconBadge(LucideIcons.lightbulb), gap12, Expanded(child: Tx(lx(task['title']), (ty) => ty.titleM))]), gap16,
+        for (final l in lines) Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Tx(label[l['kind']] ?? '', (ty) => ty.caption, color: c.ds.brand), gap4, Tx(lx(l['text']), (ty) => ty.bodyM),
+        ])),
+        Tx(t('Worth +${w['weight']} points in today’s score.', 'আজকের স্কোরে +${n(w['weight'])} পয়েন্ট।'), (ty) => ty.caption, color: c.ds.text2), gap12,
+        Btn(t('Got it', 'বুঝেছি'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c)),
+      ]);
+    }));
+
 Future<void> showTaskActions(BuildContext context, WidgetRef ref, Map task, String date) => sheet(context, (c) {
       final ds = c.ds;
       final done = task['status'] == 'DONE';
@@ -14,6 +28,7 @@ Future<void> showTaskActions(BuildContext context, WidgetRef ref, Map task, Stri
       return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(lx(task['title']), (ty) => ty.titleM), gap4,
         Tx('${catName(task['category'])}${time.isEmpty ? '' : ' · ${t('today', 'আজ')}, $time'} · +${n(task['weight'])}', (ty) => ty.caption, color: ds.text2), gap12,
+        row(LucideIcons.info, t('Why this task?', 'কেন এই কাজ?'), null, () => showWhy(context, ref, task), tn: 3, chev: true),
         if (task['routineId'] != null && !done) row(LucideIcons.play, t('Start guided session', 'গাইডেড সেশন শুরু'), t('Timer and steps; marks it done at the end', 'টাইমার ও ধাপসহ; শেষে নিজেই সম্পন্ন হবে'), () => context.push('/play/${task['routineId']}?task=${task['id']}'), tn: 2, chev: true),
         if (task['hifzId'] != null && !done) row(LucideIcons.brain, t('Open hifz revision', 'হিফজ রিভিশন খুলুন'), t('Marks it done when you revise', 'রিভিশন দিলে নিজেই সম্পন্ন হবে'), () => context.push('/hifz'), tn: 2, chev: true),
         if (task['circleId'] != null) row(LucideIcons.usersRound, t('Open circle', 'সার্কেল খুলুন'), null, () => context.push('/circles/${task['circleId']}'), chev: true),

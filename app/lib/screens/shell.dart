@@ -9,24 +9,25 @@ class AppShell extends ConsumerWidget {
   final String location;
   final Widget child;
 
-  static const _paths = ['/home', '/programs', '/companion', '/faith', '/me'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ds = context.ds;
     final steps = ref.read(stepCounterProvider);
     Future.microtask(steps.start);
-    final active = tabFor(location);
+    // Owner 2026-12-10: keep the original five tabs (Companion third). Circles open from Me and Home.
+    final paths = ['/home', '/programs', '/companion', '/faith', '/me'];
+    final active = tabFor(location, circles: false);
     final items = [
       (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layoutGrid, t('Programs', 'প্রোগ্রাম')), (LucideIcons.sparkles, t('Companion', 'সঙ্গী')),
       (LucideIcons.moon, t('Faith', 'ধর্ম')), (LucideIcons.user, t('Me', 'আমি')),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    final tabs = [for (var i = 0; i < 5; i++) if (ref.routeShown(_paths[i])) i];
+    final tabs = [for (var i = 0; i < 5; i++) if (ref.routeShown(paths[i])) i];
     Widget item(int i, {bool rail = false}) {
       final on = i == active;
       final w = InkWell(
-        onTap: () => context.go(_paths[i]), borderRadius: BorderRadius.circular(16),
+        onTap: () => context.go(paths[i]), borderRadius: BorderRadius.circular(16),
         child: Padding(padding: EdgeInsets.symmetric(vertical: rail ? 10 : 2, horizontal: rail ? 6 : 0), child: Column(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(duration: const Duration(milliseconds: 160), width: 48, height: 30, alignment: Alignment.center,
               decoration: BoxDecoration(color: on ? ds.primarySoft : Colors.transparent, borderRadius: BorderRadius.circular(15)),
@@ -48,10 +49,16 @@ class AppShell extends ConsumerWidget {
     }
     return Scaffold(
       backgroundColor: ds.canvas, body: body,
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(color: ds.surface, border: Border(top: BorderSide(color: ds.border))),
-        child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 6), child: Row(children: [for (final i in tabs) item(i)]))),
-      ),
+      bottomNavigationBar: SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 10), child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+        child: Container(
+          decoration: BoxDecoration(
+            color: ds.surface, borderRadius: BorderRadius.circular(28), border: Border.all(color: ds.border),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 18, offset: const Offset(0, 6))],
+          ),
+          child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: Row(children: [for (final i in tabs) item(i)]))),
+        ),
+      )),
     );
   }
 }

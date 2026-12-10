@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../screens/auth.dart';
 import '../screens/companion.dart';
+import '../screens/p4.dart';
 import '../screens/faith.dart';
 import '../screens/faith2.dart';
 import '../screens/faith3.dart';
@@ -40,11 +41,12 @@ final _root = GlobalKey<NavigatorState>();
 final _shell = GlobalKey<NavigatorState>();
 
 /// Which bottom tab is lit for a given page.
-int tabFor(String loc) {
+int tabFor(String loc, {bool circles = true}) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
-  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
-  if (p(['/companion'])) return 2;
-  if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
+  if (circles && p(['/circles', '/leaderboard', '/friends', '/invite'])) return 2;
+  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/skincare', '/journey', '/steps', '/run', '/gym'])) return 1;
+  if (p(['/companion'])) return circles ? 0 : 2;
+  if (p(['/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
   if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family', '/kids', '/teen'])) return 4;
   return 0;
 }
@@ -100,6 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           tab('/home', (_) => const HomeScreen()),
           tab('/programs', (_) => const ProgramsScreen()),
           tab('/companion', (_) => const CompanionScreen()),
+          tab('/circles', (_) => const CirclesScreen(tab: true)),
           tab('/faith', (_) => const FaithScreen()),
           tab('/me', (_) => const MeScreen()),
           // Home area
@@ -153,14 +156,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Phase 2: social
           inner('/friends', (_) => const FriendsScreen()),
           inner('/invite', (_) => const InviteScreen()),
-          inner('/circles', (_) => const CirclesScreen()),
           inner('/circles/new', (_) => const CircleNewScreen()),
           inner('/circles/:id', (s) => CircleScreen(id: s.pathParameters['id']!)),
           inner('/leaderboard', (s) => LeaderboardScreen(scope: q(s, 'scope'), circleId: q(s, 'circle'))),
           inner('/badges', (_) => const BadgesScreen()),
           // Phase 2: guided routines and fitness
           inner('/routines', (s) => RoutinesScreen(type: q(s, 'type'))),
-          inner('/milestones', (_) => const MilestonesScreen()),
+          inner('/milestones', (_) => const MilestonePathScreen()),
           inner('/journey', (_) => const JourneyScreen()),
           inner('/steps', (_) => const StepsScreen()),
           inner('/gym', (_) => const GymScreen()),
@@ -225,6 +227,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/personas', (_) => const PersonasScreen()),
           inner('/routine-templates', (_) => const RoutineTemplatesScreen()),
           inner('/articles', (_) => const ArticlesScreen()),
+          inner('/hadith', (_) => const HadithScreen()),
+          inner('/faith/learn', (_) => const FaithArticlesScreen()),
+          inner('/faith/learn/:id', (s) => FaithArticleScreen(id: s.pathParameters['id']!)),
+          inner('/skincare', (_) => const SkincareScreen()),
+          inner('/share-cards', (_) => const MyCardsScreen()),
           inner('/articles/:id', (s) => ArticleScreen(id: s.pathParameters['id']!)),
           inner('/me/coach', (_) => const CoachScreen()),
           inner('/people', (_) => const PeopleScreen()),
@@ -249,7 +256,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/survey', (_) => const SurveyScreen()),
       full('/note', (s) => NoteEditScreen(id: q(s, 'id'))),
       full('/program-wizard', (s) => ProgramWizardScreen(programId: q(s, 'id'))),
-      full('/fitness/session', (_) => const SessionPlayerScreen()),
+      full('/fitness/session', (_) => const TodaySessionScreen()),
       full('/exercise/:slug', (s) => ExerciseScreen(slug: s.pathParameters['slug']!)),
       full('/food/add', (s) => AddMealScreen(slot: q(s, 'slot'), date: q(s, 'date'))),
       full('/study/timer', (s) => StudyTimerScreen(subject: q(s, 'subject') ?? '', minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),

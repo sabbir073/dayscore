@@ -108,6 +108,21 @@ export class GuidedController {
     };
   }
 
+  /** Phase 4 P0: "Start today's session" always opens the guided player (demo, reps, sets, rest, auto-next), never a bare timer. */
+  @Feature('programs.player') @Get('fitness/today-session') async todaySession(@Uid() uid: string) {
+    const ens = await this.db.programEnrollment.findMany({ where: { userId: uid, status: 'ACTIVE' }, orderBy: { startDate: 'desc' } });
+    for (const e of ens) {
+      const p = await this.db.program.findUnique({ where: { id: e.programId }, select: { category: true } });
+      if (p?.category !== 'FITNESS') continue;
+      const s = await this.enrollmentSession(uid, e.id);
+      if (s.routine || s.rest) return { slug: s.routine, rest: s.rest, day: s.day, of: s.of, from: 'PROGRAM' };
+    }
+    const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
+    const ramadan = !!(await this.db.festival.findFirst({ where: { mode: 'RAMADAN', kind: 'SEASON', date: { lte: toDate(await this.p2.today(uid)) }, endDate: { gte: toDate(await this.p2.today(uid)) } } }));
+    const slug = hp?.sick ? 'warmup-3' : ramadan ? 'ramadan-light' : hp?.sex === 'FEMALE' && (hp?.pregnancy && hp.pregnancy !== 'NO') ? 'women-low-impact' : 'full-body-7-beginner';
+    return { slug, rest: false, from: 'DEFAULT' };
+  }
+
   /** Which routine an enrolled Phase 2 program plays today (or a rest day). Uses the Ramadan variant during Ramadan. */
   @Feature('programs.player') @Get('enrollments/:id/session') async enrollmentSession(@Uid() uid: string, @Param('id') id: string) {
     const e = await this.db.programEnrollment.findFirst({ where: { id, userId: uid } });
@@ -194,13 +209,23 @@ export class GuidedController {
     return { ...row, date, earned };
   }
 
-  @Feature('fitness.run') @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string }) {
+  /** A tracked walk or run. Distance comes from GPS (outdoor) or steps x stride (indoor); there is no manual distance.
+   *  A session of 10+ minutes ticks today's walk/run task by itself. */
+  @Feature('fitness.run') @Post('runs') async run(@Uid() uid: string, @Body() b: { durationSec: number; distanceM: number; route?: unknown; splits?: number[]; planCode?: string; date?: string; mode?: 'OUTDOOR' | 'INDOOR'; steps?: number }) {
     need(b, 'durationSec', 'distanceM');
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
-    const km = b.distanceM / 1000;
-    const row = await this.db.runSession.create({ data: { userId: uid, date: toDate(b.date ?? (await this.p2.today(uid))), durationSec: Math.round(b.durationSec), distanceM: Math.round(b.distanceM), avgPaceSec: km > 0 ? Math.round(b.durationSec / km) : 0, route: (b.route ?? undefined) as any, splits: b.splits ?? [], planCode: b.planCode, caloriesEst: hp?.weightKg ? Math.round(km * hp.weightKg) : null } });
+    const km = Math.max(0, b.distanceM) / 1000;
+    const today = await this.p2.today(uid);
+    const date = b.date ?? today;
+    const row = await this.db.runSession.create({ data: { userId: uid, date: toDate(date), durationSec: Math.round(b.durationSec), distanceM: Math.round(Math.max(0, b.distanceM)), avgPaceSec: km > 0 ? Math.round(b.durationSec / km) : 0, route: (b.mode === 'INDOOR' ? undefined : b.route ?? undefined) as any, splits: b.splits ?? [], planCode: b.planCode ?? (b.mode === 'INDOOR' ? 'INDOOR' : null), caloriesEst: hp?.weightKg ? Math.round(km * hp.weightKg) : null } });
     const earned = km >= 5 ? await this.p2.award(uid, ['RUN_5K']) : [];
-    return { ...row, earned };
+    let completed: string | null = null;
+    if (b.durationSec >= 600 && date === today) {
+      const tasks = await this.days.tasks(uid, date);
+      const t = tasks.find((x: any) => x.status === 'PENDING' && x.category === 'FITNESS' && /walk|run|jog|হাঁট|দৌড়/i.test(`${x.templateId ?? ''} ${x.title?.en ?? ''} ${x.title?.bn ?? ''}`));
+      if (t) { await this.days.log(uid, t.id, date, 'DONE'); completed = t.id; }
+    }
+    return { ...row, earned, completed };
   }
 
   @Feature('fitness.gym') @Get('gym/exercises') gymExercises() { return this.db.gymExercise.findMany({ orderBy: [{ muscleGroup: 'asc' }, { slug: 'asc' }] }); }
@@ -257,7 +282,10 @@ export class GuidedController {
       } else if (r.code === 'WEIGHT_STEP' && hp?.goal === 'LOSS' && !hp.edFlag && hp.ageBand !== 'UNDER_18' && hp.weightKg) {
         const first = await this.db.vitalLog.findFirst({ where: { userId: uid, kind: 'WEIGHT' }, orderBy: { date: 'asc' } });
         const lost = first ? first.value - hp.weightKg : 0;
-        m = { key: `weight-${first?.id ?? 'none'}`, target: { kg: f.kg }, progress: Math.max(0, Math.min(1, lost / f.kg)), vars: {} };
+        // 5.4: never faster than 0.5 kg a week. The step's earliest date follows from that cap, and a faster loss gets a slow-down note.
+        const weeks = first ? Math.max(1, (toDate(today).getTime() - first.date.getTime()) / (7 * 86_400_000)) : 1;
+        const kg = Math.min(Number(f.kg ?? 2), 2);
+        m = { key: `weight-${first?.id ?? 'none'}`, target: { kg, maxPerWeek: 0.5, minWeeks: Math.ceil(kg / 0.5) }, progress: Math.max(0, Math.min(1, lost / kg)), vars: { weeks: Math.ceil(kg / 0.5), tooFast: lost / weeks > 0.5 ? 1 : 0 } };
       } else if (r.code === 'PLANK_60') m = { key: 'plank-60', target: { sec: 60 }, progress: 0, vars: {} };
       else if (r.code === 'NO_SPEND_3') {
         const month = today.slice(0, 8) + '01';
@@ -270,6 +298,12 @@ export class GuidedController {
       const row = await this.db.userMilestone.upsert({ where: { userId_ruleCode_key: { userId: uid, ruleCode: r.code, key: m.key } }, create: { userId: uid, ruleCode: r.code, key: m.key, target: m.target, reason: { base }, progress: m.progress, status, reachedAt: status === 'REACHED' ? new Date() : null }, update: { progress: m.progress, status, ...(status === 'REACHED' ? { reachedAt: new Date() } : {}) } });
       out.push({ ...row, title: r.title, icon: r.icon, type: r.type, copy: fill(copy, m.vars) });
     }
-    return { baseline: base, milestones: out };
+    // 5.5: the path also shows steps already reached, oldest first, so people see how far they came.
+    const seen = new Set(out.map((m: any) => m.id));
+    const ruleMap = new Map((await this.db.milestoneRule.findMany()).map((r: any) => [r.code, r]));
+    const reached = (await this.db.userMilestone.findMany({ where: { userId: uid, status: 'REACHED' }, orderBy: { reachedAt: 'asc' }, take: 30 }))
+      .filter((m) => !seen.has(m.id) && ruleMap.has(m.ruleCode) && !(m.ruleCode === 'WEIGHT_STEP' && (hp?.edFlag || hp?.ageBand === 'UNDER_18')))
+      .map((m) => ({ ...m, title: (ruleMap.get(m.ruleCode) as any).title, icon: (ruleMap.get(m.ruleCode) as any).icon, type: (ruleMap.get(m.ruleCode) as any).type }));
+    return { baseline: base, milestones: out, reached };
   }
 }

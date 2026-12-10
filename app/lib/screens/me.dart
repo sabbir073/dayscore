@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
+import 'p4.dart' show showMyQr;
 import '../core/native.dart';
 import 'privacy.dart';
 import 'finance.dart' show askText;
@@ -26,7 +27,7 @@ class MeScreen extends ConsumerWidget {
       (LucideIcons.heartHandshake, t('My people', 'আমার মানুষেরা'), '/people'), (LucideIcons.luggage, t('Trips', 'ভ্রমণ'), '/trips'), (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
       (LucideIcons.house, t('Home chores', 'ঘরের কাজ'), '/chores'), (LucideIcons.sunrise, t('Daily routines', 'দৈনিক রুটিন'), '/routine-templates'), (LucideIcons.bookOpen, t('Read and learn', 'পড়ুন ও শিখুন'), '/articles'),
       (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),
-      (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
+      (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.image, t('My share cards', 'আমার শেয়ার কার্ড'), '/share-cards'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
       (LucideIcons.settings, t('Settings', 'সেটিংস'), '/settings'),
     ];
     return Screen(onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
@@ -36,6 +37,7 @@ class MeScreen extends ConsumerWidget {
           Tx(a.user?['name'] ?? '', (ty) => ty.titleM),
           Tx('${a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান')}${city.toString().isEmpty ? '' : ' · $city'}', (ty) => ty.caption, color: ds.text2),
         ])),
+        if (ref.routeShown('/invite')) CircleBtn(LucideIcons.qrCode, size: 40, onTap: () => showMyQr(context, ref)), gap8,
         Icon(LucideIcons.pencil, size: 18, color: ds.icon),
       ])),
       Stats([(n(stats?['streak'] ?? '–'), t('Day streak', 'টানা দিন')), (n(stats?['avgScore30'] ?? '–'), t('Avg score', 'গড় স্কোর')), (n(stats?['activeDays30'] ?? '–'), t('Active days', 'সক্রিয় দিন'))], colored: true),

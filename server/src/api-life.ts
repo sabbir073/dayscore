@@ -15,7 +15,7 @@ export class LifeController {
 
   @Feature('programs.list') @Get('programs') async programs(@Uid() uid: string, @Query('category') category?: string) {
     const [rows, mine] = await Promise.all([
-      this.db.program.findMany({ where: { status: 'PUBLISHED', ...(category ? { category: category as any } : {}) }, orderBy: { sortOrder: 'asc' } }),
+      this.db.program.findMany({ where: { status: 'PUBLISHED', variantOf: null, ...(category ? { category: category as any } : {}) }, orderBy: { sortOrder: 'asc' } }),
       this.db.programEnrollment.findMany({ where: { userId: uid, status: { in: ['ACTIVE', 'PAUSED'] } } }),
     ]);
     const { today } = await this.days.ctx(uid);

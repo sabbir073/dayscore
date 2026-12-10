@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:adhan_dart/adhan_dart.dart';
 
+import '../core/p4.dart';
 import '../ui/kit.dart';
 import 'faith3.dart';
 import '../ui/more.dart' show ReviewNote;
@@ -74,6 +75,7 @@ class FaithScreen extends ConsumerWidget {
           Grid2([
             for (final (i, x) in [(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'), (LucideIcons.circleDot, t('Dhikr counter', 'জিকির কাউন্টার'), '/dhikr'),
               (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'),
+              (LucideIcons.scrollText, t('Hadith', 'হাদিস'), '/hadith'), (LucideIcons.lightbulb, t('Learn', 'শিখুন'), '/faith/learn'),
               (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas'), (LucideIcons.bookOpen, t('Daily verse', 'আজকের আয়াত'), '/verse'),
               if (ref.routeShown('/hajj-umrah')) (LucideIcons.mapPin, t('Hajj & Umrah', 'হজ ও উমরাহ'), '/hajj-umrah'), if (ref.routeShown('/qada')) (LucideIcons.history, t('Qada prayers', 'কাজা নামাজ'), '/qada'),
               if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.settings, t('Prayer settings', 'নামাজের সেটিংস'), '/prayer-settings'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection')].indexed)
@@ -196,20 +198,63 @@ class PrayerSettingsScreen extends ConsumerWidget {
         final method = (set['prayerMethod'] ?? cfg['method'] ?? 'KARACHI').toString();
         final madhab = (set['madhab'] ?? cfg['madhab'] ?? 'HANAFI').toString();
         final off = ((set['prayerRemindersOff'] as List?) ?? const []).cast<String>();
+        Future<void> reschedule() async { try { await PrayerAlerts.schedule(ref); } catch (_) {} }
         Future<void> choose(String key, Map<String, String> options, String current) => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final e in options.entries) RowTile(e.value, trail: RadioDot(e.key == current), onTap: () { ref.setSetting(key, e.key); Navigator.pop(c); }),
+              for (final e in options.entries) RowTile(e.value, trail: RadioDot(e.key == current), onTap: () async { await ref.setSetting(key, e.key); if (c.mounted) Navigator.pop(c); reschedule(); }),
             ]));
-        return Screen(back: true, title: t('Prayer settings', 'নামাজের সেটিংস'), children: [
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            RowTile(t('Calculation method', 'হিসাবের পদ্ধতি'), icon: LucideIcons.calendar, sub: t(methods[method]?.$1 ?? method, methods[method]?.$2 ?? method), chev: true, onTap: () => choose('prayerMethod', {for (final e in methods.entries) e.key: t(e.value.$1, e.value.$2)}, method)),
-            RowTile(t('Asr method', 'আসরের পদ্ধতি'), icon: LucideIcons.moon, toneIndex: 3, sub: madhab == 'SHAFI' ? t('Shafi', 'শাফেয়ী') : t('Hanafi', 'হানাফী'), chev: true, onTap: () => choose('madhab', {'HANAFI': t('Hanafi', 'হানাফী'), 'SHAFI': t('Shafi', 'শাফেয়ী')}, madhab)),
-            RowTile(t('Location', 'অবস্থান'), icon: LucideIcons.house, toneIndex: 1, sub: '${cfg['city']}, ${t('Bangladesh', 'বাংলাদেশ')}'),
-          ])),
-          Sec(t('Reminders', 'রিমাইন্ডার')),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (var i = 0; i < 5; i++) RowTile(names[i], sub: clockOf(times[i]), trail: Sw(!off.contains(_prayerKeys[i]), onChanged: (v) => ref.setSetting('prayerRemindersOff', v ? (off.toList()..remove(_prayerKeys[i])) : [...off, _prayerKeys[i]]))),
-          ])),
-        ]);
+        return Load('/me/prayer-alerts', (al) {
+          final pr = (al['prayers'] as Map).cast<String, dynamic>();
+          final sounds = (al['sounds'] as List).cast<Map>();
+          final offsets = (al['offsets'] as List).map((e) => num0(e).toInt()).toList();
+          final extra = (al['extra'] as Map).cast<String, dynamic>();
+          Future<void> put(Map<String, dynamic> body) async {
+            if (await attempt(context, () => ref.api.put('/me/prayer-alerts', body))) { ref.reload(['/me/prayer-alerts', '/home', '/today']); reschedule(); }
+          }
+          String modeName(String m) => switch (m) { 'VIBRATE' => t('Vibrate', 'কম্পন'), 'SILENT' => t('Silent', 'নীরব'), _ => t('Sound', 'শব্দ') };
+          String soundName(String id) => lx(sounds.firstWhere((s) => s['id'] == id, orElse: () => {'title': {'en': id, 'bn': id}})['title']);
+          String offName(int o) => o == 0 ? t('On time', 'ঠিক সময়ে') : o < 0 ? t('${-o} min before', '${n(-o)} মিনিট আগে') : t('$o min after', '${n(o)} মিনিট পরে');
+          Future<void> edit(int i) {
+            final k = _prayerKeys[i].toLowerCase();
+            final p = (pr[k] as Map?) ?? const {};
+            return sheet(context, (c) => StatefulBuilder(builder: (c, setS) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Tx(names[i], (ty) => ty.titleL), gap12,
+                  Tx(t('Alert', 'সতর্কতা'), (ty) => ty.titleS), gap8,
+                  Chips([for (final m in (al['modes'] as List)) modeName('$m')], isOn: (x) => x == (al['modes'] as List).indexOf(p['mode'] ?? 'SOUND'), onTap: (x) { Navigator.pop(c); put({'prayers': {k: {'mode': (al['modes'] as List)[x]}}}); }),
+                  gap16, Tx(t('Sound', 'শব্দ'), (ty) => ty.titleS), gap8,
+                  Chips([for (final s in sounds) lx(s['title'])], isOn: (x) => sounds[x]['id'] == (p['sound'] ?? 'adhan'), onTap: (x) { Navigator.pop(c); put({'prayers': {k: {'sound': sounds[x]['id']}}}); }),
+                  gap16, Tx(t('When', 'কখন'), (ty) => ty.titleS), gap8,
+                  Chips([for (final o in offsets) offName(o)], isOn: (x) => offsets[x] == num0(p['offset']).toInt(), onTap: (x) { Navigator.pop(c); put({'prayers': {k: {'offset': offsets[x]}}}); }),
+                ])));
+          }
+          return Screen(back: true, title: t('Prayer settings', 'নামাজের সেটিংস'), children: [
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              RowTile(t('Calculation method', 'হিসাবের পদ্ধতি'), icon: LucideIcons.calendar, sub: t(methods[method]?.$1 ?? method, methods[method]?.$2 ?? method), chev: true, onTap: () => choose('prayerMethod', {for (final e in methods.entries) e.key: t(e.value.$1, e.value.$2)}, method)),
+              RowTile(t('Asr method', 'আসরের পদ্ধতি'), icon: LucideIcons.moon, toneIndex: 3, sub: madhab == 'SHAFI' ? t('Shafi', 'শাফেয়ী') : t('Hanafi', 'হানাফী'), chev: true, onTap: () => choose('madhab', {'HANAFI': t('Hanafi', 'হানাফী'), 'SHAFI': t('Shafi', 'শাফেয়ী')}, madhab)),
+              RowTile(t('Location', 'অবস্থান'), icon: LucideIcons.house, toneIndex: 1, sub: '${cfg['city']}, ${t('Bangladesh', 'বাংলাদেশ')}'),
+            ])),
+            Sec(t('Adhan and alerts', 'আযান ও সতর্কতা')),
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              for (var i = 0; i < 5; i++) () {
+                final k = _prayerKeys[i].toLowerCase();
+                final p = (pr[k] as Map?) ?? const {};
+                final on = !off.contains(_prayerKeys[i]);
+                return RowTile(names[i], icon: (p['mode'] ?? 'SOUND') == 'SOUND' ? LucideIcons.bellRing : (p['mode'] == 'VIBRATE' ? LucideIcons.vibrate : LucideIcons.bellOff),
+                    sub: '${clockOf(times[i])} · ${on ? '${modeName('${p['mode'] ?? 'SOUND'}')}${(p['mode'] ?? 'SOUND') == 'SOUND' ? ' (${soundName('${p['sound'] ?? 'adhan'}')})' : ''} · ${offName(num0(p['offset']).toInt())}' : t('Off', 'বন্ধ')}',
+                    onTap: on ? () => edit(i) : null,
+                    trail: Sw(on, onChanged: (v) async { await ref.setSetting('prayerRemindersOff', v ? (off.toList()..remove(_prayerKeys[i])) : [...off, _prayerKeys[i]]); reschedule(); }));
+              }(),
+            ])),
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              RowTile(t('Answer the adhan', 'আযানের জবাব'), icon: LucideIcons.mic, sub: t('Tapping the alert opens the words to repeat and the dua after the adhan', 'সতর্কতায় ট্যাপ করলে আযানের জবাব ও পরের দোয়া খুলবে'), trail: Sw(al['adhanAnswer'] != false, onChanged: (v) => put({'adhanAnswer': v}))),
+              RowTile(t('Allow alerts', 'সতর্কতার অনুমতি'), icon: LucideIcons.bell, sub: t('So the adhan plays on time, even when the phone is idle', 'যাতে ফোন অলস থাকলেও আযান ঠিক সময়ে বাজে'), chev: true, onTap: () async { await PrayerAlerts.ask(); await reschedule(); if (context.mounted) toast(context, t('Alerts set for the next 7 days', 'আগামী ৭ দিনের সতর্কতা ঠিক হয়েছে')); }),
+            ])),
+            Sec(t('Extra prayers', 'অতিরিক্ত নামাজ')),
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              for (final (k, en, bn, en2, bn2) in const [('tahajjud', 'Tahajjud', 'তাহাজ্জুদ', 'Last third of the night', 'রাতের শেষ তৃতীয়াংশে'), ('ishraq', 'Ishraq', 'ইশরাক', 'About 15 minutes after sunrise', 'সূর্যোদয়ের প্রায় ১৫ মিনিট পরে'), ('duha', 'Duha', 'চাশত (দুহা)', 'Mid-morning, before Dhuhr', 'সকাল, যোহরের আগে')])
+                RowTile(t(en, bn), icon: LucideIcons.sparkles, sub: t('$en2 · adds a task to your day', '$bn2 · দিনে একটি কাজ যোগ হবে'), trail: Sw(extra[k] == true, onChanged: (v) => put({'extra': {k: v}}))),
+            ])),
+          ]);
+        });
       });
 }
 

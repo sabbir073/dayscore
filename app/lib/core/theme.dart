@@ -67,7 +67,7 @@ class Ty {
     final tall = bn || other;
     final size = bn ? b : en, w = bn ? bW : enW;
     return TextStyle(
-      fontFamily: bn ? 'HindSiliguri' : 'Nunito', fontFamilyFallback: [bn ? 'Nunito' : 'HindSiliguri'],
+      fontFamily: bn ? 'AbuJMAkkas' : 'Nunito', fontFamilyFallback: [bn ? 'Nunito' : 'AbuJMAkkas'],
       fontSize: size, height: (tall ? bH * (other ? 1.1 : 1) : enH) / size, fontWeight: FontWeight.values[(w ~/ 100) - 1],
       fontVariations: bn ? null : [FontVariation('wght', w.toDouble())], color: c ?? ds.text, letterSpacing: 0,
     );
@@ -95,7 +95,7 @@ ThemeData buildTheme(Ds ds, String code) {
   );
   return ThemeData(
     useMaterial3: true, colorScheme: scheme, scaffoldBackgroundColor: ds.canvas, extensions: [ds],
-    fontFamily: bn ? 'HindSiliguri' : 'Nunito', fontFamilyFallback: [bn ? 'Nunito' : 'HindSiliguri'],
+    fontFamily: bn ? 'AbuJMAkkas' : 'Nunito', fontFamilyFallback: [bn ? 'Nunito' : 'AbuJMAkkas'],
     splashFactory: InkSparkle.splashFactory,
     textTheme: TextTheme(bodyLarge: ty.bodyL, bodyMedium: ty.bodyM, titleLarge: ty.titleL, titleMedium: ty.titleM, titleSmall: ty.titleS, labelLarge: ty.label, bodySmall: ty.caption),
     dividerTheme: DividerThemeData(color: ds.border, thickness: 1, space: 1),

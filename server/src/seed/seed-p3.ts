@@ -94,7 +94,7 @@ export async function phase3Accounts(db: any, password: string) {
  */
 export async function phase3Progression(db: any) {
   const over = process.env.SEED_UPDATE === '1';
-  const items = await db.activityItem.findMany({ where: { kind: { in: ['EXERCISE', 'KIDS'] } }, select: { slug: true, kind: true, formCue: true } });
+  const items = await db.activityItem.findMany({ select: { slug: true, kind: true, formCue: true } });
   const have = new Set((await db.poseAnimation.findMany({ select: { itemSlug: true } })).map((a: any) => a.itemSlug));
   for (const it of items) {
     const row = animationFor(it.slug, it.kind, it.formCue);
