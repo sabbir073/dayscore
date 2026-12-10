@@ -70,6 +70,7 @@ export const CONTENT: Record<string, Content> = {
   'bazar-staples': { model: 'bazarStaple', id: 'id', order: { sortOrder: 'asc' } },
   milestones: { model: 'milestoneRule', id: 'code', order: { sortOrder: 'asc' } },
   'share-templates': { model: 'shareCardTemplate', id: 'id', order: { type: 'asc' } },
+  hadith: { model: 'hadith', id: 'id', order: { sortOrder: 'asc' } },
   // Phase 3 M37: progression journey content
   'progression-chains': { model: 'progressionChain', id: 'id', order: { sortOrder: 'asc' } },
   'chain-steps': { model: 'chainStep', id: 'id', order: { order: 'asc' } },
