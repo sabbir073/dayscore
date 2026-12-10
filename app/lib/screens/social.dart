@@ -238,6 +238,9 @@ class _CircleState extends ConsumerState<CircleScreen> {
             }, bare: true)],
           _ => [
               if ((c['pinned'] ?? '').toString().isNotEmpty) NoteCard(t('Pinned', 'পিন করা'), c['pinned'], icon: LucideIcons.pin),
+              // 2.13: blocks changed for this person's health profile ("adjusted for you").
+              for (final a in ((board.firstWhere((x) => x['me'] == true, orElse: () => const {})['adjusted'] as List?) ?? const []))
+                NoteCard(t('Adjusted for you', 'আপনার জন্য বদলানো'), '${lx((blocks.where((x) => x['id'] == a['block']).firstOrNull ?? const {})['title'])}: ${lx(a['note'])}', icon: LucideIcons.heartPulse),
               if (mine.isNotEmpty) ...[
                 Sec(t('Your circle tasks', 'আপনার সার্কেলের কাজ')),
                 Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
