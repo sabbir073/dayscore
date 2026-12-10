@@ -122,7 +122,7 @@ class PrayerAlerts {
     if (a != null) {
       for (final c in [
         const AndroidNotificationChannel('prayer_adhan', 'Prayer: adhan', importance: Importance.high, sound: RawResourceAndroidNotificationSound('adhan'), audioAttributesUsage: AudioAttributesUsage.alarm),
-        const AndroidNotificationChannel('prayer_adhan_fajr', 'Prayer: Fajr adhan', importance: Importance.high, sound: RawResourceAndroidNotificationSound('adhan_fajr'), audioAttributesUsage: AudioAttributesUsage.alarm),
+        const AndroidNotificationChannel('prayer_adhan_fajr', 'Prayer: short adhan', importance: Importance.high, sound: RawResourceAndroidNotificationSound('adhan_fajr'), audioAttributesUsage: AudioAttributesUsage.alarm),
         const AndroidNotificationChannel('prayer_chime', 'Prayer: soft chime', importance: Importance.high),
         const AndroidNotificationChannel('prayer_vibrate', 'Prayer: vibrate only', importance: Importance.high, playSound: false),
         const AndroidNotificationChannel('prayer_silent', 'Prayer: silent', importance: Importance.low, playSound: false, enableVibration: false),

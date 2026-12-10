@@ -71,9 +71,9 @@ const learnChecks: Record<string, { q: [string, string]; options: [string, strin
 
 /** 7.2: adhan sounds bundled in the app; the user picks one per prayer, or vibrate, or silent. */
 const prayerAlerts = {
-  sounds: [{ id: 'adhan', title: l('Adhan', 'আযান') }, { id: 'adhan_fajr', title: l('Adhan (Fajr)', 'আযান (ফজর)') }, { id: 'chime', title: l('Soft chime', 'হালকা ঘণ্টা') }],
+  sounds: [{ id: 'adhan', title: l('Adhan', 'আযান') }, { id: 'adhan_fajr', title: l('Adhan (short)', 'আযান (ছোট)') }, { id: 'chime', title: l('Soft chime', 'হালকা ঘণ্টা') }],
   modes: ['SOUND', 'VIBRATE', 'SILENT'],
-  defaults: { fajr: { mode: 'SOUND', sound: 'adhan_fajr', offset: 0 }, dhuhr: { mode: 'SOUND', sound: 'adhan', offset: 0 }, asr: { mode: 'SOUND', sound: 'adhan', offset: 0 }, maghrib: { mode: 'SOUND', sound: 'adhan', offset: 0 }, isha: { mode: 'SOUND', sound: 'adhan', offset: 0 } },
+  defaults: { fajr: { mode: 'SOUND', sound: 'adhan', offset: 0 }, dhuhr: { mode: 'SOUND', sound: 'adhan', offset: 0 }, asr: { mode: 'SOUND', sound: 'adhan', offset: 0 }, maghrib: { mode: 'SOUND', sound: 'adhan', offset: 0 }, isha: { mode: 'SOUND', sound: 'adhan', offset: 0 } },
   offsets: [-15, -10, -5, 0, 5, 10, 15, 20, 30],
 };
 
