@@ -249,3 +249,25 @@ Future<void> scheduleWaterReminders(bool on) async {
     );
   }
 }
+
+/// One daily local nudge at `hm` ("HH:mm"); `hm == null` cancels it. Ids 1210–1219 are for these.
+Future<void> scheduleDailyNudge(int id, String? hm, String title, String body, String payload) async {
+  if (!_mobile) return;
+  await PrayerAlerts._init();
+  await _notes.cancel(id: id);
+  final m = hm == null ? null : RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(hm);
+  if (m == null) return;
+  final now = DateTime.now();
+  var at = DateTime(now.year, now.month, now.day, int.parse(m.group(1)!), int.parse(m.group(2)!));
+  if (at.isBefore(now)) at = at.add(const Duration(days: 1));
+  await _notes.zonedSchedule(
+    id: id, scheduledDate: tz.TZDateTime.from(at, tz.local),
+    notificationDetails: const NotificationDetails(
+      android: AndroidNotificationDetails('daily_nudges', 'Daily nudges', importance: Importance.defaultImportance, category: AndroidNotificationCategory.reminder),
+      iOS: DarwinNotificationDetails(presentSound: true),
+    ),
+    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    matchDateTimeComponents: DateTimeComponents.time,
+    title: title, body: body, payload: payload,
+  );
+}

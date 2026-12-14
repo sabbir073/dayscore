@@ -37,6 +37,7 @@ import '../screens/social.dart';
 import '../screens/tasks.dart';
 import '../screens/faith_learn.dart';
 import '../screens/diet.dart';
+import '../screens/life2.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -146,7 +147,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/food', (_) => const FoodScreen()),
           inner('/meal-plan', (_) => const MealPlanScreen()),
           inner('/study', (_) => const StudyScreen()),
-          inner('/sleep', (_) => const SleepScreen()),
           // Faith area
           inner('/qibla', (_) => const QiblaScreen()),
           inner('/duas', (_) => const DuasScreen()),
@@ -295,7 +295,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/activity/:slug', (s) => ActivityDetailScreen(slug: s.pathParameters['slug']!)),
       full('/exercise/:slug', (s) => ExerciseScreen(slug: s.pathParameters['slug']!)),
       full('/food/add', (s) => AddMealScreen(slot: q(s, 'slot'), date: q(s, 'date'))),
-      full('/study/timer', (s) => StudyTimerScreen(subject: q(s, 'subject') ?? '', minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),
+      full('/study/timer', (s) => FocusScreen(label: q(s, 'subject'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),
+      full('/focus', (s) => FocusScreen(label: q(s, 'label'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25, kind: q(s, 'kind') ?? 'STUDY')),
+      full('/sleep', (_) => const SleepScreen()),
+      full('/bad-day', (_) => const BadDayScreen()),
       full('/finance/bill', (s) => BillEditScreen(id: q(s, 'id'))),
       full('/finance/budget-setup', (_) => const BudgetSetupScreen()),
       full('/finance/shopping', (_) => const ShoppingScreen()),

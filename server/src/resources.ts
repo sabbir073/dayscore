@@ -17,7 +17,7 @@ export const RESOURCES: Record<string, Res> = {
   shopping: { model: 'shoppingItem', fields: ['title', 'qty', 'group', 'price', 'done'], required: ['title'], order: { group: 'asc' } },
   meals: { model: 'meal', fields: ['date', 'slot', 'title', 'planned', 'kcal'], dates: ['date'], required: ['date', 'slot', 'title'], order: { date: 'asc' }, rangeOn: 'date' },
   moods: { model: 'moodLog', fields: ['date', 'mood', 'note'], dates: ['date'], required: ['date', 'mood'], order: { createdAt: 'desc' }, rangeOn: 'date' },
-  study: { model: 'studySession', fields: ['date', 'subject', 'minutes'], dates: ['date'], required: ['date', 'subject', 'minutes'], order: { date: 'desc' }, rangeOn: 'date' },
+  study: { model: 'studySession', fields: ['date', 'subject', 'minutes', 'kind'], dates: ['date'], required: ['date', 'subject', 'minutes'], order: { date: 'desc' }, rangeOn: 'date' },
   reminders: { model: 'reminder', fields: ['area', 'kind', 'title', 'note', 'days', 'channel', 'active', 'refId'], required: ['title'], order: { createdAt: 'desc' } },
   vitals: { model: 'vitalLog', fields: ['date', 'kind', 'value', 'value2'], dates: ['date'], required: ['date', 'kind', 'value'], order: { date: 'desc' }, rangeOn: 'date' },
   recurring: { model: 'recurringRule', fields: ['type', 'title', 'amount', 'categoryId', 'accountId', 'freq', 'day', 'nextDate', 'autoPost', 'active'], dates: ['nextDate'], required: ['title', 'amount', 'nextDate'], order: { nextDate: 'asc' } },
