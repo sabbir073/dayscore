@@ -68,12 +68,13 @@ export function addDays(s: string, n: number): string {
 export const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 export const dow = (s: string): number => toDate(s).getUTCDay();
 
-/** Small RRULE subset: FREQ=DAILY[;INTERVAL=n], FREQ=WEEKLY;BYDAY=SA,SU,... and FREQ=DUE */
+/** Small RRULE subset: FREQ=DAILY[;INTERVAL=n], FREQ=WEEKLY;BYDAY=SA,SU,..., FREQ=ONCE (start date only) and FREQ=DUE */
 export function ruleMatches(rrule: string, start: string, date: string): boolean {
   if (date < start) return false;
   const parts = Object.fromEntries(rrule.split(';').map((p) => p.split('=') as [string, string]));
   // FREQ=DUE: shown every day from its due date until done (hifz revision); the due date moves on review.
   if (parts.FREQ === 'DUE') return true;
+  if (parts.FREQ === 'ONCE') return date === start;
   if (parts.FREQ === 'WEEKLY') {
     const days = (parts.BYDAY ?? '').split(',').filter(Boolean);
     return days.length === 0 ? dow(date) === dow(start) : days.includes(DOW[dow(date)]);

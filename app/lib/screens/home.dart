@@ -83,8 +83,6 @@ class _Home extends ConsumerWidget {
     final name = (h['name'] ?? '').toString();
     final pending = all.where((x) => x['status'] == 'PENDING').toList();
     final nextUp = h['nextUp'] == null ? null : (pending.where((x) => x['id'] == h['nextUp']['id']).firstOrNull ?? pending.firstOrNull);
-    final mood = switch (h['companionMood']) { 'JOYFUL' => t('Joyful', 'আনন্দিত'), 'GOOD' => t('Good', 'ভালো'), 'CALM' => t('Calm', 'শান্ত'), _ => t('Quiet', 'চুপচাপ') };
-    final weather = h['weather'] as Map?;
     final week = (h['week'] as List);
     final msg = h['companion'] as Map?;
     final tiles = (h['tiles'] as List);
@@ -105,7 +103,7 @@ class _Home extends ConsumerWidget {
       if (list.isEmpty) return const SizedBox.shrink();
       final dn = list.where((x) => x['status'] == 'DONE').length;
       return Padding(padding: const EdgeInsets.only(bottom: 16), child: Column(children: [
-        Row(children: [Expanded(child: Tx(label, (ty) => ty.titleS)), Tx(t('$dn of ${list.length}', '${n(dn)}/${n(list.length)}'), (ty) => ty.caption, color: ds.text2)]),
+        Row(children: [Expanded(child: Tx(label, (ty) => ty.caption, color: ds.text2)), Tx(t('$dn of ${list.length}', '${n(dn)}/${n(list.length)}'), (ty) => ty.caption, color: ds.disabled)]),
         for (final x in list) Padding(padding: const EdgeInsets.only(top: 10), child: TaskCard(x, waiting: waiting.containsKey(x['id']),
             onWhy: () => showWhy(context, ref, x),
             onToggle: () {
@@ -126,61 +124,61 @@ class _Home extends ConsumerWidget {
     }
 
     final tileTones = [ds.primarySoft, ds.successSoft, ds.infoSoft, ds.warningSoft, ds.successSoft, ds.primarySoft];
-    final header = Row(children: [
+    // Figma 11 Home: date line, Display greeting, 44 px bell on surface.
+    final header = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Tx(longDate(date), (ty) => ty.caption, color: ds.text2),
-        Tx('$hello, $name', (ty) => ty.titleM, max: 1),
+        Tx(longDate(date), (ty) => ty.bodyS, color: ds.text2),
+        Tx('$hello, $name', (ty) => ty.display, max: 2),
         if (h['identity'] != null) Tx('“${h['identity']}”', (ty) => ty.caption.copyWith(fontStyle: FontStyle.italic), color: ds.brand, max: 1),
       ])),
-      if (ref.watch(a11yProvider).voiceFirst && ref.on('platform.a11y.voiceFirst')) ...[CircleBtn(LucideIcons.volume2, label: t('Read my day aloud', 'আমার দিন পড়ে শোনান'), onTap: () => Voice.speak(
+      if (ref.watch(a11yProvider).voiceFirst && ref.on('platform.a11y.voiceFirst')) ...[CircleBtn(LucideIcons.volume2, bg: ds.surface, label: t('Read my day aloud', 'আমার দিন পড়ে শোনান'), onTap: () => Voice.speak(
           '$hello, $name. ${t('Your score is ${sc.score}.', 'আপনার স্কোর ${n(sc.score)}।')} ${leftLine()} ${pending.take(5).map((x) => lx(x['title'])).join('. ')}', force: true)), gap8],
-      CircleBtn(LucideIcons.search, onTap: () => context.push('/search')), gap8,
-      CircleBtn(LucideIcons.bell, dot: (h['unread'] ?? 0) > 0, onTap: () => context.push('/inbox')), gap8,
-      Semantics(button: true, label: t('Me and settings', 'আমি ও সেটিংস'), excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: () => context.go('/me'), child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle),
-          child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleS, color: Colors.white)))),
+      CircleBtn(LucideIcons.bell, bg: ds.surface, dot: (h['unread'] ?? 0) > 0, label: t('Notifications', 'নোটিফিকেশন'), onTap: () => context.push('/inbox')),
     ]);
 
-    final scoreCard = Box(onTap: () => context.push('/score'), child: Row(children: [
-      ScoreRing(sc.score, label: t('Today’s score', 'আজকের স্কোর')), gap16,
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Tx(t('${sc.done} of ${sc.total} done', '${n(sc.total)}টির মধ্যে ${n(sc.done)}টি সম্পন্ন'), (ty) => ty.titleS), gap4,
-        Tx(t('${h['consistency30']}% consistent · 30 days', '৩০ দিনে ${n(h['consistency30'])}% ধারাবাহিক'), (ty) => ty.caption, color: ds.brand), gap8,
-        Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: ds.warningSoft, borderRadius: BorderRadius.circular(12)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.flame, size: 14, color: tone(context, 2).$2), gap4, Tx(t('${h['streak']}-day streak', 'টানা ${n(h['streak'])} দিন'), (ty) => ty.caption)])),
-        gap8, Tx(leftLine(), (ty) => ty.caption, color: ds.text2),
-      ])),
+    // Figma ScoreCard: radius 28, "Today's score" pill, 56 px number over /100, first-task line, streak + 7-day chips, Joy companion top-right.
+    final firstLine = nextUp != null
+        ? t('Next: ${lx(nextUp['title'])}. I am right here with you.', 'আজ প্রথম কাজ: ${lx(nextUp['title'])}। আমি পাশেই আছি।')
+        : leftLine();
+    final week7 = [for (final d in week) if (d['score'] != null) (d['score'] as num)];
+    final weekAvg = week7.isEmpty ? 0 : (week7.reduce((a, b) => a + b) / week7.length).round();
+    final scoreCard = GestureDetector(onTap: () => context.go('/report'), child: Stack(clipBehavior: Clip.none, children: [
+      Container(
+        width: double.infinity, padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+        decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(28), boxShadow: ds.cardShadow),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SoftPill(t('Today’s score', 'আজকের স্কোর')), gap8,
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Tx(n(sc.score), (ty) => ty.number),
+            Padding(padding: const EdgeInsets.only(left: 6, bottom: 12), child: Tx('/${n(100)}', (ty) => ty.bodyL, color: ds.text2)),
+          ]),
+          gap4,
+          Padding(padding: const EdgeInsets.only(right: 70), child: Tx(firstLine, (ty) => ty.bodyS, color: ds.text2, max: 3)),
+          gap12,
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            SoftPill(t('${h['streak']}-day streak', '${n(h['streak'])} দিনের ধারা'), icon: LucideIcons.flame, bg: ds.accentSoft, fg: ds.accentStrong),
+            SoftPill(t('$weekAvg% in 7 days', '৭ দিনে ${n(weekAvg)}%'), icon: LucideIcons.clock, bg: ds.muted, fg: ds.text2),
+          ]),
+        ]),
+      ),
+      const Positioned(top: -28, right: 4, child: IgnorePointer(child: Companion(mood: 'joy', size: 150))),
     ]));
 
-    final moodRow = IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(child: Box(pad: const EdgeInsets.all(12), radius: 16, onTap: () => context.go('/companion'), child: Row(children: [
-        const IconBadge(LucideIcons.sparkles, size: 36), gap8,
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Tx(mood, (ty) => ty.label), Tx(t('Companion mood', 'সঙ্গীর মেজাজ'), (ty) => ty.caption, color: ds.text2)])),
-      ]))),
-      if (weather != null && ref.flag('weather_card')) ...[gap12, Expanded(child: Box(pad: const EdgeInsets.all(12), radius: 16, child: Row(children: [
-        IconBadge(LucideIcons.cloudSun, size: 36, bg: ds.infoSoft, fg: Ds.info), gap8,
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Tx('${n(weather['tempC'])}° · ${lx(weather['label'])}', (ty) => ty.label, max: 1), Tx('${lx(weather['city'])} · ${lx(weather['hint'])}', (ty) => ty.caption, color: ds.text2, max: 2),
-        ])),
-      ])))],
-    ]));
-
-    final weekRow = Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      for (final d in week) Column(children: [
-        Container(width: 36, height: 36, alignment: Alignment.center,
-            decoration: BoxDecoration(color: d['today'] == true ? ds.accent : d['score'] != null ? ds.primarySoft : Colors.transparent, shape: BoxShape.circle, border: d['score'] == null ? Border.all(color: ds.border) : null),
-            child: Tx(d['today'] == true ? n(sc.score) : d['score'] == null ? '–' : n(d['score']), (ty) => ty.caption, color: d['today'] == true ? (ds.dark ? ds.canvas : Colors.white) : ds.brand)),
-        gap4, Tx(dayShort(parseDay(d['date'])!), (ty) => ty.caption.copyWith(fontSize: 11), color: ds.text2),
-      ]),
+    // Figma: "How is your mind today?" with four mood pills (Joy, Calm, Worried, Sad).
+    const moodKeys = ['joy', 'calm', 'worried', 'sad'];
+    const moodVals = [5, 4, 2, 1];
+    final todayMood = h['mood'] as int?;
+    final moodIdx = todayMood == null ? -1 : todayMood >= 5 ? 0 : todayMood >= 3 ? 1 : todayMood == 2 ? 2 : 3;
+    final moodPills = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Sec(t('How is your mind today?', 'আজ মন কেমন?'), sub: t('Tap one, your companion will reply', 'একটিতে ট্যাপ করুন, সঙ্গী সেভাবে কথা বলবে')), gap12,
+      LayoutBuilder(builder: (c, box) {
+        final w = ((box.maxWidth - 3 * 10) / 4).clamp(64.0, 96.0);
+        return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (var i = 0; i < 4; i++) MoodPill(moodNames4()[i], moodKeys[i], width: w, height: w * 1.55, selected: moodIdx == i,
+              onTap: () => context.push('/mood?m=${moodVals[i]}')),
+        ]);
+      }),
     ]);
-
-    final nextCard = nextUp == null ? null : Box(color: ds.primary, pad: const EdgeInsets.all(12), onTap: () => showTaskActions(context, ref, nextUp, h['date']), child: Row(children: [
-      Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(14)), child: Icon(ic(nextUp['icon']), color: Colors.white, size: 22)), gap12,
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Tx(t('NEXT UP', 'এরপর'), (ty) => ty.caption, color: Colors.white70),
-        Tx('${lx(nextUp['title'])}${nextUp['time'] != null ? ' · ${clock(nextUp['time'])}' : ''}', (ty) => ty.titleS.copyWith(fontSize: 16), color: Colors.white, max: 2),
-      ])),
-      const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
-    ]));
 
     final msgCard = msg == null || !ref.on('ai.chat') ? null : Box(onTap: () => context.go('/companion'), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       IconBadge(LucideIcons.sparkles, bg: ds.warningSoft, fg: tone(context, 2).$2), gap12,
@@ -197,6 +195,10 @@ class _Home extends ConsumerWidget {
             Btn(t('Browse routines', 'রুটিন দেখুন'), kind: BtnKind.secondary, onTap: () => context.go('/programs')),
           ])
         : Column(children: [
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: Row(children: [
+              Expanded(child: Tx(t('Today’s tasks', 'আজকের কাজ'), (ty) => ty.h2)),
+              Tx(t('${sc.done}/${sc.total} done', '${n(sc.done)}/${n(sc.total)} শেষ'), (ty) => ty.bodyS, color: ds.text2),
+            ])),
             circleGroups(),
             taskGroup('MORNING', t('Morning', 'সকাল')), taskGroup('AFTERNOON', t('Afternoon', 'দুপুর')), taskGroup('EVENING', t('Evening', 'সন্ধ্যা')),
             Row(children: [
@@ -254,15 +256,14 @@ class _Home extends ConsumerWidget {
     Future<void> refresh() { ref.reload(['/reengage']); return ref.refresh(getProvider('/home').future); }
     if (easy && !wide) {
       return MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.15)), child: Screen(onRefresh: refresh, top: header, children: [
-        ...banners, scoreCard, ?nextCard, tasks,
+        scoreCard, moodPills, ...banners, tasks,
         Btn(t('Turn off Easy Mode', 'সহজ মোড বন্ধ করুন'), kind: BtnKind.text, onTap: () => context.push('/areas')),
       ]));
     }
     if (wide) {
       return Screen(onRefresh: refresh, top: header, children: [
-        const Img('art-home', h: 170, radius: 24),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(children: [for (final b in banners) Padding(padding: const EdgeInsets.only(bottom: 16), child: b), scoreCard, gap16, ?circleRow, if (circleRow != null) gap16, moodRow, gap16, weekRow, gap16, ?nextCard, if (nextCard != null) gap16, ?msgCard])),
+          Expanded(child: Column(children: [gap24, scoreCard, gap16, moodPills, gap16, for (final b in banners) Padding(padding: const EdgeInsets.only(bottom: 16), child: b), ?circleRow, if (circleRow != null) gap16, ?msgCard])),
           gap16,
           Expanded(child: tasks),
         ]),
@@ -270,7 +271,7 @@ class _Home extends ConsumerWidget {
       ]);
     }
     return Screen(onRefresh: refresh, top: header, children: [
-      const Img('art-home', h: 130, radius: 24), ...banners, scoreCard, ?circleRow, moodRow, weekRow, ?nextCard, ?msgCard, tasks, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
+      scoreCard, moodPills, ...banners, tasks, ?circleRow, ?msgCard, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
     ]);
   }
 }
@@ -281,38 +282,51 @@ class ScoreScreen extends ConsumerWidget {
   const ScoreScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Load('/days', (hist) => Load('/home', (home) {
+        final ds = context.ds;
         final days = (hist['days'] as List);
         final last7 = days.length > 7 ? days.sublist(days.length - 7) : days;
         final ticks = ref.watch(ticksProvider);
         final all = [for (final g in (home['groups'] as Map).values) for (final x in g as List) _withTicks(x, ticks)];
         final sc = scoreOf(all);
-        final avg7 = last7.isEmpty ? 0 : (last7.fold<num>(0, (s, d) => s + (d['score'] ?? 0)) / last7.length).round();
-        final best = days.fold<num>(0, (m, d) => (d['score'] ?? 0) > m ? d['score'] : m);
-        final byCat = <String, List<Map>>{};
-        for (final x in all) { byCat.putIfAbsent(x['category'], () => []).add(x); }
-        return Screen(back: true, title: t('Your score', 'আপনার স্কোর'), action: t('History', 'ইতিহাস'), onAction: () => context.push('/history'), children: [
-          Big(n(sc.score), sub: t('Today · ${sc.done} of ${sc.total} done', 'আজ · ${n(sc.total)}টির মধ্যে ${n(sc.done)}টি সম্পন্ন')),
-          Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('Last 7 days', 'গত ৭ দিন'), (ty) => ty.titleS), gap16,
-            Bars([for (final d in last7) (d['score'] ?? 0) / 100], [for (final d in last7) dayShort(parseDay(d['date'])!)]),
+        final act7 = last7.where((d) => num0(d['done']) > 0).length;
+        final c7 = last7.isEmpty ? 0 : (act7 * 100 / 7).round();
+        final streak = num0(home['streak']).toInt();
+        final orange = ds.accentStrong;
+        return Screen(back: true, title: t('Score and streak', 'স্কোর ও ধারা'), children: [
+          Box(pad: const EdgeInsets.symmetric(vertical: 24, horizontal: 16), child: Column(children: [
+            ScoreRing(sc.score, size: 168), gap12,
+            Tx(t('Today’s score · out of 100', 'আজকের স্কোর · ১০০-এর মধ্যে'), (ty) => ty.bodyS, color: ds.text2), gap12,
+            Wrap(spacing: 8, children: [
+              SoftPill(t('$c7% in 7 days', '৭ দিনে ${n(c7)}%'), bg: ds.muted, fg: ds.text2),
+              SoftPill(t('${home['consistency30']}% in 30 days', '৩০ দিনে ${n(home['consistency30'])}%'), bg: ds.muted, fg: ds.text2),
+            ]),
           ])),
-          Stats([(n(avg7), t('Weekly average', 'সাপ্তাহিক গড়')), (n(best), t('Best day', 'সেরা দিন')), (n(home['streak']), t('Day streak', 'টানা দিন'))]),
-          if (ref.on('growth.shareCards')) Row(children: [
-            Expanded(child: Btn(t('Share today', 'আজকের স্কোর শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'SCORE', {'score': sc.score}, t('My DayScore today: ${sc.score}', 'আজ আমার DayScore: ${sc.score}')))), gap12,
-            Expanded(child: Btn(t('Share my week', 'সপ্তাহ শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.calendarRange, onTap: () {
-              final prev = days.length > 14 ? days.sublist(days.length - 14, days.length - 7) : const [];
-              final pAvg = prev.isEmpty ? 0 : (prev.fold<num>(0, (s, d) => s + (d['score'] ?? 0)) / prev.length).round();
-              final ch = avg7 - pAvg;
-              shareCard(context, ref, 'WEEKLY', {'score': avg7, 'week': avg7, 'change': prev.isEmpty ? '' : '${ch >= 0 ? '+' : ''}$ch'}, t('My week on DayScore: $avg7 average', 'DayScore-এ আমার সপ্তাহ: গড় $avg7'));
-            })),
+          Box(color: ds.accentSoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: orange, shape: BoxShape.circle), child: const Icon(LucideIcons.flame, color: Colors.white, size: 22)), gap12,
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Tx(t('$streak-day streak', '${n(streak)} দিনের ধারা'), (ty) => ty.h2),
+                Tx(t('Do at least one task a day to keep it going', 'দিনে অন্তত একটি কাজ করলেই ধারা থাকে'), (ty) => ty.bodyS, color: ds.text2),
+              ])),
+            ]),
+            gap16,
+            SizedBox(height: 86, child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (final d in last7) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                Container(height: 20 + 46 * (num0(d['score']) / 100).clamp(0, 1).toDouble(), decoration: BoxDecoration(color: num0(d['done']) > 0 ? orange.withValues(alpha: .75) : ds.track, borderRadius: BorderRadius.circular(8))),
+                gap4, Tx(dayShort(parseDay(d['date'])!).characters.first, (ty) => ty.caption, color: orange),
+              ]))),
+            ])),
+          ])),
+          Group([
+            RowTile(t('Streak freezes left', 'ফ্রিজ দিন বাকি'), icon: LucideIcons.shield, sub: t('A missed day uses one, so the streak does not break', 'খারাপ দিনে ধারা ভাঙবে না'),
+                trailText: '${n(hist['freezesLeft'] ?? 0)}/${n(hist['freezes'] ?? 2)}'),
+            RowTile(t('How the score works', 'স্কোর কীভাবে হিসাব হয়'), icon: LucideIcons.circleQuestionMark, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Tx(t('Each task has points. Your score is the points you finished out of the points planned for today. Rested tasks are left out, so a rest never hurts. Each month you get streak freezes that save your streak on a missed day.',
+                  'প্রতিটি কাজের পয়েন্ট আছে। আজকের পরিকল্পিত পয়েন্টের মধ্যে যতটা শেষ করেছেন সেটাই স্কোর। বিশ্রামে রাখা কাজ বাদ যায়, তাই বিশ্রাম নিলে ক্ষতি হয় না। প্রতি মাসে কিছু ফ্রিজ দিন পান, কোনো দিন বাদ গেলে সেটা ধারা বাঁচায়।'), (ty) => ty.bodyM),
+              gap16,
+            ]), title: t('How the score works', 'স্কোর কীভাবে হিসাব হয়'))),
+            if (ref.on('growth.shareCards')) RowTile(t('Share today', 'আজকের স্কোর শেয়ার'), icon: LucideIcons.share2, chev: true, onTap: () => shareCard(context, ref, 'SCORE', {'score': sc.score}, t('My DayScore today: ${sc.score}', 'আজ আমার DayScore: ${sc.score}'))),
           ]),
-          if (byCat.isNotEmpty) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final (i, e) in byCat.entries.indexed) RowTile(catName(e.key), icon: catIcon(e.key), toneIndex: i,
-                sub: t('${e.value.where((x) => x['status'] == 'DONE').length} of ${e.value.length} done', '${n(e.value.length)}টির মধ্যে ${n(e.value.where((x) => x['status'] == 'DONE').length)}টি'),
-                trailText: '+${n(e.value.where((x) => x['status'] == 'DONE').fold<int>(0, (s, x) => s + (x['weight'] as int)))}'),
-          ])),
-          NoteCard(t('How the score works', 'স্কোর যেভাবে হিসাব হয়'), t('Each task has points. Your score is the points you finished out of the points planned for today. Rested tasks are left out, so a rest never hurts.', 'প্রতিটি কাজের পয়েন্ট আছে। আজকের পরিকল্পিত পয়েন্টের মধ্যে যতটা শেষ করেছেন সেটাই স্কোর। বিশ্রামে রাখা কাজ বাদ যায়, তাই বিশ্রাম নিলে ক্ষতি হয় না।')),
-          Btn(t('Achievements', 'অর্জন'), kind: BtnKind.soft, onTap: () => context.push('/achievements')),
         ]);
       }));
 }
@@ -570,4 +584,86 @@ class ReengageCard extends ConsumerWidget {
           }),
         ]));
       }, bare: true);
+}
+
+
+// ---- Mood check-in (Figma 12) --------------------------------------------------------------------------------------
+
+List<String> moodNames4() => [t('Joyful', 'আনন্দ'), t('Calm', 'শান্ত'), t('Worried', 'চিন্তিত'), t('Low', 'মন খারাপ')];
+
+class MoodScreen extends ConsumerStatefulWidget {
+  const MoodScreen({super.key, this.initial});
+  final int? initial;
+  @override
+  ConsumerState<MoodScreen> createState() => _MoodState();
+}
+
+class _MoodState extends ConsumerState<MoodScreen> {
+  static const _keys = ['joy', 'calm', 'worried', 'sad'];
+  static const _vals = [5, 4, 2, 1];
+  int pick = -1;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final m = widget.initial;
+    if (m != null) {
+      pick = m >= 5 ? 0 : m >= 3 ? 1 : m == 2 ? 2 : 3;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _save());
+    }
+  }
+
+  Future<void> _save() async {
+    if (pick < 0) return;
+    try { await ref.api.post('/r/moods', {'date': ymd(DateTime.now()), 'mood': _vals[pick]}); } catch (_) {}
+    ref.reload(['/home', '/mind', '/r/moods']);
+  }
+
+  (String, String?, String?) get _reply => switch (pick) {
+        0 => (t('Lovely. Let us use this energy well. Want to start your next task now?', 'দারুণ! এই শক্তিটা কাজে লাগাই। এখনই পরের কাজটা শুরু করবেন?'), t('Go to my tasks', 'আমার কাজে যাই'), null),
+        1 => (t('A calm mind is a good place to work from. One task at a time today.', 'শান্ত মন নিয়ে কাজ করা সহজ। আজ একটি একটি করে কাজ।'), t('Go to my tasks', 'আমার কাজে যাই'), null),
+        2 => (t('I hear you. Two slow minutes of breathing can loosen the worry a little.', 'বুঝতে পারছি। দুই মিনিট ধীরে শ্বাস নিলে দুশ্চিন্তা একটু হালকা হতে পারে।'), t('Breathe for 2 minutes', '২ মিনিট শ্বাস নিই'), 'breathe'),
+        3 => (t('Not a great day, I understand. You do not have to do anything. Could you walk for five minutes? I will wait.', 'আজ মন ভালো নেই, বুঝলাম। কিছু করতে হবে না। পাঁচ মিনিট হেঁটে আসবেন? আমি অপেক্ষা করছি।'), t('Add a 5-minute walk', '৫ মিনিট হাঁটা যোগ করুন'), 'walk'),
+        _ => (t('Pick the one closest to how you feel.', 'যেটা আপনার মনের সবচেয়ে কাছাকাছি, সেটা বেছে নিন।'), null, null),
+      };
+
+  Future<void> _act(String? kind) async {
+    if (kind == 'walk') {
+      setState(() => busy = true);
+      final ok = await attempt(context, () async {
+        await ref.api.post('/tasks', {'title': t('5-minute walk', '৫ মিনিট হাঁটা'), 'category': 'FITNESS', 'weight': 5, 'icon': 'footprints', 'rrule': 'FREQ=ONCE'});
+      });
+      if (!mounted) return;
+      setState(() => busy = false);
+      if (ok) { ref.reload(['/home']); toast(context, t('Added to today. Take it slow.', 'আজকের কাজে যোগ হলো। ধীরে ধীরে।'), kind: ToastKind.success); context.go('/home'); }
+    } else if (kind == 'breathe') {
+      context.push('/mind');
+    } else {
+      context.go('/home');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    final (msg, act, kind) = _reply;
+    return Screen(back: true, bottom: [
+      if (act != null) Btn(act, busy: busy, onTap: () => _act(kind)),
+      Btn(t('Just write it down', 'শুধু লিখে রাখুন'), kind: BtnKind.secondary, onTap: () => context.push('/notes')),
+    ], children: [
+      Tx(t('How is your mind today?', 'আজ মন কেমন আছে?'), (ty) => ty.h2.copyWith(fontSize: 28), align: TextAlign.center),
+      Center(child: Companion(mood: pick < 0 ? 'wave' : _keys[pick], size: 190)),
+      LayoutBuilder(builder: (c, box) {
+        final w = ((box.maxWidth - 3 * 10) / 4).clamp(64.0, 96.0);
+        return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (var i = 0; i < 4; i++) MoodPill(moodNames4()[i], _keys[i], width: w, height: w * 1.55, selected: pick == i, onTap: () { setState(() => pick = i); _save(); }),
+        ]);
+      }),
+      Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [IconBadge(LucideIcons.sparkles, size: 28, bg: ds.primarySoft, fg: ds.brand), gap8, Tx(t('Companion', 'সঙ্গী'), (ty) => ty.titleS)]), gap8,
+        Tx(msg, (ty) => ty.bodyM),
+      ])),
+    ]);
+  }
 }

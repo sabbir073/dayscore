@@ -30,6 +30,7 @@ import '../screens/kidmode.dart';
 import '../screens/parent.dart';
 import '../screens/programs.dart';
 import '../screens/plan.dart';
+import '../screens/report.dart';
 import '../screens/shell.dart';
 import '../screens/billing.dart';
 import '../screens/social.dart';
@@ -104,13 +105,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (c, s, child) => AppShell(location: s.uri.path, child: child),
         routes: [
           tab('/home', (_) => const HomeScreen()),
-          tab('/plan', (_) => const PlanTabScreen()),
+          tab('/plan', (s) => PlanTabScreen(key: ValueKey('plan-${q(s, 't')}'), tab: int.tryParse(q(s, 't') ?? '') ?? 0)),
+          // Figma handoff routes for the program tabs.
+          GoRoute(path: '/programs/steps', redirect: (_, _) => '/plan?t=1'),
+          GoRoute(path: '/programs/health', redirect: (_, _) => '/plan?t=2'),
+          GoRoute(path: '/programs/gym', redirect: (_, _) => '/plan?t=3'),
+          GoRoute(path: '/programs/my-plans', redirect: (_, _) => '/plan?t=4'),
           tab('/companion', (_) => const CompanionScreen()),
-          tab('/report', (_) => const ScoreScreen()),
+          tab('/report', (_) => const InsightsScreen()),
           tab('/profile', (_) => const MeScreen()),
           // Older tab routes keep working (PRD rule: an old route redirects to its new one).
           GoRoute(path: '/me', redirect: (_, _) => '/profile'),
-          GoRoute(path: '/score', redirect: (_, _) => '/report'),
+          inner('/score', (_) => const ScoreScreen()),
+          GoRoute(path: '/insights', redirect: (_, _) => '/report'),
           inner('/programs', (_) => const ProgramsScreen()),
           inner('/circles', (_) => const CirclesScreen(tab: true)),
           inner('/faith', (_) => const FaithScreen()),
@@ -260,6 +267,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       // Full-screen pages (no tab bar): forms, wizards, timers.
+      full('/modules', (_) => const ModulesScreen()),
+      full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
       full('/survey', (_) => const SurveyScreen()),
       full('/note', (s) => NoteEditScreen(id: q(s, 'id'))),

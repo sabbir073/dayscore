@@ -164,6 +164,43 @@ export class CoreController {
     const end = to ?? today;
     return { days: await this.days.range(uid, from ?? addDays(end, -29), end), ...(await this.days.stats(uid, today)) };
   }
+  /** Report tab (Figma 48): average score, best streak, share of planned tasks done, score trend and per-module completion. */
+  @Feature('core.history') @Get('insights') async insights(@Uid() uid: string, @Query('range') range = 'month') {
+    const { today } = await this.days.ctx(uid);
+    const span = range === 'week' ? 7 : range === 'year' ? 365 : 30;
+    const from = addDays(today, -(span - 1));
+    const prevFrom = addDays(from, -span);
+    const [rows, prev, tasks, logs] = await Promise.all([
+      this.days.range(uid, from, today), this.days.range(uid, prevFrom, addDays(from, -1)),
+      this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { id: true, category: true, rrule: true, startDate: true } }),
+      this.db.taskLog.findMany({ where: { userId: uid, date: { gte: toDate(from), lte: toDate(today) }, status: 'DONE' }, select: { userTaskId: true } }),
+    ]);
+    const avg = (xs: { score: number }[]) => (xs.length ? Math.round(xs.reduce((s, r) => s + r.score, 0) / xs.length) : 0);
+    // Best run of days with at least one task done inside the range.
+    const byDate = new Map(rows.map((r) => [r.date, r]));
+    let best = 0, run = 0;
+    for (let i = 0; i < span; i++) { if ((byDate.get(addDays(from, i))?.done ?? 0) > 0) best = Math.max(best, ++run); else run = 0; }
+    const done = rows.reduce((s, r) => s + r.done, 0), total = rows.reduce((s, r) => s + r.total, 0);
+    // Trend: one point per day (week, month) or per week (year).
+    const bucket = range === 'year' ? 7 : 1;
+    const trend: { date: string; score: number }[] = [];
+    for (let i = 0; i < span; i += bucket) {
+      const part = Array.from({ length: bucket }, (_, k) => byDate.get(addDays(from, i + k))).filter((x): x is NonNullable<typeof x> => !!x);
+      if (part.length) trend.push({ date: addDays(from, i), score: avg(part) });
+    }
+    // Per module: done logs over planned occurrences of each category's tasks.
+    const cat = new Map(tasks.map((t) => [t.id, t.category as string]));
+    const planned = new Map<string, number>(), got = new Map<string, number>();
+    for (const t of tasks) {
+      const start = dstr(t.startDate);
+      for (let i = 0; i < span; i++) { const d = addDays(from, i); if (ruleMatches(t.rrule, start, d)) planned.set(t.category, (planned.get(t.category) ?? 0) + 1); }
+    }
+    for (const g of logs) { const c = cat.get(g.userTaskId); if (c) got.set(c, (got.get(c) ?? 0) + 1); }
+    const modules = [...planned.entries()].filter(([, p]) => p > 0)
+      .map(([k, p]) => ({ key: k, percent: Math.min(100, Math.round(((got.get(k) ?? 0) / p) * 100)) }))
+      .sort((a, b) => b.percent - a.percent);
+    return { range, from, to: today, avgScore: avg(rows), prevAvg: avg(prev), change: avg(rows) - avg(prev), bestStreak: best, donePercent: total ? Math.round((done / total) * 100) : 0, trend, modules };
+  }
   @Feature('core.history') @Get('days/:date') async day(@Uid() uid: string, @Param('date') date: string) {
     const tasks = await this.days.tasks(uid, date);
     const sum = await this.db.daySummary.findUnique({ where: { userId_date: { userId: uid, date: toDate(date) } } });
@@ -211,7 +248,7 @@ export class CoreController {
     return {
       date: today, name: user.nickname || user.name.split(' ')[0], partOfDay: hour < 12 ? 'MORNING' : hour < 17 ? 'AFTERNOON' : hour < 20 ? 'EVENING' : 'NIGHT',
       ...score, closed: summary?.closed ?? false, ...stats, unread,
-      weather: weather?.value ?? null,
+      weather: weather?.value ?? null, mood: mood?.mood ?? null,
       week: Array.from({ length: 7 }, (_, i) => { const d = addDays(weekStart, i); return { date: d, score: d <= today ? byDate.get(d)?.score ?? (d === today ? score.score : null) : null, today: d === today }; }),
       nextUp, companion: await this.pickMessage(uid, hour < 17 ? 'MORNING' : 'NIGHT', user.name, score.score, stats.streak, nextUp, profile.religionCode),
       groups,

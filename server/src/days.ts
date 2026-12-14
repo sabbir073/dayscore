@@ -116,8 +116,27 @@ export class DayService {
     let streak = 0;
     // Period days with the faith pause on are neutral: they never break a streak (Part 4.4).
     const neutral = this.cycle ? await this.cycle.pausedDays(userId, from, today) : new Set<string>();
-    let cursor = (map.get(today)?.done ?? 0) > 0 ? today : addDays(today, -1);
-    while ((map.get(cursor)?.done ?? 0) > 0 || (neutral.has(cursor) && cursor >= from)) { if ((map.get(cursor)?.done ?? 0) > 0) streak++; cursor = addDays(cursor, -1); }
+    // Streak freezes (PRD forgiveness model): each month gives `freezes` days (2 free, 4 premium, admin-set in AppConfig
+    // 'streak.freezes'), used up by themselves on a missed day so one bad day does not end the streak.
+    const [cfg, user] = await Promise.all([
+      this.db.appConfig.findUnique({ where: { key: 'streak.freezes' } }),
+      this.db.user.findUnique({ where: { id: userId }, select: { plan: true } }),
+    ]);
+    const conf = (cfg?.value ?? {}) as { free?: number; premium?: number };
+    const freezes = user?.plan && user.plan !== 'FREE' ? conf.premium ?? 4 : conf.free ?? 2;
+    const used = new Map<string, number>(); // month -> freezes used
+    const did = (d: string) => (map.get(d)?.done ?? 0) > 0;
+    const earliest = [...map.keys()].find((d) => did(d)) ?? today;
+    let cursor = did(today) ? today : addDays(today, -1);
+    for (;;) {
+      if (did(cursor)) { streak++; cursor = addDays(cursor, -1); continue; }
+      if (neutral.has(cursor) && cursor >= from) { cursor = addDays(cursor, -1); continue; }
+      const m = cursor.slice(0, 7);
+      if (cursor > earliest && (used.get(m) ?? 0) < freezes && did(addDays(cursor, -1))) { used.set(m, (used.get(m) ?? 0) + 1); cursor = addDays(cursor, -1); continue; }
+      break;
+    }
+    const month = today.slice(0, 7);
+    const freezesLeft = Math.max(0, freezes - (used.get(month) ?? 0));
     let active = 0; let sum = 0; let n = 0;
     for (let i = 0; i < 30; i++) {
       const r = map.get(addDays(today, -i));
@@ -128,7 +147,7 @@ export class DayService {
     const mood = recent >= 80 ? 'JOYFUL' : recent >= 55 ? 'GOOD' : recent >= 25 ? 'CALM' : 'QUIET';
     const avg = [...map.values()].slice(-30);
     return {
-      streak, activeDays30: active, consistency30: Math.round((active / 30) * 100), companionMood: mood,
+      streak, freezes, freezesLeft, activeDays30: active, consistency30: Math.round((active / 30) * 100), companionMood: mood,
       avgScore30: avg.length ? Math.round(avg.reduce((s, r) => s + r.score, 0) / avg.length) : 0,
     };
   }

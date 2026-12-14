@@ -183,7 +183,7 @@ export async function phase2Demo(db: any, userId: string) {
   for (const [slot, id, title, grams, kcal] of [['BREAKFAST', 'atta-roti', 'Roti', 120, 310], ['LUNCH', 'dish:machh-bhat', 'Fish curry with rice', 380, 560]] as [string, string, string, number, number][])
     await db.foodLog.create({ data: { userId, date: toDate(today), slot, foodItemId: id.startsWith('dish:') ? null : (await db.foodItem.findUnique({ where: { id } })) ? id : null, dishId: id.startsWith('dish:') ? id.slice(5) : null, title, grams, kcal } });
   await db.healthProfile.upsert({ where: { userId }, create: { userId, ageBand: '18_29', sex: 'MALE', heightCm: 170, weightKg: 66, activity: 'LIGHT', goal: 'FITNESS', canFast: true, consentAt: new Date() }, update: {} });
-  for (const [kind, value, value2, d] of [['WEIGHT', 66.4, null, -10], ['WEIGHT', 66.0, null, -3], ['BP', 118, 78, -5]] as [string, number, number | null, number][]) await db.vitalLog.create({ data: { userId, date: toDate(addDays(today, d)), kind, value, value2 } });
+  for (const [kind, value, value2, d] of [['WEIGHT', 66.4, null, -10], ['WEIGHT', 66.0, null, -3], ['BP', 126, 82, -6], ['BP', 122, 80, -5], ['BP', 128, 84, -4], ['BP', 124, 81, -3], ['BP', 121, 79, -2], ['BP', 119, 78, -1], ['BP', 120, 80, 0], ['SUGAR', 5.6, null, -1], ['HR', 72, null, 0]] as [string, number, number | null, number][]) await db.vitalLog.create({ data: { userId, date: toDate(addDays(today, d)), kind, value, value2 } });
 
   // Faith v2.
   await db.userReadingPlan.create({ data: { userId, planId: 'quran-page-a-day', dayIndex: 23, lastAt: new Date(addDays(today, -1)) } });

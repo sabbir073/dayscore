@@ -10,15 +10,9 @@ import 'privacy.dart';
 import 'finance.dart' show askText;
 import 'life.dart' show today;
 
-class MeScreen extends ConsumerWidget {
-  const MeScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ds = context.ds;
-    final a = ref.watch(authProvider);
-    final stats = ref.watch(getProvider('/days')).value as Map?;
-    final city = a.user?['profile']?['city'] ?? '';
-    final rows = [
+/// All the app's modules in one list (Figma 69 "My modules").
+List<(IconData, String, String)> moduleRows() {
+  return [
       (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.link, t('My parents', 'আব্বু-আম্মু'), '/teen'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
       (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
       (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
@@ -29,18 +23,54 @@ class MeScreen extends ConsumerWidget {
       (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),
       (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.image, t('My share cards', 'আমার শেয়ার কার্ড'), '/share-cards'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
       (LucideIcons.settings, t('Settings', 'সেটিংস'), '/settings'),
-    ];
-    return Screen(onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
-      InkWell(onTap: () => context.push('/profile/edit'), borderRadius: BorderRadius.circular(16), child: Row(children: [
-        Container(width: 56, height: 56, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(a.name.isEmpty ? '?' : a.name.characters.first.toUpperCase(), (ty) => ty.titleL, color: ds.brand)), gap12,
+  ];
+}
+
+/// Figma 69: the Profile tab.
+class MeScreen extends ConsumerWidget {
+  const MeScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ds = context.ds;
+    final a = ref.watch(authProvider);
+    final stats = ref.watch(getProvider('/days')).value as Map?;
+    final home = ref.watch(getProvider('/home')).value as Map?;
+    final ach = ref.on('social.badges') ? (ref.watch(getProvider('/achievements')).value as List?) : null;
+    final city = '${a.user?['profile']?['city'] ?? ''}';
+    final since = DateTime.tryParse('${a.user?['createdAt']}');
+    final daysWith = since == null ? null : DateTime.now().difference(since).inDays + 1;
+    final mods = moduleRows().where((r) => ref.routeShown(r.$3)).length;
+    final name = '${a.user?['name'] ?? ''}';
+    Widget num(String v, String l) => Expanded(child: Box(pad: const EdgeInsets.symmetric(vertical: 16, horizontal: 8), child: Column(children: [
+          Tx(v, (ty) => ty.titleL, color: ds.brand), Tx(l, (ty) => ty.caption, color: ds.text2, max: 1, align: TextAlign.center),
+        ])));
+    final tones = [(ds.accentSoft, ds.accentStrong), (ds.primarySoft, ds.brand), (const Color(0xFFDDF5F1), const Color(0xFF0E7C5A)), (ds.primarySoft, ds.brand)];
+    final earned = ach?.where((x) => x['earned'] == true).toList() ?? const [];
+    return Screen(title: t('Profile', 'প্রোফাইল'), actionIcon: LucideIcons.slidersHorizontal, onAction: () => context.push('/settings'),
+        onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
+      Box(onTap: () => context.push('/profile/edit'), child: Row(children: [
+        Container(width: 64, height: 64, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle),
+            child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleL, color: ds.brand)), gap16,
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(a.user?['name'] ?? '', (ty) => ty.titleM),
-          Tx('${a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান')}${city.toString().isEmpty ? '' : ' · $city'}', (ty) => ty.caption, color: ds.text2),
+          Tx(name, (ty) => ty.titleM, max: 1),
+          Tx([if (city.isNotEmpty) city, if (daysWith != null) t('$daysWith days in', '${n(daysWith)} দিন ধরে')].join(' · '), (ty) => ty.bodyS, color: ds.text2, max: 1),
+          if (a.premium) Padding(padding: const EdgeInsets.only(top: 6), child: SoftPill(t('Premium', 'প্রিমিয়াম'), icon: LucideIcons.star, bg: ds.accentSoft, fg: ds.accentStrong)),
         ])),
-        if (ref.routeShown('/invite')) CircleBtn(LucideIcons.qrCode, size: 40, onTap: () => showMyQr(context, ref)), gap8,
-        Icon(LucideIcons.pencil, size: 18, color: ds.icon),
+        if (ref.routeShown('/invite')) CircleBtn(LucideIcons.qrCode, size: 40, bg: ds.muted, label: t('My QR code', 'আমার QR কোড'), onTap: () => showMyQr(context, ref)),
       ])),
-      Stats([(n(stats?['streak'] ?? '–'), t('Day streak', 'টানা দিন')), (n(stats?['avgScore30'] ?? '–'), t('Avg score', 'গড় স্কোর')), (n(stats?['activeDays30'] ?? '–'), t('Active days', 'সক্রিয় দিন'))], colored: true),
+      Row(children: [
+        num(n(home?['score'] ?? '–'), t('Today’s score', 'আজকের স্কোর')), gap12,
+        num(n(stats?['streak'] ?? '–'), t('Day streak', 'দিনের ধারা')), gap12,
+        num(n(stats?['avgScore30'] ?? '–'), t('Avg (month)', 'গড় (মাস)')),
+      ]),
+      if (ach != null && ach.isNotEmpty) Box(onTap: () => context.push('/achievements'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Expanded(child: Tx(t('Achievements', 'অর্জন'), (ty) => ty.titleS)), Tx('${n(earned.length)}/${n(ach.length)}', (ty) => ty.caption, color: ds.text2)]), gap12,
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (var i = 0; i < 5; i++) i < earned.length && i < 4
+              ? Container(width: 50, height: 50, alignment: Alignment.center, decoration: BoxDecoration(color: tones[i].$1, shape: BoxShape.circle), child: Icon(ic(earned[i]['icon']), size: 22, color: tones[i].$2))
+              : Container(width: 50, height: 50, alignment: Alignment.center, decoration: BoxDecoration(color: ds.muted, shape: BoxShape.circle), child: Icon(LucideIcons.lock, size: 20, color: ds.text2)),
+        ]),
+      ])),
       if (!a.premium) Box(color: ds.primary, onTap: () => context.push('/premium'), child: Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(t('Try Premium', 'প্রিমিয়াম ব্যবহার করুন'), (ty) => ty.titleS, color: Colors.white), gap4,
@@ -48,11 +78,23 @@ class MeScreen extends ConsumerWidget {
         ])),
         const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
       ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        for (final (i, r) in rows.where((r) => ref.routeShown(r.$3)).indexed) RowTile(r.$2, icon: r.$1, toneIndex: i, chev: true, onTap: () => context.push(r.$3)),
-      ])),
+      Group([
+        RowTile(t('My modules', 'আমার মডিউল'), icon: LucideIcons.layers, trailText: t('$mods on', '${n(mods)}টি চালু'), trailColor: ds.text2, chev: true, onTap: () => context.push('/modules')),
+        if (ref.routeShown('/goals')) RowTile(t('Goals', 'লক্ষ্য'), icon: LucideIcons.target, chev: true, onTap: () => context.push('/goals')),
+        if (ref.routeShown('/friends')) RowTile(t('Friends', 'বন্ধুরা'), icon: LucideIcons.users, chev: true, onTap: () => context.push('/friends')),
+        RowTile(t('Premium', 'প্রিমিয়াম'), icon: LucideIcons.star, trailText: a.premium ? t('Active', 'চালু') : t('Free plan', 'ফ্রি প্ল্যান'), trailColor: ds.text2, chev: true, onTap: () => context.push(a.premium ? '/subscription' : '/premium')),
+        RowTile(t('Settings', 'সেটিংস'), icon: LucideIcons.settings, chev: true, onTap: () => context.push('/settings')),
+      ]),
     ]);
   }
+}
+
+class ModulesScreen extends ConsumerWidget {
+  const ModulesScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Screen(back: true, title: t('My modules', 'আমার মডিউল'), children: [
+        Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, onTap: () => context.push(r.$3))]),
+      ]);
 }
 
 class SettingsScreen extends ConsumerWidget {
