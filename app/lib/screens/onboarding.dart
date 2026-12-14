@@ -1,5 +1,6 @@
 import '../ui/kit.dart';
 import 'auth.dart' show BrandPage, whiteBtn;
+import 'faith_home.dart' show FaithWords;
 
 const _goals = [
   ('Sleep better', 'ভালো ঘুম'), ('Pray on time', 'নিয়মিত নামাজ'), ('Lose weight', 'ওজন কমানো'), ('Save money', 'টাকা জমানো'),
@@ -29,6 +30,8 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
   final goals = <int>{};
   List<Map>? ready;
   bool reminders = true;
+  /// Figma F1A-F4A: the "companion is ready" page shown once after a faith is picked.
+  bool faithWelcome = false;
 
   static const total = 6; // steps with the progress bar (0-5)
 
@@ -79,6 +82,7 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
     final ds = context.ds;
     final cfg = ref.watch(configProvider).value ?? const {};
     if (step == 7) return _ready(context);
+    if (faithWelcome) return _faithWelcome(context);
 
     // Figma progress: small dots, the current step a longer pill.
     final dots = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -168,7 +172,7 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
             ]))),
           ])),
         ];
-        bottom = [Btn(religion == null ? t('Next', 'পরের ধাপ') : t('Continue with ${lx(codes[religion]?['name'] ?? '')}', '${lx(codes[religion]?['name'] ?? '')} দিয়ে এগিয়ে যান'), icon: null, onTap: religion == null ? null : next),
+        bottom = [Btn(religion == null ? t('Next', 'পরের ধাপ') : t('Continue with ${lx(codes[religion]?['name'] ?? '')}', '${lx(codes[religion]?['name'] ?? '')} দিয়ে এগিয়ে যান'), icon: null, onTap: religion == null ? null : () => faithOf(religion) == Faith.general ? next() : setState(() => faithWelcome = true)),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(LucideIcons.lock, size: 12, color: ds.text2), gap4, Tx(t('Used only to shape your routine', 'এই তথ্য শুধু আপনার রুটিন সাজাতে কাজে লাগে'), (ty) => ty.caption, color: ds.text2)])];
       case 3:
         final list = (cfg['professions'] as List?) ?? const [];
@@ -233,6 +237,59 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Figma 20: the day is ready.
+  Widget _faithWelcome(BuildContext context) {
+    final f = faithOf(religion);
+    final pal = FaithPalette.of(f);
+    final w = FaithWords.of(f);
+    final chips = switch (f) {
+      Faith.islam => [t('5 daily prayers', '৫ ওয়াক্ত নামাজ'), t('Quran verses', 'কুরআনের আয়াত'), t('Ramadan mode', 'রমজান মোড')],
+      Faith.sanatan => [t('Puja & aarti', 'পূজা ও আরতি'), t('Gita verses', 'গীতার শ্লোক'), t('Festival days', 'উৎসবের দিন')],
+      Faith.buddhist => [t('Vandana', 'বন্দনা'), t('Meditation', 'ধ্যান'), t('Dhammapada', 'ধম্মপদ')],
+      _ => [t('Daily prayer', 'প্রতিদিনের প্রার্থনা'), t('Bible verses', 'বাইবেলের পদ'), t('Sunday service', 'রবিবারের সার্ভিস')],
+    };
+    TextStyle disp(double size, FontWeight wt, Color c, {double h = 1.08}) => TextStyle(fontFamily: kDisplayFont, fontFamilyFallback: const [kBodyFont], fontSize: size, fontWeight: wt, color: c, height: h);
+    final nm = name.text.trim();
+    void back() => setState(() => faithWelcome = false);
+    return PopScope(canPop: false, onPopInvokedWithResult: (_, _) => back(), child: Scaffold(backgroundColor: pal.deep, body: Stack(children: [
+      Positioned.fill(child: FaithBg(f)),
+      SafeArea(child: LayoutBuilder(builder: (c, box) => SingleChildScrollView(child: ConstrainedBox(constraints: BoxConstraints(minHeight: box.maxHeight), child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          GestureDetector(onTap: back, child: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .12), border: Border.all(color: Colors.white.withValues(alpha: .22))),
+              child: const Icon(LucideIcons.chevronLeft, size: 20, color: Colors.white))),
+          const Spacer(),
+          Text('${n(3)}/${n(total)}', style: disp(14, FontWeight.w600, Colors.white70)),
+        ]),
+        Center(child: SizedBox(width: 300, height: 410, child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+          Positioned(left: 15, right: 15, top: 30, bottom: 20, child: ArchWindow(faith: f, fill: Colors.transparent, child: Container(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.primary.withValues(alpha: .95), pal.primary.withValues(alpha: .35)]))))),
+          Positioned(top: 70, child: Companion(mood: 'wave', size: 300, look: Look(f, female: female))),
+          Positioned(top: 0, child: Container(width: 60, height: 60, decoration: BoxDecoration(shape: BoxShape.circle, color: pal.accent, border: Border.all(color: pal.deep, width: 4), boxShadow: [BoxShadow(color: pal.accent.withValues(alpha: .4), blurRadius: 16)]),
+              child: Icon(faithSymbol(f), size: 30, color: pal.deep))),
+        ]))),
+        const SizedBox(height: 12),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t('YOUR COMPANION IS READY', 'আপনার সঙ্গী প্রস্তুত'), style: disp(13, FontWeight.w600, pal.accent, h: 1.3).copyWith(letterSpacing: .78)),
+          const SizedBox(height: 10),
+          Text(w.hello, style: disp(32, FontWeight.w800, Colors.white)),
+          if (nm.isNotEmpty) Text(nm, style: disp(32, FontWeight.w800, pal.accent)),
+          const SizedBox(height: 10),
+          Text(t('Your companion now dresses for your faith. Your day will be shaped around it too.', 'আপনার সঙ্গী এখন আপনার বিশ্বাসের সাজে। আপনার দিনও সাজবে আপনার বিশ্বাস অনুযায়ী।'),
+              style: const TextStyle(fontFamily: kBodyFont, fontSize: 14, height: 1.5, color: Color(0xC7FFFFFF))),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [for (final c in chips) Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: Colors.white.withValues(alpha: .1), border: Border.all(color: Colors.white.withValues(alpha: .22))),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: pal.accent)), const SizedBox(width: 6),
+                Text(c, style: const TextStyle(fontFamily: kBodyFont, fontSize: 12.5, fontWeight: FontWeight.w500, color: Colors.white))]))]),
+          const SizedBox(height: 22),
+          SizedBox(width: double.infinity, height: 56, child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: pal.deep, shape: const StadiumBorder()),
+            onPressed: () => setState(() { faithWelcome = false; step++; }),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [Text(t('Let’s begin', 'চলুন শুরু করি'), style: disp(17, FontWeight.w700, pal.deep, h: 1.2)), const SizedBox(width: 8), Icon(LucideIcons.arrowRight, size: 20, color: pal.deep)]),
+          )),
+        ])),
+      ])))))),
+    ])));
+  }
+
   Widget _ready(BuildContext context) {
     final list = ready ?? const [];
     return BrandPage(child: Padding(padding: const EdgeInsets.fromLTRB(20, 24, 20, 16), child: Column(children: [
