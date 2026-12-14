@@ -1,6 +1,7 @@
 import '../ui/kit.dart';
 import 'auth.dart' show BrandPage, whiteBtn;
 import 'faith_home.dart' show FaithWords;
+import 'lifeq.dart';
 
 const _goals = [
   ('Sleep better', 'ভালো ঘুম'), ('Pray on time', 'নিয়মিত নামাজ'), ('Lose weight', 'ওজন কমানো'), ('Save money', 'টাকা জমানো'),
@@ -57,19 +58,16 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
   Future<void> save() async {
     setState(() => busy = true);
     final ok = await attempt(context, () async {
-      final rows = await ref.api.get('/onboarding/starter?religion=${religion ?? ''}&profession=${profession ?? ''}') as List;
-      final picked = rows.where((r) => r['preselected'] == true).take(6).toList();
       await ref.read(authProvider.notifier).saveOnboarding({
         'name': name.text.trim().isEmpty ? null : name.text.trim(), 'locale': Lang.code,
         'religionCode': religion, 'professionCode': profession, for (final k in ['wakeTime', 'workStart', 'workEnd', 'sleepTime']) k: times[k],
-        'goals': [for (final i in goals) _goals[i].$1], 'templateIds': [for (final r in picked) r['id']],
+        'goals': [for (final i in goals) _goals[i].$1],
       }..removeWhere((k, v) => v == null && k != 'religionCode' && k != 'professionCode'),
           {'workDays': workDays.toList(), 'gender': female ? 'FEMALE' : 'MALE', 'checkinTime': times['checkinTime']});
       if (mood >= 0) { try { await ref.api.post('/r/moods', {'date': ymd(DateTime.now()), 'mood': const [5, 4, 2, 1][mood]}); } catch (_) {} }
-      ready = [for (final r in picked) r as Map];
     });
     if (!mounted) return;
-    setState(() { busy = false; if (ok) step = 6; });
+    setState(() { busy = false; if (ok) step = 10; });
   }
 
   Future<void> finish() async {
@@ -82,6 +80,9 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
     final ds = context.ds;
     final cfg = ref.watch(configProvider).value ?? const {};
     if (step == 7) return _ready(context);
+    // Part B.2 screens 7-21: life questions from admin, then the life analysis and the routine to approve.
+    if (step == 10) return LifeQuestions(onBack: () => setState(() => step = 5), onDone: () => setState(() => step = 11));
+    if (step == 11) return LifeAnalysisScreen(onBack: () => setState(() => step = 10), onApproved: (plan) => setState(() { ready = plan; step = 6; }));
     if (faithWelcome) return _faithWelcome(context);
 
     // Figma progress: small dots, the current step a longer pill.
@@ -212,7 +213,7 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
             row(LucideIcons.bell, t('Night check-in', 'রাতের দিন-গোছানো'), 'checkinTime'),
           ]),
         ];
-        bottom = [Btn(t('Build my day', 'আমার দিন সাজাও'), busy: busy, onTap: save)];
+        bottom = [Btn(t('Next', 'পরের ধাপ'), busy: busy, onTap: save)];
       default: // 6: reminders (Figma 19)
         body = [
           const Center(child: Companion(mood: 'wave', size: 150)),

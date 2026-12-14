@@ -3,6 +3,7 @@ import '../core/native.dart';
 import '../core/p4.dart' show updateScoreWidget;
 import '../ui/ads.dart';
 import '../ui/kit.dart';
+import 'lifeq.dart' show LifePlanBanner;
 import '../ui/more.dart' show shareCard;
 import 'tasks.dart';
 import 'cycle.dart';
@@ -234,6 +235,7 @@ class _Home extends ConsumerWidget {
     final easy = h['easyMode'] == true;
     final circles = (h['circles'] as List?) ?? const [];
     final banners = <Widget>[
+      if (h['lifePlan'] == false && ref.on('core.onboarding')) const LifePlanBanner(),
       if (h['sick'] == true) Box(color: ds.infoSoft, shadow: false, onTap: () => context.push('/me/health/plan'), child: Row(children: [
         const Icon(LucideIcons.thermometer, color: Ds.info), gap12,
         Expanded(child: Tx(t('Feeling unwell: exercise is paused and today is gentle. Get well soon.', 'শরীর খারাপ: ব্যায়াম বন্ধ, আজকের দিন হালকা। দ্রুত সুস্থ হোন।'), (ty) => ty.bodyM)),

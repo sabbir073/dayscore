@@ -24,7 +24,7 @@ IconData _icon(String? name) => switch (name) {
       'book-open' => LucideIcons.bookOpen, 'brain' => LucideIcons.brain, 'soup' => LucideIcons.soup, 'wind' => LucideIcons.wind,
       'droplets' => LucideIcons.droplets, 'timer' => LucideIcons.timer, 'thermometer' => LucideIcons.thermometer, 'backpack' => LucideIcons.backpack,
       'list-checks' => LucideIcons.listChecks, 'square-check' => LucideIcons.squareCheck, 'cup-soda' => LucideIcons.cupSoda,
-      'calendar-heart' => LucideIcons.calendarHeart, 'users-round' => LucideIcons.usersRound, 'smartphone' => LucideIcons.smartphone,
+      'calendar-heart' => LucideIcons.calendarHeart, 'eye' => LucideIcons.eye, 'users-round' => LucideIcons.usersRound, 'smartphone' => LucideIcons.smartphone,
       _ => ic(name),
     };
 
