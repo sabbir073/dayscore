@@ -132,6 +132,18 @@ class AuthCtl extends Notifier<Auth> {
 
   Map<String, String> get _device => {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name, 'deviceName': kIsWeb ? 'Web browser' : switch (defaultTargetPlatform) { TargetPlatform.android => 'Android phone', TargetPlatform.iOS => 'iPhone', _ => 'This device' }};
 
+  /// Phone code sign-in (Figma 03-04). Returns the development code when the server shows it.
+  Future<String?> phoneStart(String phone) async {
+    final r = await _api.send('POST', '/auth/phone/start', {'phone': phone, 'locale': Lang.code}, false, false) as Map;
+    return r['devCode'] as String?;
+  }
+
+  Future<void> phoneVerify(String phone, String code) async {
+    final r = await _api.send('POST', '/auth/phone/verify', {'phone': phone, 'code': code, 'locale': Lang.code, ..._device}, false, false) as Map;
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+  }
+
   Future<void> signIn(String email, String password) async {
     final r = await _api.send('POST', '/auth/login', {'email': email.trim(), 'password': password, ..._device}, false, false) as Map;
     await _api.setTokens(r['accessToken'], r['refreshToken']);

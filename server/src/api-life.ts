@@ -4,12 +4,13 @@ import { L, Uid, addDays, dstr, l, need, pick, toDate } from './common';
 import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
+import { Ai } from './ai';
 
 const BYDAY = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
 
 @Controller()
 export class LifeController {
-  constructor(private db: Db, private days: DayService) {}
+  constructor(private db: Db, private days: DayService, private ai: Ai) {}
 
   // ---- Programs -------------------------------------------------------------------------------------------------
 
@@ -164,6 +165,23 @@ export class LifeController {
     return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: messages.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })) };
   }
 
+  private async aiReply(uid: string, text: string, lang: 'en' | 'bn', name: string, pending: L[], score: number, profile: unknown): Promise<string | null> {
+    if (!(await this.ai.ready())) return null;
+    const settings = ((profile as { settings?: Record<string, unknown> } | null)?.settings ?? {}) as Record<string, unknown>;
+    const buddy = String(settings.companionName ?? (lang === 'en' ? 'Mithu' : 'মিঠু'));
+    const style = String(settings.companionTone ?? 'FRIEND');
+    const recent = (await this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 8 })).reverse();
+    const system = [
+      `You are ${buddy}, the friendly companion inside the DayScore daily-life app. You talk with ${name}.`,
+      `Reply in ${lang === 'en' ? 'English' : 'Bangla (Bengali script)'} in 1-3 short, warm sentences. Tone: ${style === 'COACH' ? 'a clear, encouraging coach' : style === 'ELDER' ? 'a caring elder sibling' : 'a close friend'}.`,
+      'Never give medicine doses or diagnoses; for health worries suggest seeing a doctor. Never quote scripture from memory. Never shame the user.',
+      `Today's score: ${score}/100. Pending tasks: ${pending.map((p) => p[lang]).slice(0, 8).join('; ') || 'none'}.`,
+    ].join('\n');
+    const convo = recent.map((m) => `${m.role === 'user' ? name : buddy}: ${m.content}`).join('\n');
+    const out = await this.ai.ask({ system, text: convo || text, maxTokens: 400 });
+    return out?.trim() || null;
+  }
+
   /** Streams the reply as server-sent events: `data: {"delta": "..."}` chunks, then `data: {"done": true, ...}`. */
   @Feature('ai.chat') @Post('companion/chat') async chat(@Uid() uid: string, @Body() b: Record<string, any>, @Res() res: Response) {
     const text = String(b?.text ?? '').trim().slice(0, 2000);
@@ -172,7 +190,12 @@ export class LifeController {
     if (u.left <= 0) { res.status(429).json({ limitReached: true, used: u.used, limit: u.limit, plan: u.plan }); return; }
     await this.db.aiMessage.create({ data: { userId: uid, role: 'user', content: text } });
     const tasks = await this.days.tasks(uid, u.today);
-    const reply = localReply(text, u.user.locale === 'en' ? 'en' : 'bn', u.user.name.split(' ')[0], tasks.filter((t) => t.status === 'PENDING').map((t) => t.title as L), DayService.score(tasks).score);
+    const lang = u.user.locale === 'en' ? 'en' : 'bn';
+    const first = u.user.name.split(' ')[0];
+    const pending = tasks.filter((t) => t.status === 'PENDING').map((t) => t.title as L);
+    const score = DayService.score(tasks).score;
+    // With the admin's AI key saved, the companion answers with the model; otherwise the built-in replies are used.
+    const reply = (await this.aiReply(uid, text, lang, first, pending, score, u.profile)) ?? localReply(text, lang, first, pending, score);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('X-Accel-Buffering', 'no');

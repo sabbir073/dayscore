@@ -2,10 +2,11 @@ import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { AuthUser, Me, Public, need } from './common';
 import { Feature } from './features';
 import { Db } from './db';
+import { Integrations } from './integrations';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -69,7 +70,65 @@ export class AuthService {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService, private db: Db) {}
+  constructor(private auth: AuthService, private db: Db, private ints: Integrations) {}
+
+  /** Bangladeshi mobile number to +8801XXXXXXXXX, or null. */
+  static phone(v: unknown): string | null {
+    const d = String(v ?? '').replace(/\D/g, '');
+    const local = d.startsWith('880') ? d.slice(3) : d.startsWith('0') ? d.slice(1) : d;
+    return /^1[3-9]\d{8}$/.test(local) ? `+880${local}` : null;
+  }
+
+  /** Redesign (Figma 03-04, M46): sends a 6-digit sign-in code by SMS. Needs the admin's SMS gateway key
+   *  (feature core.auth.phoneOtp turns on when it is saved). Without a LIVE gateway no SMS is sent; a development server returns the code as devCode. */
+  @Public() @Feature('core.auth.phoneOtp') @Post('phone/start') async phoneStart(@Body() b: Record<string, any>) {
+    const phone = AuthController.phone(b?.phone);
+    if (!phone) throw new BadRequestException('Please enter a valid mobile number');
+    const recent = await this.db.phoneCode.count({ where: { phone, createdAt: { gte: new Date(Date.now() - 60 * 60_000) } } });
+    if (recent >= 5) throw new BadRequestException('Too many codes. Please try again in an hour.');
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.db.phoneCode.create({ data: { phone, codeHash: sha(`${phone}:${code}`), expiresAt: new Date(Date.now() + 5 * 60_000) } });
+    const sms = await this.ints.get('sms');
+    if (sms?.mode === 'LIVE' && sms.ready) {
+      const v = sms.values;
+      const text = b?.locale === 'en' ? `Your DayScore code is ${code}. It works for 5 minutes.` : `আপনার DayScore কোড ${code}। ৫ মিনিট কাজ করবে।`;
+      // Generic gateway call: most Bangladeshi SMS APIs accept these form fields; the admin's URL may add its own.
+      const r = await fetch(v.apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Bearer ${v.apiKey}` },
+        body: new URLSearchParams({ api_key: v.apiKey, senderid: v.senderId ?? '', number: phone.slice(1), message: text }) }).catch(() => null);
+      if (!r?.ok) throw new BadRequestException('Could not send the code just now. Please try again.');
+      return { ok: true, resendIn: 60 };
+    }
+    // The code is shown back only on a development server, never in production.
+    return { ok: true, resendIn: 60, ...(process.env.NODE_ENV === 'production' ? {} : { devCode: code }) };
+  }
+
+  /** Checks the code and signs in; a new number gets a new account (onboarding then asks the name). */
+  @Public() @Feature('core.auth.phoneOtp') @Post('phone/verify') async phoneVerify(@Body() b: Record<string, any>) {
+    const phone = AuthController.phone(b?.phone);
+    const code = String(b?.code ?? '').replace(/\D/g, '');
+    if (!phone || code.length !== 6) throw new BadRequestException('Enter the 6 digit code');
+    const row = await this.db.phoneCode.findFirst({ where: { phone }, orderBy: { createdAt: 'desc' } });
+    if (!row || row.expiresAt < new Date() || row.tries >= 5) throw new BadRequestException('This code has expired. Ask for a new one.');
+    if (row.codeHash !== sha(`${phone}:${code}`)) {
+      await this.db.phoneCode.update({ where: { id: row.id }, data: { tries: { increment: 1 } } });
+      throw new BadRequestException('That code is not right');
+    }
+    await this.db.phoneCode.deleteMany({ where: { phone } });
+    let user = await this.db.user.findFirst({ where: { phone }, include: { profile: true } });
+    let fresh = false;
+    if (!user) {
+      fresh = true;
+      user = await this.db.user.create({
+        data: { email: `${phone.slice(1)}@phone.dayscore.app`, phone, name: String(b?.name ?? '').trim() || phone, locale: b?.locale === 'en' ? 'en' : 'bn',
+          passwordHash: await argon2.hash(randomBytes(24).toString('base64url')), profile: { create: {} } },
+        include: { profile: true },
+      });
+      await logConsent(this.db, user.id, 'TERMS', true, 'signup-phone');
+    }
+    if (user.status === 'SUSPENDED') throw new UnauthorizedException('This account is paused. Please contact support.');
+    await this.db.user.update({ where: { id: user.id }, data: { lastActiveAt: new Date(), deleteAfter: null } });
+    return { user: this.auth.publicUser(user), onboardingDone: user.profile?.onboardingDone ?? false, newUser: fresh, ...(await this.auth.issue(user, b)) };
+  }
 
   @Public() @Feature('core.auth') @Post('register') register(@Body() b: Record<string, any>) { return this.auth.register(b); }
   @Public() @Feature('core.auth') @Post('login') login(@Body() b: Record<string, any>) { return this.auth.login(b); }

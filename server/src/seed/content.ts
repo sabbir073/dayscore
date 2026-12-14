@@ -2,11 +2,15 @@ import { l } from '../common';
 
 export const religions = [
   { code: 'ISLAM', name: l('Islam', 'ইসলাম'), weeklyReviewDay: 5 },
-  { code: 'HINDUISM', name: l('Hinduism', 'হিন্দু ধর্ম'), weeklyReviewDay: 0 },
-  { code: 'BUDDHISM', name: l('Buddhism', 'বৌদ্ধ ধর্ম'), weeklyReviewDay: 0 },
-  { code: 'CHRISTIANITY', name: l('Christianity', 'খ্রিস্ট ধর্ম'), weeklyReviewDay: 0 },
-  { code: 'OTHER', name: l('Other', 'অন্যান্য'), weeklyReviewDay: 5 },
+  { code: 'CHRISTIANITY', name: l('Christianity', 'খ্রিষ্টধর্ম'), weeklyReviewDay: 0 },
+  { code: 'HINDUISM', name: l('Hinduism', 'হিন্দুধর্ম'), weeklyReviewDay: 0 },
+  { code: 'BUDDHISM', name: l('Buddhism', 'বৌদ্ধধর্ম'), weeklyReviewDay: 0 },
+  // Redesign (Figma 07): Jewish, Sikh and secular join the list; their days use the general theme.
+  { code: 'JUDAISM', name: l('Judaism', 'ইহুদিধর্ম'), weeklyReviewDay: 6 },
+  { code: 'SIKHISM', name: l('Sikhism', 'শিখধর্ম'), weeklyReviewDay: 0 },
+  { code: 'SECULAR', name: l('Not religious', 'ধর্মনিরপেক্ষ'), weeklyReviewDay: 5 },
   { code: 'NONE', name: l('Prefer not to say', 'বলতে চাই না'), weeklyReviewDay: 5 },
+  { code: 'OTHER', name: l('Other', 'অন্যান্য'), weeklyReviewDay: 5 },
 ].map((r, i) => ({ ...r, sortOrder: i }));
 
 export const professions = [

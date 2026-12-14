@@ -1,14 +1,17 @@
+import '../core/theme.dart' show Faith, faithOf;
 import '../ui/kit.dart';
+import 'auth.dart' show BrandPage, whiteBtn;
 
 const _goals = [
-  ('Pray on time', 'সময়মতো নামাজ/প্রার্থনা'), ('Sleep better', 'ভালো ঘুম'), ('Lose weight', 'ওজন কমানো'), ('Eat healthier', 'স্বাস্থ্যকর খাবার'),
-  ('Read more', 'বেশি পড়া'), ('Less phone time', 'ফোন কম ব্যবহার'), ('Save money', 'টাকা জমানো'), ('Learn a skill', 'নতুন দক্ষতা শেখা'),
-  ('Feel calmer', 'মন শান্ত রাখা'), ('Family time', 'পরিবারকে সময় দেওয়া'), ('Drink more water', 'বেশি পানি পান'), ('Quit a habit', 'একটি অভ্যাস ছাড়া'),
+  ('Sleep better', 'ভালো ঘুম'), ('Pray on time', 'নিয়মিত নামাজ'), ('Lose weight', 'ওজন কমানো'), ('Save money', 'টাকা জমানো'),
+  ('Read more', 'পড়ার অভ্যাস'), ('Feel calmer', 'মন ভালো রাখা'), ('Drink more water', 'বেশি পানি'), ('Family time', 'পরিবারকে সময়'),
+  ('Less phone time', 'ফোন কম'), ('Eat healthier', 'স্বাস্থ্যকর খাবার'), ('Learn a skill', 'নতুন দক্ষতা'), ('Quit a habit', 'একটি অভ্যাস ছাড়া'),
 ];
 const dayCodes = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
 List<String> dayLabels() => [t('Sat', 'শনি'), t('Sun', 'রবি'), t('Mon', 'সোম'), t('Tue', 'মঙ্গল'), t('Wed', 'বুধ'), t('Thu', 'বৃহঃ'), t('Fri', 'শুক্র')];
 
-/// First run: eight short steps. Nothing is saved until the starter tasks are confirmed.
+/// Figma 05-10, 19, 20: language, about you, faith, work, goals, day times, reminders, ready.
+/// The faith pick previews its colour theme at once (Figma F0).
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
   @override
@@ -18,69 +21,82 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingState extends ConsumerState<OnboardingScreen> {
   int step = 0;
   bool busy = false;
-  late final name = TextEditingController(text: ref.read(authProvider).user?['name'] ?? '');
-  final nick = TextEditingController();
+  late final name = TextEditingController(text: _initialName());
   String? religion, profession;
-  bool religionChosen = false;
-  final times = {'wakeTime': '06:00', 'workStart': '09:00', 'workEnd': '18:00', 'sleepTime': '23:00'};
+  bool female = false;
+  int mood = -1;
+  final times = {'wakeTime': '05:00', 'workStart': '09:00', 'workEnd': '18:00', 'sleepTime': '22:30', 'checkinTime': '21:00'};
   final workDays = {'SU', 'MO', 'TU', 'WE', 'TH'};
   final goals = <int>{};
-  List<dynamic>? starter;
-  final picked = <String>{};
-  String quietFrom = '22:30', quietTo = '05:00';
+  List<Map>? ready;
+  bool reminders = true;
 
-  static const total = 8;
+  static const total = 6; // steps with the progress bar (0-5)
 
-  Future<void> loadStarter() async {
-    setState(() => starter = null);
-    try {
-      final rows = await ref.api.get('/onboarding/starter?religion=${religion ?? ''}&profession=${profession ?? ''}') as List;
-      picked..clear()..addAll(rows.where((r) => r['preselected'] == true).take(5).map((r) => r['id'] as String));
-      if (mounted) setState(() => starter = rows);
-    } catch (_) {
-      if (mounted) setState(() => starter = const []);
-    }
+  String _initialName() {
+    final n = '${ref.read(authProvider).user?['name'] ?? ''}';
+    return n.startsWith('+') ? '' : n; // phone sign-up puts the number in the name
   }
 
-  void next() {
-    if (step == 5) loadStarter();
-    setState(() => step++);
+  void _preview() => _look.preview(Look(religion == null ? Faith.general : faithOf(religion), female: female));
+
+  late final LookCtl _look = ref.read(lookPreviewProvider.notifier);
+
+  @override
+  void dispose() {
+    // The real look takes over once the profile is saved.
+    final l = _look;
+    Future.microtask(() => l.preview(null));
+    super.dispose();
   }
+
+  void next() => setState(() => step++);
 
   Future<void> save() async {
     setState(() => busy = true);
     final ok = await attempt(context, () async {
+      final rows = await ref.api.get('/onboarding/starter?religion=${religion ?? ''}&profession=${profession ?? ''}') as List;
+      final picked = rows.where((r) => r['preselected'] == true).take(6).toList();
       await ref.read(authProvider.notifier).saveOnboarding({
-        'name': name.text.trim().isEmpty ? null : name.text.trim(), 'nickname': nick.text.trim().isEmpty ? null : nick.text.trim(), 'locale': Lang.code,
-        'religionCode': religion, 'professionCode': profession, ...times, 'goals': [for (final i in goals) _goals[i].$1], 'templateIds': picked.toList(),
-      }..removeWhere((k, v) => v == null && k != 'religionCode' && k != 'professionCode'), {'workDays': workDays.toList()});
+        'name': name.text.trim().isEmpty ? null : name.text.trim(), 'locale': Lang.code,
+        'religionCode': religion, 'professionCode': profession, for (final k in ['wakeTime', 'workStart', 'workEnd', 'sleepTime']) k: times[k],
+        'goals': [for (final i in goals) _goals[i].$1], 'templateIds': [for (final r in picked) r['id']],
+      }..removeWhere((k, v) => v == null && k != 'religionCode' && k != 'professionCode'),
+          {'workDays': workDays.toList(), 'gender': female ? 'FEMALE' : 'MALE', 'checkinTime': times['checkinTime']});
+      if (mood >= 0) { try { await ref.api.post('/r/moods', {'date': ymd(DateTime.now()), 'mood': const [5, 4, 2, 1][mood]}); } catch (_) {} }
+      ready = [for (final r in picked) r as Map];
     });
     if (!mounted) return;
-    setState(() { busy = false; if (ok) step = 7; });
+    setState(() { busy = false; if (ok) step = 6; });
   }
 
-  Future<void> finish(bool reminders) async {
+  Future<void> finish() async {
     setState(() => busy = true);
-    await ref.read(authProvider.notifier).completeOnboarding({'reminders': reminders, 'quietFrom': quietFrom, 'quietTo': quietTo, 'workDays': workDays.toList()});
+    await ref.read(authProvider.notifier).completeOnboarding({'reminders': reminders, 'quietFrom': times['sleepTime'], 'quietTo': times['wakeTime'], 'workDays': workDays.toList(), 'gender': female ? 'FEMALE' : 'MALE'});
   }
 
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
     final cfg = ref.watch(configProvider).value ?? const {};
-    final head = <Widget>[
-      Row(children: [
-        if (step > 0 && step < 7) CircleBtn(LucideIcons.chevronLeft, onTap: () => setState(() => step--)) else const SizedBox(height: 40),
-        gap12,
-        Expanded(child: Tx(t('Step ${step + 1} of $total', 'ধাপ ${n(step + 1)} / ${n(total)}'), (ty) => ty.label, color: ds.brand)),
-        if (step == 1 || step == 3 || step == 5) Btn(t('Skip', 'বাদ দিন'), kind: BtnKind.text, wide: false, onTap: next),
-      ]),
-      StepBar(step + 1, total),
-    ];
-    Widget title(String a, String b) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(a, (ty) => ty.titleL), gap4, Tx(b, (ty) => ty.bodyM, color: ds.text2)]);
-    Widget option(String label, bool on, VoidCallback tap, {String? sub}) => Box(
-        color: on ? ds.primarySoft : ds.surface, border: on ? ds.accent : ds.border, radius: 16, pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), onTap: tap,
-        child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(label, (ty) => ty.bodyL), if (sub != null) Tx(sub, (ty) => ty.caption, color: ds.text2)])), RadioDot(on)]));
+    if (step == 7) return _ready(context);
+
+    // Figma progress: small dots, the current step a longer pill.
+    final dots = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (var i = 0; i < total; i++) AnimatedContainer(duration: const Duration(milliseconds: 200), width: i == step ? 22 : 6, height: 6, margin: const EdgeInsets.symmetric(horizontal: 2.5),
+          decoration: BoxDecoration(color: i <= step ? ds.primary : ds.track, borderRadius: BorderRadius.circular(3))),
+    ]);
+    final top = step >= 6 ? null : SizedBox(height: 40, child: Row(children: [
+      if (step > 0) CircleBtn(LucideIcons.chevronLeft, size: 40, bg: ds.surface, onTap: () => setState(() => step--)) else const SizedBox(width: 40),
+      Expanded(child: dots),
+      const SizedBox(width: 40),
+    ]));
+    Widget head(String mood, String a, String b, {bool companion = true}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (companion) Center(child: Companion(mood: mood, size: 120)),
+          if (companion) gap8,
+          Tx(a, (ty) => ty.h2.copyWith(fontSize: 28)), gap4,
+          Tx(b, (ty) => ty.bodyS, color: ds.text2),
+        ]);
 
     late final List<Widget> body;
     late final List<Widget> bottom;
@@ -88,83 +104,128 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
       case 0:
         final code = ref.watch(settingsProvider).locale;
         body = [
-          title(t('Choose your language', 'ভাষা বেছে নিন'), t('You can change this any time in settings.', 'সেটিংস থেকে যেকোনো সময় বদলাতে পারবেন।')),
-          option('বাংলা', code == 'bn', () => ref.read(settingsProvider.notifier).setLocale('bn'), sub: 'Bangla'),
-          option('English', code == 'en', () => ref.read(settingsProvider.notifier).setLocale('en'), sub: 'English'),
+          head('wave', t('Which language shall we talk in?', 'কোন ভাষায় কথা বলব?'), t('You can change it any time in settings.', 'পরে সেটিংস থেকে যেকোনো সময় বদলানো যাবে।')),
+          SelectCard('বাংলা', desc: 'সব লেখা, বার্তা ও সংখ্যা বাংলায়', icon: LucideIcons.languages, selected: code == 'bn', onTap: () => ref.read(settingsProvider.notifier).setLocale('bn')),
+          SelectCard('English', desc: 'All text and messages in English', icon: LucideIcons.languages, selected: code == 'en', onTap: () => ref.read(settingsProvider.notifier).setLocale('en')),
         ];
-        bottom = [Btn(t('Continue', 'এগিয়ে যান'), onTap: next)];
+        bottom = [Btn(t('Next', 'পরের ধাপ'), onTap: next)];
       case 1:
-        final initial = name.text.trim().isEmpty ? '?' : name.text.trim().characters.first.toUpperCase();
+        const moods = ['joy', 'calm', 'worried', 'sad'];
+        final names = [t('Joyful', 'আনন্দ'), t('Calm', 'শান্ত'), t('Worried', 'চিন্তিত'), t('Low', 'মন খারাপ')];
         body = [
-          title(t('What should we call you?', 'আপনাকে কী নামে ডাকব?'), t('Your name and photo are only used inside your account.', 'আপনার নাম ও ছবি শুধু আপনার অ্যাকাউন্টেই ব্যবহার হয়।')),
-          Center(child: Container(width: 88, height: 88, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(initial, (ty) => ty.display, color: ds.brand))),
-          Field(t('Your name', 'আপনার নাম'), name, onChanged: (_) => setState(() {})),
-          Field(t('Nickname (optional)', 'ডাকনাম (ঐচ্ছিক)'), nick, hint: t('What friends call you', 'বন্ধুরা যে নামে ডাকে')),
+          head('wave', t('Tell us about you', 'আপনার সম্পর্কে বলুন'), t('It helps us shape the day the way you like it.', 'আপনার দিনটা আপনার মতো করে সাজাতে সাহায্য করবে।')),
+          Field('', name, hint: t('Your name', 'আপনার নাম'), onChanged: (_) => setState(() {})),
+          Row(children: [
+            Expanded(child: ChoiceTile(t('Man', 'পুরুষ'), selected: !female, onTap: () => setState(() { female = false; _preview(); }))), gap12,
+            Expanded(child: ChoiceTile(t('Woman', 'নারী'), selected: female, onTap: () => setState(() { female = true; _preview(); }))),
+          ]),
+          Sec(t('How do you feel today?', 'আজ মন কেমন?'), sub: t('Tap one; we look at it every day to start gently', 'একটিতে ট্যাপ করুন, প্রতিদিন মুড দেখেই শুরু করব')),
+          LayoutBuilder(builder: (c, box) {
+            final w = ((box.maxWidth - 30) / 4).clamp(64.0, 96.0);
+            return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (var i = 0; i < 4; i++) MoodPill(names[i], moods[i], width: w, height: w * 1.55, selected: mood == i, onTap: () => setState(() => mood = i)),
+            ]);
+          }),
         ];
-        bottom = [Btn(t('Continue', 'এগিয়ে যান'), onTap: name.text.trim().isEmpty ? null : next)];
+        bottom = [Btn(t('Next', 'পরের ধাপ'), onTap: name.text.trim().isEmpty ? null : next)];
       case 2:
-        final list = (cfg['religions'] as List?) ?? const [];
+        final list = [for (final r in (cfg['religions'] as List?) ?? const []) if (r['code'] != 'OTHER') r];
         body = [
-          title(t('What guides your day?', 'আপনার দিন কী দিয়ে চলে?'), t('We use this to suggest routines. You can change it any time.', 'এটি দিয়ে আমরা রুটিন সাজাই। যেকোনো সময় বদলাতে পারবেন।')),
-          for (final r in list) option(lx(r['name']), religionChosen && religion == r['code'], () => setState(() { religion = r['code']; religionChosen = true; })),
+          head('calm', t('Your faith routine', 'আপনার ধর্মীয় রুটিন'), t('We set prayer times and daily reading from this. It is never shown to anyone.', 'প্রার্থনার সময় ও দিনের পাঠ সাজানো হবে। এই তথ্য কখনো কাউকে দেখানো হয় না।')),
+          GridView.count(crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 3.2, children: [
+            for (final r in list) ChoiceTile(lx(r['name']), selected: religion == r['code'], onTap: () => setState(() { religion = r['code']; _preview(); })),
+          ]),
+          if (religion != null && faithOf(religion) != Faith.general) Box(color: ds.primarySoft, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), child: Row(children: [
+            Icon(LucideIcons.bookOpen, size: 18, color: ds.brand), gap8,
+            Expanded(child: Tx(switch (faithOf(religion)) {
+              Faith.islam => t('5 prayers, dhikr, Quran reading and reminders are ready', '৫ ওয়াক্ত নামাজ, জিকির, কুরআন পাঠ · রিমাইন্ডার প্রস্তুত'),
+              Faith.sanatan => t('Puja, mantra and Gita reading are ready', 'পূজা, মন্ত্র ও গীতা পাঠ প্রস্তুত'),
+              Faith.buddhist => t('Meditation, chanting and Dhammapada are ready', 'ধ্যান, বন্দনা ও ধম্মপদ পাঠ প্রস্তুত'),
+              Faith.christian => t('Prayer and daily Bible reading are ready', 'প্রার্থনা ও প্রতিদিনের বাইবেল পাঠ প্রস্তুত'),
+              _ => '',
+            }, (ty) => ty.bodyS, color: ds.brand)),
+          ])),
         ];
-        bottom = [Btn(t('Continue', 'এগিয়ে যান'), onTap: religionChosen ? next : null)];
+        bottom = [Btn(t('Next', 'পরের ধাপ'), onTap: religion == null ? null : next)];
       case 3:
         final list = (cfg['professions'] as List?) ?? const [];
+        String desc(String? c) => switch (c) {
+          'OFFICE' => t('Routine, focus blocks, an evening walk', 'রুটিন, ফোকাস ব্লক, ৫ সেকেন্ড খরচ লেখা'),
+          'STUDENT' => t('Study timer, study goals, exam plan', 'পড়ার টাইমার, পড়ার সীমা, স্কিল প্ল্যান'),
+          'HOMEMAKER' => t('Family routine, meal plan, bazar list', 'পরিবার রুটিন, মিল-প্ল্যান, বাজারের লিস্ট'),
+          'BUSINESS' => t('Separate wallets, budget, follow-ups', 'আলাদা ওয়ালেট, বাজেট, ফিটনেস'),
+          'TEACHER' => t('Class times, lesson prep, rest', 'ক্লাসের সময়, পাঠ প্রস্তুতি, বিশ্রাম'),
+          'FREELANCER' => t('Deep work, client follow-ups, breaks', 'গভীর কাজ, ক্লায়েন্ট, বিরতি'),
+          'FARMER' => t('Early start, weather, market days', 'ভোরে শুরু, আবহাওয়া, হাটবার'),
+          _ => t('We will shape it as we go', 'চলতে চলতে সাজিয়ে নেব'),
+        };
         body = [
-          title(t('What do you do?', 'আপনি কী করেন?'), t('We shape your day around your work.', 'আপনার কাজ অনুযায়ী দিনটি সাজাই।')),
-          const Img('laptop', h: 150),
-          Chips([for (final p in list) lx(p['name'])], isOn: (i) => profession == list[i]['code'], onTap: (i) => setState(() => profession = list[i]['code'])),
+          head('joy', t('What do you do?', 'আপনি কী করেন?'), t('Focus blocks, study time and reminders follow your work.', 'পেশা অনুযায়ী ফোকাস ব্লক, পড়ার সময় আর রিমাইন্ডার সাজানো হবে।')),
+          for (final p in list) SelectCard(lx(p['name']), desc: desc(p['code']), icon: ic(p['icon']), selected: profession == p['code'], onTap: () => setState(() => profession = p['code'])),
         ];
-        bottom = [Btn(t('Continue', 'এগিয়ে যান'), onTap: profession == null ? null : next)];
+        bottom = [Btn(t('Next', 'পরের ধাপ'), onTap: profession == null ? null : next)];
       case 4:
-        Widget row(IconData icon, String label, String key, int tn) => RowTile(label, icon: icon, toneIndex: tn, trailText: clock(times[key]), onTap: () async {
+        body = [
+          head('', t('What shall we work on now?', 'এখন কী নিয়ে কাজ করবেন?'), t('Pick one or more', 'এক বা একাধিক বেছে নিন'), companion: false),
+          Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
+            for (final (i, g) in _goals.indexed) GoalBubble(t(g.$1, g.$2), size: [120.0, 100.0, 86.0][i % 3], selected: goals.contains(i), onTap: () => setState(() => goals.contains(i) ? goals.remove(i) : goals.add(i))),
+          ]),
+        ];
+        bottom = [Center(child: Tx(t('${goals.length} selected', '${n(goals.length)}টি বেছে নিয়েছেন'), (ty) => ty.caption, color: ds.text2)), Btn(t('Next', 'পরের ধাপ'), onTap: goals.isEmpty ? null : next)];
+      case 5:
+        Widget row(IconData icon, String label, String key) => RowTile(label, icon: icon, trail: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(999)), child: Tx(clock(times[key]), (ty) => ty.label)), onTap: () async {
               final v = await pickTime(context, times[key]);
               if (v != null) setState(() => times[key] = v);
             });
-        final labels = dayLabels();
         body = [
-          title(t('Your usual day', 'আপনার সাধারণ দিন'), t('Rough times are fine. We plan around them.', 'মোটামুটি সময় দিলেই চলবে। আমরা সে অনুযায়ী সাজাব।')),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            row(LucideIcons.sun, t('Wake up', 'ঘুম থেকে ওঠা'), 'wakeTime', 2), row(LucideIcons.briefcase, t('Work starts', 'কাজ শুরু'), 'workStart', 0),
-            row(LucideIcons.house, t('Work ends', 'কাজ শেষ'), 'workEnd', 1), row(LucideIcons.moon, t('Sleep', 'ঘুম'), 'sleepTime', 3),
+          head('calm', t('When does your day start?', 'আপনার দিন কখন শুরু হয়?'), t('Morning greetings and the night check-in come at these times.', 'এই সময় ধরে সকালের শুভেচ্ছা আর রাতের দিন-গোছানো আসবে।')),
+          Group([
+            row(LucideIcons.sun, t('Wake up', 'ঘুম থেকে ওঠা'), 'wakeTime'),
+            row(LucideIcons.moon, t('Go to sleep', 'ঘুমাতে যাওয়া'), 'sleepTime'),
+            row(LucideIcons.bell, t('Night check-in', 'রাতের দিন-গোছানো'), 'checkinTime'),
+          ]),
+        ];
+        bottom = [Btn(t('Build my day', 'আমার দিন সাজাও'), busy: busy, onTap: save)];
+      default: // 6: reminders (Figma 19)
+        body = [
+          const Center(child: Companion(mood: 'wave', size: 150)),
+          Tx(t('Reminders at the right time', 'সময়মতো মনে করিয়ে দেব'), (ty) => ty.h2.copyWith(fontSize: 28), align: TextAlign.center),
+          Tx(t('No nagging, just a nudge. You decide when they come.', 'ধমক নয়, শুধু মনে করানো। কখন কী আসবে তা আপনিই ঠিক করবেন।'), (ty) => ty.bodyS, color: ds.text2, align: TextAlign.center),
+          Box(shadow: true, child: Row(children: [
+            Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primary, borderRadius: BorderRadius.circular(12)), child: const Icon(LucideIcons.sparkles, color: Colors.white, size: 20)), gap12,
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Tx(t('DayScore · now', 'DayScore · এখন'), (ty) => ty.caption, color: ds.text2),
+              Tx(t('Time for your first task. I am right here.', 'প্রথম কাজের সময় হয়েছে। আমি পাশেই আছি।'), (ty) => ty.bodyM),
+            ])),
           ])),
-          Sec(t('Work days', 'কাজের দিন')),
-          Chips(labels, isOn: (i) => workDays.contains(dayCodes[i]), onTap: (i) => setState(() => workDays.contains(dayCodes[i]) ? workDays.remove(dayCodes[i]) : workDays.add(dayCodes[i]))),
+          for (final x in [t('At most once per task a day', 'দিনে কাজপ্রতি একবারের বেশি নয়'), t('Tasks within 15 minutes come in one message', '১৫ মিনিটের মধ্যের কাজ এক বার্তায়'), t('Nothing during your sleep time', 'ঘুমের সময় কোনো বিরক্ত নয়')])
+            Row(children: [Icon(LucideIcons.check, size: 18, color: ds.brand), gap8, Expanded(child: Tx(x, (ty) => ty.bodyS))]),
         ];
-        bottom = [Btn(t('Continue', 'এগিয়ে যান'), onTap: next)];
-      case 5:
-        body = [
-          title(t('What would you like to work on?', 'কোন বিষয়ে উন্নতি করতে চান?'), t('Pick as many as you like. Start small, add more later.', 'যতগুলো ইচ্ছা বেছে নিন। ছোট করে শুরু করুন, পরে বাড়ান।')),
-          Chips([for (final g in _goals) t(g.$1, g.$2)], isOn: goals.contains, onTap: (i) => setState(() => goals.contains(i) ? goals.remove(i) : goals.add(i))),
+        bottom = [
+          Btn(t('Turn on notifications', 'নোটিফিকেশন চালু করুন'), onTap: () => setState(() { reminders = true; step = 7; })),
+          Btn(t('Later', 'পরে করব'), kind: BtnKind.secondary, onTap: () => setState(() { reminders = false; step = 7; })),
         ];
-        bottom = [Center(child: Tx(t('${goals.length} selected', '${n(goals.length)}টি বাছাই করা হয়েছে'), (ty) => ty.caption, color: ds.text2)), Btn(t('Continue', 'এগিয়ে যান'), onTap: next)];
-      case 6:
-        body = [
-          title(t('Start with a few small tasks', 'কয়েকটি ছোট কাজ দিয়ে শুরু করুন'), t('We picked these from your answers. Change them any time.', 'আপনার উত্তর থেকে এগুলো বেছেছি। যেকোনো সময় বদলাতে পারবেন।')),
-          if (starter == null) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-          else Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final (i, r) in starter!.indexed) RowTile(lx(r['title']), icon: ic(r['icon']), toneIndex: i,
-                sub: '${catName(r['category'])}${r['time'] != null ? ' · ${clock(r['time'])}' : ''}', trail: CheckDot(picked.contains(r['id']), size: 22),
-                onTap: () => setState(() => picked.contains(r['id']) ? picked.remove(r['id']) : picked.add(r['id']))),
-          ])),
-          Center(child: Tx(t('${picked.length} tasks chosen. A short list is easier to keep.', '${n(picked.length)}টি কাজ বাছাই করা হয়েছে। ছোট তালিকা মেনে চলা সহজ।'), (ty) => ty.caption, color: ds.text2, align: TextAlign.center)),
-        ];
-        bottom = [Btn(t('Add these to my day', 'আমার দিনে যোগ করুন'), busy: busy, onTap: starter == null ? null : save)];
-      default:
-        body = [
-          const Img('art-reminder', h: 220, fit: BoxFit.contain, tint: Colors.transparent),
-          Tx(t('Gentle reminders, on your terms', 'নরম রিমাইন্ডার, আপনার মতো করে'), (ty) => ty.titleL, align: TextAlign.center),
-          Tx(t('We remind you at the times you choose and stay quiet at night. No spam, ever.', 'আপনার বেছে নেওয়া সময়ে মনে করিয়ে দিই, রাতে চুপ থাকি। অপ্রয়োজনীয় বার্তা কখনোই নয়।'), (ty) => ty.bodyM, color: ds.text2, align: TextAlign.center),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: RowTile(t('Quiet hours', 'নীরব সময়'), icon: LucideIcons.moon, sub: '${clock(quietFrom)} – ${clock(quietTo)}', trailText: t('Change', 'বদলান'), onTap: () async {
-            final a = await pickTime(context, quietFrom);
-            if (a == null || !context.mounted) return;
-            final b = await pickTime(context, quietTo);
-            if (b != null) setState(() { quietFrom = a; quietTo = b; });
-          })),
-        ];
-        bottom = [Btn(t('Turn on reminders', 'রিমাইন্ডার চালু করুন'), busy: busy, onTap: () => finish(true)), Btn(t('Not now', 'এখন নয়'), kind: BtnKind.secondary, onTap: busy ? null : () => finish(false))];
     }
-    return Screen(top: Column(children: [head[0], gap12, head[1]]), bottom: bottom, children: body);
+    return Screen(top: top, bottom: bottom, children: body);
+  }
+
+  /// Figma 20: the day is ready.
+  Widget _ready(BuildContext context) {
+    final list = ready ?? const [];
+    return BrandPage(child: Padding(padding: const EdgeInsets.fromLTRB(20, 24, 20, 16), child: Column(children: [
+      const Spacer(),
+      const Companion(mood: 'joy', size: 190), gap16,
+      Tx(t('Your day is ready!', 'আপনার দিন তৈরি!'), (ty) => ty.h2.copyWith(fontSize: 28), color: Colors.white), gap8,
+      Tx(t('${list.length} tasks are set. You do not have to do them all: 60 is a good day.', '${n(list.length)}টি কাজ সাজানো হয়েছে। সব করতে হবে না — স্কোর ৬০ হলেই ভালো দিন।'), (ty) => ty.bodyS, color: Colors.white, align: TextAlign.center), gap16,
+      if (list.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)), child: Column(children: [
+        for (final r in list.take(3)) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
+          Container(width: 22, height: 22, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2))), gap12,
+          Expanded(child: Tx(lx(r['title']), (ty) => ty.titleS, color: Colors.white, max: 1)),
+          if (r['time'] != null) Tx(clock(r['time']), (ty) => ty.caption, color: Colors.white70),
+        ])),
+      ])),
+      const Spacer(),
+      whiteBtn(context, t('Start today', 'আজকের দিন শুরু করুন'), finish, busy: busy),
+    ])));
   }
 }

@@ -73,7 +73,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final a = ref.read(authProvider);
       final loc = state.matchedLocation;
-      const open = ['/welcome', '/signin', '/signup', '/forgot', '/verify'];
+      const open = ['/welcome', '/signin', '/signup', '/forgot', '/verify', '/auth/phone', '/auth/otp'];
       if (!a.ready) return loc == '/splash' ? null : '/splash';
       // Kid Mode: the phone shows only the child's screens until a parent's PIN ends it.
       if (a.kid != null) return loc.startsWith('/kid-mode') ? null : '/kid-mode';
@@ -93,6 +93,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/splash', (_) => const SplashScreen()),
       full('/welcome', (_) => const WelcomeScreen()),
       full('/signin', (_) => const SignInScreen()),
+      full('/auth/phone', (_) => const PhoneScreen()),
+      full('/auth/otp', (s) => OtpScreen(phone: q(s, 'phone') ?? '', dev: q(s, 'dev'))),
       full('/signup', (_) => const SignUpScreen()),
       full('/forgot', (_) => const ForgotScreen()),
       full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '')),
@@ -267,6 +269,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       // Full-screen pages (no tab bar): forms, wizards, timers.
+      full('/companion/profile', (_) => const CompanionProfileScreen()),
       full('/modules', (_) => const ModulesScreen()),
       full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
