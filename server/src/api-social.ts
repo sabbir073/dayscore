@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { L, Uid, addDays, dstr, need, pick, toDate } from './common';
+import { anchorsOf, fromTemplate, place, timeOfDay } from './anchors';
 import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
@@ -277,6 +278,11 @@ export class SocialController {
           title: b.title as object, category: (CAT[b.type] ?? 'CUSTOM') as any, areaId: AREA[b.type] ?? 'HOME', time: hhmm(b.startMin), timeOfDay: (b.startMin < 720 ? 'MORNING' : b.startMin < 1020 ? 'AFTERNOON' : 'EVENING') as any, weight: b.weight, icon: b.icon, routineId,
           adjusted: adjusted ?? undefined, rrule: b.weekdays.length ? `FREQ=WEEKLY;BYDAY=${b.weekdays.join(',')}` : 'FREQ=DAILY', active: true,
         };
+        // K.2: a circle's wake and sleep blocks follow each member's own times; other blocks keep the shared clock time.
+        if (b.type === 'WAKE' || b.type === 'SLEEP') {
+          const time = place(b.type, 0, anchorsOf((await this.db.profile.findUnique({ where: { userId: uid } })) ?? {}))!;
+          Object.assign(data, { anchor: b.type, offsetMin: 0, time, timeOfDay: timeOfDay(time) });
+        } else Object.assign(data, fromTemplate({ time: hhmm(b.startMin) }, (await this.db.profile.findUnique({ where: { userId: uid } })) ?? {}));
         const ex = existing.find((t) => t.planBlockId === b.id);
         if (ex) await this.db.userTask.update({ where: { id: ex.id }, data });
         else await this.db.userTask.create({ data: { ...data, userId: uid, circleId, planBlockId: b.id, startDate: toDate(today) } });

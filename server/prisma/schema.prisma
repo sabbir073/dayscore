@@ -157,6 +157,10 @@ model Profile {
   sleepTime      String  @default("23:00")
   workStart      String  @default("09:00")
   workEnd        String  @default("17:00")
+  /// Part K.2 meal anchors; empty = follow wake and sleep
+  breakfastTime  String?
+  lunchTime      String?
+  dinnerTime     String?
   goals          Json    @default("[]")
   onboardingDone Boolean @default(false)
   surveyDay      Int     @default(1)
@@ -194,12 +198,18 @@ model TaskTemplate {
   sortOrder      Int       @default(0)
   /// Phase 4: the one-tap "why" card for tasks made from this template { en, bn } (falls back to the category line)
   why            Json?
+  /// Part K.2: WAKE | BREAKFAST | WORK_START | LUNCH | WORK_END | DINNER | SLEEP | PRAYER; time is only the fallback
+  anchor         String?
+  offsetMin      Int       @default(0)
 }
 
 model UserTask {
   id           String    @id @default(cuid())
   userId       String
   templateId   String?
+  /// Part K.2: the anchor this task hangs on (CLOCK = a time the person picked); time is worked out from it
+  anchor       String?
+  offsetMin    Int       @default(0)
   title        Json
   category     Category
   timeOfDay    TimeOfDay @default(ANY)

@@ -181,6 +181,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/finance/report', (s) => ReportDetailScreen(month: q(s, 'month'))),
           inner('/settings', (_) => const SettingsScreen()),
           inner('/settings/appearance', (_) => const AppearanceScreen()),
+          inner('/settings/times', (_) => const DayTimesScreen()),
           inner('/privacy', (_) => const PrivacyDataScreen()),
           inner('/about', (_) => const AboutScreen()),
           inner('/notification-settings', (_) => const NotificationSettingsScreen()),

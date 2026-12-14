@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { L, Uid, addDays, dow, DOW, dstr, need, pick, toDate } from './common';
 import { Feature } from './features';
+import { fromTemplate } from './anchors';
 import { Integrations } from './integrations';
 import { DayService } from './days';
 import { Db } from './db';
@@ -8,7 +9,6 @@ import { P2 } from './p2';
 
 const CAT_AREA: Record<string, string> = { FAITH: 'FAITH', FITNESS: 'FITNESS', FOOD: 'FOOD', SLEEP: 'HEALTH', PHONE: 'MIND', STUDY: 'WORK', WORK: 'WORK', MIND: 'MIND', FAMILY: 'PEOPLE', FINANCE: 'MONEY', CUSTOM: 'HOME' };
 const CATS = ['FAITH', 'FITNESS', 'FOOD', 'SLEEP', 'PHONE', 'STUDY', 'WORK', 'MIND', 'FAMILY', 'FINANCE', 'CUSTOM'];
-const tod = (time: string) => { const h = Number(time.slice(0, 2)); return h < 12 ? 'MORNING' : h < 17 ? 'AFTERNOON' : 'EVENING'; };
 const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
 
 @Controller()
@@ -19,7 +19,9 @@ export class LifeOsController {
     const existing = await this.db.userTask.findMany({ where: { userId: uid, active: true } });
     const have = new Set(existing.map((t) => (t.title as L).en.toLowerCase()));
     const fresh = rows.filter((r) => !have.has(r.title.en.toLowerCase()));
-    await this.db.userTask.createMany({ data: fresh.map((r) => ({ userId: uid, title: r.title as object, category: (CATS.includes(r.category) ? r.category : 'CUSTOM') as any, time: r.time ?? null, timeOfDay: (r.time ? tod(r.time) : 'ANY') as any, weight: r.weight, icon: r.icon, areaId: r.area ?? CAT_AREA[r.category] ?? 'HOME', rrule: r.rrule ?? 'FREQ=DAILY', startDate: toDate(today) })) });
+    const prof = await this.db.profile.findUnique({ where: { userId: uid } });
+    // K.2: preset times were written for a 06:00-23:00 day; they move with this person's own anchors.
+    await this.db.userTask.createMany({ data: fresh.map((r) => ({ userId: uid, title: r.title as object, category: (CATS.includes(r.category) ? r.category : 'CUSTOM') as any, ...(r.time ? fromTemplate({ time: r.time }, prof ?? {}) : { time: null, timeOfDay: 'ANY' as any }), weight: r.weight, icon: r.icon, areaId: r.area ?? CAT_AREA[r.category] ?? 'HOME', rrule: r.rrule ?? 'FREQ=DAILY', startDate: toDate(today) })) });
     await this.days.recompute(uid, today);
     return fresh.length;
   }

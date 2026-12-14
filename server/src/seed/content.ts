@@ -21,6 +21,7 @@ export const professions = [
 
 type T = [id: string, category: string, timeOfDay: string, time: string | null, weight: number, icon: string, en: string, bn: string, religion?: string | null, profession?: string | null, core?: boolean];
 const T: T[] = [
+  ['wake', 'SLEEP', 'MORNING', '06:00', 3, 'sunrise', 'Wake up', 'ঘুম থেকে ওঠা', null, null, true],
   ['fajr', 'FAITH', 'MORNING', '05:05', 10, 'moon', 'Fajr prayer', 'ফজরের নামাজ', 'ISLAM'],
   ['dhuhr', 'FAITH', 'MIDDAY', '13:15', 10, 'moon', 'Dhuhr prayer', 'যোহরের নামাজ', 'ISLAM'],
   ['asr', 'FAITH', 'AFTERNOON', '16:00', 10, 'moon', 'Asr prayer', 'আসরের নামাজ', 'ISLAM'],
@@ -35,7 +36,7 @@ const T: T[] = [
   ['water', 'FOOD', 'MORNING', '06:00', 5, 'droplet', 'Glass of water after waking', 'ঘুম থেকে উঠে এক গ্লাস পানি', null, null, true],
   ['walk', 'FITNESS', 'MORNING', '07:00', 6, 'footprints', '20-minute walk', '২০ মিনিট হাঁটা', null, null, true],
   ['stretch', 'FITNESS', 'EVENING', '18:30', 4, 'dumbbell', 'Evening stretch', 'সন্ধ্যার স্ট্রেচিং'],
-  ['breakfast', 'FOOD', 'MORNING', '08:00', 4, 'utensils', 'Eat breakfast before 9', '৯টার আগে নাশতা'],
+  ['breakfast', 'FOOD', 'MORNING', '08:00', 4, 'utensils', 'Breakfast', 'সকালের নাশতা'],
   ['read', 'STUDY', 'AFTERNOON', '14:00', 5, 'book', 'Read 10 pages', '১০ পৃষ্ঠা পড়া', null, null, true],
   ['study', 'STUDY', 'EVENING', '19:30', 8, 'graduation-cap', 'Study block, 45 minutes', '৪৫ মিনিট পড়াশোনা', null, 'STUDENT'],
   ['plan', 'WORK', 'MORNING', '09:00', 5, 'list-checks', 'Plan the top 3 tasks of the day', 'দিনের সেরা ৩টি কাজ ঠিক করুন', null, 'OFFICE'],
@@ -44,10 +45,19 @@ const T: T[] = [
   ['family', 'FAMILY', 'NIGHT', '21:30', 6, 'users', 'Family time, no phone', 'পরিবারের সাথে সময়, ফোন ছাড়া'],
   ['parents', 'FAMILY', 'EVENING', '18:00', 5, 'phone', 'Call your parents', 'বাবা-মাকে ফোন করুন'],
   ['phone', 'PHONE', 'NIGHT', '22:00', 5, 'smartphone', 'Phone away 30 minutes before bed', 'ঘুমের ৩০ মিনিট আগে ফোন দূরে'],
-  ['sleep', 'SLEEP', 'NIGHT', '23:00', 6, 'bed', 'In bed by 11', '১১টার মধ্যে ঘুমাতে যাওয়া'],
+  ['sleep', 'SLEEP', 'NIGHT', '23:00', 6, 'bed', 'Go to bed on time', 'সময়মতো ঘুমাতে যাওয়া'],
 ];
+/** Part K.2: where each template sits in the person's own day. The time column above is only the fallback. */
+const ANCHOR: Record<string, [string, number]> = {
+  wake: ['WAKE', 0], fajr: ['PRAYER', 0], dhuhr: ['PRAYER', 0], asr: ['PRAYER', 0], maghrib: ['PRAYER', 0], isha: ['PRAYER', 0],
+  quran: ['WAKE', 20], puja: ['WAKE', 30], gita: ['DINNER', -30], meditate: ['WAKE', 30], bible: ['WAKE', 30],
+  gratitude: ['SLEEP', -90], water: ['WAKE', 0], walk: ['WAKE', 60], stretch: ['WORK_END', 90], breakfast: ['BREAKFAST', 0],
+  read: ['LUNCH', 30], study: ['DINNER', -60], plan: ['WORK_START', 0], accounts: ['DINNER', 0], expense: ['SLEEP', -120],
+  family: ['SLEEP', -90], parents: ['WORK_END', 60], phone: ['SLEEP', -30], sleep: ['SLEEP', 0],
+};
 export const taskTemplates = T.map(([id, category, timeOfDay, time, defaultWeight, icon, en, bn, religionCode, professionCode, isCore], i) => ({
   id: `tpl_${id}`, category, timeOfDay, time, defaultWeight, icon, title: l(en, bn), religionCode: religionCode ?? null, professionCode: professionCode ?? null, isCore: !!isCore, sortOrder: i,
+  anchor: ANCHOR[id]?.[0] ?? null, offsetMin: ANCHOR[id]?.[1] ?? 0,
 }));
 
 type Pg = [slug: string, category: string, image: string, days: number, minutes: number, en: string, bn: string, sen: string, sbn: string, weeks: [string, string, string, string][]];

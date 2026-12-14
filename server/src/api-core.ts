@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, DATE_RE, L, Me, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
 import { Feature, Features } from './features';
+import { ANCHOR_FIELDS, fromTemplate, rebuildPlan } from './anchors';
 import { Integrations } from './integrations';
 import { DayService, DayTask } from './days';
 import { Db } from './db';
@@ -42,9 +43,11 @@ export class CoreController {
 
   @Feature('core.settings') @Patch('me') async patchMe(@Uid() uid: string, @Body() b: Record<string, any>) {
     const u = pick(b, ['name', 'nickname', 'avatarUrl', 'locale', 'phone']);
-    const p = pick(b.profile, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'goals', 'timezone', 'city', 'settings']);
+    const p = pick(b.profile, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'breakfastTime', 'lunchTime', 'dinnerTime', 'goals', 'timezone', 'city', 'settings']);
     if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
     if (Object.keys(p).length) await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p }, update: p });
+    // K.2: a new wake, sleep, work or meal time moves today's plan at once.
+    if (ANCHOR_FIELDS.some((k) => k in p)) await this.replan(uid);
     return this.me(uid);
   }
 
@@ -71,7 +74,7 @@ export class CoreController {
   }
 
   @Feature('core.onboarding') @Post('me/onboarding') async onboarding(@Uid() uid: string, @Body() b: Record<string, any>) {
-    const p = pick(b, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'goals']);
+    const p = pick(b, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'breakfastTime', 'lunchTime', 'dinnerTime', 'goals']);
     const u = pick(b, ['name', 'nickname', 'locale', 'avatarUrl']);
     if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
     await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p, onboardingDone: true }, update: { ...p, onboardingDone: true } });
@@ -79,13 +82,15 @@ export class CoreController {
     if (ids.length && (await this.db.userTask.count({ where: { userId: uid } })) === 0) {
       const { today } = await this.days.ctx(uid);
       const templates = await this.db.taskTemplate.findMany({ where: { id: { in: ids } } });
+      const prof = await this.db.profile.findUniqueOrThrow({ where: { userId: uid } });
       await this.db.userTask.createMany({
         data: templates.map((t) => ({
-          userId: uid, templateId: t.id, title: t.title as object, category: t.category, timeOfDay: t.timeOfDay, time: t.time,
-          weight: t.defaultWeight, icon: t.icon, startDate: toDate(today),
+          userId: uid, templateId: t.id, title: t.title as object, category: t.category,
+          weight: t.defaultWeight, icon: t.icon, startDate: toDate(today), ...fromTemplate(t, prof),
         })),
       });
     }
+    await this.replan(uid);
     return this.me(uid);
   }
 
@@ -125,13 +130,20 @@ export class CoreController {
       week: days.slice(-7),
     };
   }
+  /** K.2: re-times every anchored task and refreshes today's score. */
+  private async replan(uid: string) {
+    await rebuildPlan(this.db, uid);
+    const { today } = await this.days.ctx(uid);
+    await this.days.recompute(uid, today);
+  }
+
   @Feature('core.today') @Post('tasks') async addTask(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'title');
     const { today } = await this.days.ctx(uid);
     const title = typeof b.title === 'string' ? { en: b.title, bn: b.title } : b.title;
     const row = await this.db.userTask.create({
       data: {
-        userId: uid, title, category: b.category ?? 'CUSTOM', timeOfDay: b.timeOfDay ?? 'ANY', time: b.time ?? null,
+        userId: uid, title, category: b.category ?? 'CUSTOM', timeOfDay: b.timeOfDay ?? 'ANY', time: b.time ?? null, anchor: b.time ? 'CLOCK' : null,
         weight: Math.min(10, Math.max(1, Number(b.weight ?? 5))), icon: b.icon ?? 'check', rrule: b.rrule ?? 'FREQ=DAILY',
         startDate: toDate(b.startDate ?? today), ...CoreController.modeOf(b), remind: b.remind !== false,
       },
@@ -143,6 +155,8 @@ export class CoreController {
     const d: Record<string, any> = pick(b, ['title', 'category', 'timeOfDay', 'time', 'weight', 'icon', 'rrule', 'active', 'remind']);
     if (typeof d.title === 'string') d.title = { en: d.title, bn: d.title };
     if (b.mode !== undefined) Object.assign(d, CoreController.modeOf(b));
+    // A time picked by hand stays where the person put it (K.2).
+    if (d.time !== undefined) Object.assign(d, { anchor: 'CLOCK', offsetMin: 0 });
     // Pausing switches a task off without removing it; it comes back unchanged when switched on.
     if (b.paused !== undefined) Object.assign(d, { paused: !!b.paused, active: !b.paused });
     const r = await this.db.userTask.updateMany({ where: { id, userId: uid }, data: d });

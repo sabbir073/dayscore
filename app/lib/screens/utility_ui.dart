@@ -464,6 +464,7 @@ class SettingsScreen extends ConsumerWidget {
       ]),
       _cap(context, t('App', 'অ্যাপ')),
       _group([
+        SetRow(t('My day times', 'আমার দিনের সময়'), LucideIcons.clock, sub: t('Wake, sleep, work and meals', 'ঘুম, কাজ আর খাবারের সময়'), onTap: () => context.push('/settings/times')),
         SetRow(t('Notifications', 'নোটিফিকেশন'), LucideIcons.bell, onTap: () => context.push('/notification-settings')),
         SetRow(t('Language and theme', 'ভাষা ও থিম'), LucideIcons.languages, value: langName, onTap: () => context.push('/settings/appearance')),
         SetRow(t('Modules on/off', 'মডিউল চালু/বন্ধ'), LucideIcons.layers, onTap: () => context.push('/areas')),
@@ -816,6 +817,58 @@ class AboutScreen extends ConsumerWidget {
         SetRow(t('Website', 'ওয়েবসাইট'), LucideIcons.globe, value: Uri.parse(site).host, onTap: () => launchUrl(Uri.parse(site), mode: LaunchMode.externalApplication)),
       ]),
       Center(child: Tx(t('Made with love in Bangladesh', 'বাংলাদেশে ভালোবাসা দিয়ে তৈরি'), (ty) => ty.caption, color: ds.disabled)),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- Part K.2: my day times (the plan's anchors)
+
+/// Wake, sleep, work and meal times. Saving moves every plan item that hangs on them at once (server rebuilds the plan).
+class DayTimesScreen extends ConsumerStatefulWidget {
+  const DayTimesScreen({super.key});
+  @override
+  ConsumerState<DayTimesScreen> createState() => _DayTimesState();
+}
+
+class _DayTimesState extends ConsumerState<DayTimesScreen> {
+  Map<String, String?>? v;
+  bool busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = (ref.watch(authProvider).user?['profile'] as Map?) ?? const {};
+    v ??= {for (final k in ['wakeTime', 'sleepTime', 'workStart', 'workEnd', 'breakfastTime', 'lunchTime', 'dinnerTime']) k: p[k] as String?};
+    final rows = [
+      ('wakeTime', LucideIcons.sunrise, t('Wake up', 'ঘুম থেকে ওঠা'), '06:00'),
+      ('sleepTime', LucideIcons.bed, t('Go to sleep', 'ঘুমাতে যাওয়া'), '23:00'),
+      ('workStart', LucideIcons.briefcase, t('Work or study starts', 'কাজ বা পড়া শুরু'), '09:00'),
+      ('workEnd', LucideIcons.briefcaseBusiness, t('Work or study ends', 'কাজ বা পড়া শেষ'), '17:00'),
+      ('breakfastTime', LucideIcons.coffee, t('Breakfast', 'সকালের নাশতা'), null),
+      ('lunchTime', LucideIcons.utensils, t('Lunch', 'দুপুরের খাবার'), null),
+      ('dinnerTime', LucideIcons.soup, t('Dinner', 'রাতের খাবার'), null),
+    ];
+    return Screen(back: true, title: t('My day times', 'আমার দিনের সময়'), children: [
+      Tx(t('Your plan follows these times. Change one and every item that depends on it moves with it.', 'আপনার পরিকল্পনা এই সময়গুলো মেনে চলে। একটা বদলালে তার ওপর নির্ভর করা সব কাজ সাথে সাথে সরে যাবে।'), (ty) => ty.bodyS, color: context.ds.text2),
+      Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: Column(children: [
+        for (final (k, ic, l, def) in rows)
+          RowTile(l, icon: ic, sub: v![k] == null && def == null ? t('Follows your wake and sleep time', 'ঘুম থেকে ওঠা ও ঘুমের সময় মেনে') : null,
+              trail: Tx(v![k] == null ? (def == null ? t('Auto', 'স্বয়ংক্রিয়') : clock(def)) : clock(v![k]), (ty) => ty.label),
+              onTap: () async {
+                final x = await pickTime(context, v![k] ?? def ?? '08:00');
+                if (x != null) setState(() => v![k] = x);
+              }),
+      ])),
+      Btn(t('Save', 'সেভ করুন'), busy: busy, onTap: () async {
+        setState(() => busy = true);
+        final ok = await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {for (final e in v!.entries) if (e.value != null) e.key: e.value}}));
+        if (!mounted) return;
+        setState(() => busy = false);
+        if (ok) {
+          ref.reload(['/home', '/today', '/tasks', '/tasks?all=1']);
+          toast(context, t('Saved. Your plan moved to your times.', 'সেভ হয়েছে। পরিকল্পনা আপনার সময়ে সরে গেছে।'), kind: ToastKind.success);
+          context.pop();
+        }
+      }),
     ]);
   }
 }
