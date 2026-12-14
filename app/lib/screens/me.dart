@@ -192,50 +192,6 @@ class AchievementsScreen extends ConsumerWidget {
       });
 }
 
-class GoalsScreen extends ConsumerStatefulWidget {
-  const GoalsScreen({super.key});
-  @override
-  ConsumerState<GoalsScreen> createState() => _GoalsState();
-}
-
-class _GoalsState extends ConsumerState<GoalsScreen> {
-  int tab = 0;
-  @override
-  Widget build(BuildContext context) => Load('/r/goals', (rows) {
-        final ds = context.ds;
-        final scope = tab == 0 ? 'MONTH' : 'YEAR';
-        final list = (rows as List).where((g) => g['scope'] == scope).toList();
-        Future<void> add() async {
-          final title = await askText(context, t('New goal', 'নতুন লক্ষ্য'), t('What do you want to reach?', 'কী অর্জন করতে চান?'), hint: t('Walk on 20 days', '২০ দিন হাঁটা'));
-          if (title == null || title.isEmpty || !context.mounted) return;
-          final target = int.tryParse(await askText(context, title, t('Target number', 'লক্ষ্য সংখ্যা'), number: true, hint: '20') ?? '');
-          if (target == null || !context.mounted) return;
-          await attempt(context, () => ref.api.post('/r/goals', {'scope': scope, 'title': title, 'target': target, 'progress': 0, 'unit': t('times', 'বার'), 'icon': 'target'}));
-          ref.reload(['/r/goals']);
-        }
-        return Screen(back: true, title: t('Goals', 'লক্ষ্য'), action: t('Add', 'যোগ'), onAction: add, children: [
-          Chips([t('This month', 'এই মাস'), t('This year', 'এই বছর')], isOn: (i) => i == tab, onTap: (i) => setState(() => tab = i)),
-          if (list.isEmpty) Empty(t('No goals here yet', 'এখানে এখনো কোনো লক্ষ্য নেই'), t('One clear goal is better than five vague ones.', 'পাঁচটি অস্পষ্ট লক্ষ্যের চেয়ে একটি স্পষ্ট লক্ষ্য ভালো।'), icon: LucideIcons.target),
-          for (final (i, g) in list.indexed) () {
-            final target = (g['target'] as num), prog = (g['progress'] as num);
-            final pct = target == 0 ? 0 : (prog * 100 / target).round().clamp(0, 100);
-            return Box(child: Column(children: [
-              RowTile(g['title'], icon: ic(g['icon']), toneIndex: i, sub: t('$prog of $target ${g['unit'] ?? ''}', '${n(target)}-এর মধ্যে ${n(prog)} ${g['unit'] ?? ''}'), trailText: '${n(pct)}%'), gap8,
-              Bar(pct / 100), gap8,
-              Row(children: [
-                Expanded(child: Btn(t('+1 progress', '+১ অগ্রগতি'), kind: BtnKind.soft, onTap: prog >= target ? null : () async { await attempt(context, () => ref.api.patch('/r/goals/${g['id']}', {'progress': prog + 1})); ref.reload(['/r/goals']); })),
-                IconButton(onPressed: () async {
-                  if (!await confirm(context, t('Remove this goal?', 'এই লক্ষ্যটি মুছবেন?'), g['title'], t('Remove', 'মুছুন'), danger: true)) return;
-                  await ref.api.delete('/r/goals/${g['id']}'); ref.reload(['/r/goals']);
-                }, icon: Icon(LucideIcons.trash2, size: 18, color: ds.icon)),
-              ]),
-            ]));
-          }(),
-          NoteCard(t('Companion tip', 'সঙ্গীর পরামর্শ'), t('Small daily steps reach big goals. Tie each goal to one task in your day.', 'প্রতিদিনের ছোট পদক্ষেপেই বড় লক্ষ্য পূরণ হয়। প্রতিটি লক্ষ্যকে দিনের একটি কাজের সাথে যুক্ত করুন।')),
-        ]);
-      });
-}
-
 class DatesScreen extends ConsumerWidget {
   const DatesScreen({super.key});
   @override

@@ -38,6 +38,7 @@ import '../screens/tasks.dart';
 import '../screens/faith_learn.dart';
 import '../screens/diet.dart';
 import '../screens/life2.dart';
+import '../screens/review.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -262,7 +263,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/chores', (_) => const ChoresScreen()),
           inner('/reminders', (_) => const RemindersScreen()),
           inner('/progress', (_) => const ProgressScreen()),
-          inner('/review/week', (_) => const WeekReviewScreen()),
           inner('/search', (_) => const SearchScreen()),
           // Phase 2: money
           inner('/finance/accounts', (_) => const AccountsScreen()),
@@ -299,6 +299,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/focus', (s) => FocusScreen(label: q(s, 'label'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25, kind: q(s, 'kind') ?? 'STUDY')),
       full('/sleep', (_) => const SleepScreen()),
       full('/bad-day', (_) => const BadDayScreen()),
+      full('/review/week', (_) => const WeekReviewScreen()),
       full('/finance/bill', (s) => BillEditScreen(id: q(s, 'id'))),
       full('/finance/budget-setup', (_) => const BudgetSetupScreen()),
       full('/finance/shopping', (_) => const ShoppingScreen()),

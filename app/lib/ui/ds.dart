@@ -257,3 +257,21 @@ class Group extends StatelessWidget {
     ]);
   }
 }
+
+/// Figma tab pill on a muted track (Report, Goals, Study): the active tab is a white rounded chip.
+class SoftTabs extends StatelessWidget {
+  const SoftTabs(this.labels, {super.key, required this.index, required this.onChanged});
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    return Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(16)), child: Row(children: [
+      for (var i = 0; i < labels.length; i++) Expanded(child: Semantics(button: true, selected: i == index, child: GestureDetector(onTap: () => onChanged(i), behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(duration: const Duration(milliseconds: 160), height: 36, alignment: Alignment.center,
+              decoration: BoxDecoration(color: i == index ? ds.surface : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+              child: Text(labels[i], style: context.ty.caption.c(i == index ? ds.text : ds.text2)))))),
+    ]));
+  }
+}

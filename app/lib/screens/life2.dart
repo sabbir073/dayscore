@@ -349,11 +349,7 @@ class _StudyState extends ConsumerState<StudyScreen> {
             ])));
 
         return Screen(back: true, title: t('Study & skills', 'পড়া ও দক্ষতা'), actionIcon: LucideIcons.plus, onAction: addSubject, children: [
-          Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(16)), child: Row(children: [
-            for (var i = 0; i < 3; i++) Expanded(child: GestureDetector(onTap: () => setState(() => tab = i), child: AnimatedContainer(duration: const Duration(milliseconds: 160), height: 36, alignment: Alignment.center,
-                decoration: BoxDecoration(color: i == tab ? ds.surface : Colors.transparent, borderRadius: BorderRadius.circular(12)),
-                child: Tx([t('Study', 'পড়াশোনা'), t('Skills', 'দক্ষতা'), t('Books', 'বই')][i], (ty) => ty.caption, color: i == tab ? ds.text : ds.text2)))),
-          ])),
+          SoftTabs([t('Study', 'পড়াশোনা'), t('Skills', 'দক্ষতা'), t('Books', 'বই')], index: tab, onChanged: (i) => setState(() => tab = i)),
           GestureDetector(
             onTap: next == null ? addSubject : () => context.push('/focus?label=${Uri.encodeComponent(note.isEmpty ? next : '$next — $note')}&min=45&kind=$kind'),
             onLongPress: next == null ? null : () async {

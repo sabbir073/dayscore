@@ -274,7 +274,28 @@ export class LifeOsController {
       this.db.activitySession.count({ where: { userId: uid, endedAt: { not: null }, date: { gte: toDate(addDays(today, -6)) } } }),
       this.db.transaction.aggregate({ where: { userId: uid, type: 'EXPENSE', date: { gte: toDate(addDays(today, -6)) } }, _sum: { amount: true } }),
     ]);
-    return { now: a, then: b, change: a - b, best, days: now, badges: badges.map((x) => x.code), sessions, spent: Number(spent._sum.amount ?? 0), message: await this.p2.coach(uid, 'SELF_COMPARE', { now: a, then: b }), intro: await this.p2.coach(uid, 'WEEKLY_REVIEW') };
+    // Figma 46: best and weakest area this week (done / due, tasks × 7 days), and whether this is the best week of the last five.
+    const [tasks, done, older] = await Promise.all([
+      this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { id: true, category: true, createdAt: true } }),
+      this.db.taskLog.findMany({ where: { userId: uid, status: 'DONE', date: { gte: toDate(addDays(today, -6)), lte: toDate(today) } }, select: { userTaskId: true } }),
+      Promise.all([1, 2, 3, 4].map((w) => this.days.range(uid, addDays(today, -6 - 7 * w), addDays(today, -7 * w)))),
+    ]);
+    const cat = new Map(tasks.map((t) => [t.id, t.category]));
+    const by = new Map<string, { done: number; due: number }>();
+    for (const t of tasks) { const c = by.get(t.category) ?? { done: 0, due: 0 }; c.due += 7; by.set(t.category, c); }
+    for (const l of done) { const c = by.get(cat.get(l.userTaskId) ?? ''); if (c) c.done++; }
+    const areas = [...by.entries()].map(([category, v]) => ({ category, done: Math.min(v.done, v.due), due: v.due, rate: v.due ? Math.min(v.done, v.due) / v.due : 0 })).filter((x) => x.due > 0);
+    const top = [...areas].sort((x, y) => y.rate - x.rate || y.done - x.done)[0] ?? null;
+    const weak = areas.length > 1 ? [...areas].sort((x, y) => x.rate - y.rate)[0] : null;
+    const bestWeek = now.some((d) => d.total > 0) && older.every((w) => avg(w.map((s) => s.score)) <= a);
+    const questions = [
+      { en: 'Which task did you enjoy most this week?', bn: 'এই সপ্তাহে কোন কাজটা করতে সবচেয়ে ভালো লেগেছে?' },
+      { en: 'What made a day go well this week?', bn: 'এই সপ্তাহে কোন জিনিসটা দিন ভালো করেছে?' },
+      { en: 'What is one thing you want to try next week?', bn: 'আগামী সপ্তাহে কোন একটা জিনিস চেষ্টা করতে চান?' },
+      { en: 'When did you feel proud of yourself this week?', bn: 'এই সপ্তাহে কখন নিজেকে নিয়ে গর্ব হয়েছে?' },
+    ];
+    const question = questions[Math.floor(toDate(today).getTime() / (7 * 86_400_000)) % questions.length];
+    return { from: addDays(today, -6), to: today, now: a, then: b, change: a - b, best, bestWeek, top, weak, question, days: now, badges: badges.map((x) => x.code), sessions, spent: Number(spent._sum.amount ?? 0), message: await this.p2.coach(uid, 'SELF_COMPARE', { now: a, then: b }), intro: await this.p2.coach(uid, 'WEEKLY_REVIEW') };
   }
 
   /** One search over the person's own things and the shared libraries. Small tables, so matching happens here (any case, both languages). */

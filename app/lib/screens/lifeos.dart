@@ -440,26 +440,6 @@ class ProgressScreen extends ConsumerWidget {
       });
 }
 
-class WeekReviewScreen extends ConsumerWidget {
-  const WeekReviewScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/review/week', (w) {
-        final days = w['days'] as List;
-        final up = num0(w['change']) >= 0;
-        return Screen(back: true, title: t('Your week', 'আপনার সপ্তাহ'), sub: lx(w['intro']), children: [
-          Box(color: context.ds.primary, child: Row(children: [
-            ScoreRing(num0(w['now']).toInt(), size: 80), gap16,
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Tx(up ? t('Up ${w['change']} from last week', 'গত সপ্তাহের চেয়ে ${n(w['change'])} বেশি') : t('Down ${num0(w['change']).abs()} from last week', 'গত সপ্তাহের চেয়ে ${n(num0(w['change']).abs())} কম'), (ty) => ty.titleS, color: Colors.white), gap4,
-              Tx(lx(w['message']), (ty) => ty.bodyM, color: Colors.white),
-            ])),
-          ])),
-          Box(child: Bars([for (final d in days) num0(d['score']) / 100], [for (final d in days) dayShort(parseDay(d['date'])!)])),
-          Stats([(n(w['sessions']), t('Sessions', 'সেশন')), (taka(w['spent']), t('Spent', 'খরচ')), (w['best'] == null ? '–' : dayShort(parseDay(w['best']['date'])!), t('Best day', 'সেরা দিন'))], colored: true),
-        ]);
-      });
-}
-
 // ---- Global search (Part 20.11) ------------------------------------------------------------------------------------
 
 class SearchScreen extends ConsumerStatefulWidget {
