@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, DATE_RE, L, Me, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
 import { Feature, Features } from './features';
+import { Integrations } from './integrations';
 import { DayService, DayTask } from './days';
 import { Db } from './db';
 
@@ -13,7 +14,7 @@ const GROUP: Record<string, 'MORNING' | 'AFTERNOON' | 'EVENING'> = { MORNING: 'M
 
 @Controller()
 export class CoreController {
-  constructor(private db: Db, private days: DayService, private features: Features) {}
+  constructor(private db: Db, private days: DayService, private features: Features, private ints: Integrations) {}
 
   /** Everything the app shows that is not user data: texts, theme, limits, flags, plans and pick lists. */
   @Public() @Feature('core.settings') @Get('config') async config(@Me() me?: AuthUser) {
@@ -28,13 +29,15 @@ export class CoreController {
       // Phase 1-2 flag names stay for older app builds; each mirrors its key in the Control Center registry.
       flags: { ...Object.fromEntries(flags.filter((f) => !f.level).map((f) => [f.key, f.enabled])), ...(await this.features.legacy(me?.id ?? null)) },
       plans, religions, professions, help, achievements, finCategories: categories,
+      // Public OAuth client ids (not secrets) for the app's Google button; only once the admin has saved them.
+      google: await this.ints.get('google').then((g) => g?.ready ? { webClientId: g.values.webClientId, iosClientId: g.values.iosClientId ?? null } : null),
     };
   }
 
   @Feature('core.settings') @Get('me') async me(@Uid() uid: string) {
     const { user, profile } = await this.days.ctx(uid);
-    const { passwordHash: _p, profile: _pr, ...u } = user;
-    return { ...u, profile };
+    const { passwordHash: _p, profile: _pr, googleSub, ...u } = user;
+    return { ...u, emailVerified: !!user.emailVerifiedAt || user.email.endsWith('@phone.dayscore.app'), google: !!googleSub, profile };
   }
 
   @Feature('core.settings') @Patch('me') async patchMe(@Uid() uid: string, @Body() b: Record<string, any>) {

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { Drawer, Header, LANG, t, useLoad, when } from '@/lib/ui';
 
-const GROUPS: Record<string, [string, string]> = { PAYMENTS: ['Payments', 'পেমেন্ট'], STORES: ['App stores', 'অ্যাপ স্টোর'], ADS: ['Ads', 'বিজ্ঞাপন'], AI: ['AI', 'এআই'], HEALTH: ['Health data', 'স্বাস্থ্য ডেটা'], MESSAGING: ['Messaging', 'বার্তা'] };
+const GROUPS: Record<string, [string, string]> = { PAYMENTS: ['Payments', 'পেমেন্ট'], STORES: ['App stores', 'অ্যাপ স্টোর'], ADS: ['Ads', 'বিজ্ঞাপন'], AI: ['AI', 'এআই'], HEALTH: ['Health data', 'স্বাস্থ্য ডেটা'], MESSAGING: ['Messaging', 'বার্তা'], AUTH: ['Sign-in', 'সাইন-ইন'] };
 
 /** Admin-managed keys: every gateway, store, ad, AI and data provider (owner rule). */
 export function IntegrationsPage({ toast }: { toast: (s: string) => void }) {

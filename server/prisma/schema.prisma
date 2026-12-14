@@ -82,6 +82,9 @@ model User {
   email        String    @unique
   phone        String?
   passwordHash String
+  /// Redesign: set once the email code is confirmed (Google accounts are verified by Google; phone accounts skip it).
+  emailVerifiedAt DateTime?
+  googleSub       String?   @unique
   name         String
   nickname     String?
   avatarUrl    String?
@@ -3008,4 +3011,17 @@ model PhoneCode {
   createdAt DateTime @default(now())
 
   @@index([phone, createdAt])
+}
+
+/// Redesign: 6-digit email codes for verifying an address (VERIFY) and resetting a password (RESET).
+model EmailCode {
+  id        String   @id @default(cuid())
+  email     String
+  purpose   String
+  codeHash  String
+  tries     Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email, purpose, createdAt])
 }

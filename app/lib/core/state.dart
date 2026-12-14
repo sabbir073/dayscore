@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -151,10 +152,45 @@ class AuthCtl extends Notifier<Auth> {
     await refreshMe();
   }
 
+  /// The verification code a development server shows back after sign-up (null on a real server).
+  String? devCode;
+
   Future<void> signUp(String name, String email, String password) async {
     final r = await _api.send('POST', '/auth/register', {'name': name.trim(), 'email': email.trim(), 'password': password, 'locale': Lang.code, ..._device}, false, false) as Map;
+    devCode = r['devCode'] as String?;
     await _api.setTokens(r['accessToken'], r['refreshToken']);
     _signedIn((r['user'] as Map).cast<String, dynamic>(), false);
+  }
+
+  /// Email verification (redesign): ask for a new code, then confirm it.
+  Future<String?> sendEmailCode() async => ((await _api.post('/auth/email/send') as Map)['devCode']) as String?;
+  Future<void> verifyEmail(String code) async {
+    await _api.post('/auth/email/verify', {'code': code});
+    state = Auth(ready: true, user: {...?state.user, 'emailVerified': true}, onboarded: state.onboarded);
+  }
+
+  bool _googleReady = false;
+
+  /// Google sign-in: Google gives the app an ID token, the server checks it. Returns false when the person closes Google's sheet.
+  Future<bool> googleSignIn() async {
+    final g = (await ref.read(configProvider.future))['google'] as Map?;
+    if (g == null) throw ApiError(t('Google sign-in is not set up yet.', 'Google সাইন-ইন এখনো চালু হয়নি।'));
+    final gs = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await gs.initialize(serverClientId: g['webClientId'] as String?, clientId: defaultTargetPlatform == TargetPlatform.iOS ? g['iosClientId'] as String? : null);
+      _googleReady = true;
+    }
+    final GoogleSignInAccount acc;
+    try {
+      acc = await gs.authenticate();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return false;
+      throw ApiError(t('Google sign-in did not finish. Please try again.', 'Google সাইন-ইন শেষ হয়নি। আবার চেষ্টা করুন।'));
+    }
+    final r = await _api.send('POST', '/auth/google', {'idToken': acc.authentication.idToken, 'locale': Lang.code, ..._device}, false, false) as Map;
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+    return true;
   }
 
   Future<void> refreshMe() async {
@@ -213,6 +249,7 @@ class AuthCtl extends Notifier<Auth> {
     try {
       await _api.post('/auth/logout');
     } catch (_) {}
+    if (_googleReady) { try { await GoogleSignIn.instance.signOut(); } catch (_) {} }
     await _api.setTokens(null, null);
     final p = ref.read(prefsProvider);
     for (final k in p.getKeys().where((k) => k.startsWith('c:')).toList()) {

@@ -37,6 +37,8 @@ const ROWS: Row[] = [
   // Core
   ['core.auth', 'Sign in and accounts', 'সাইন ইন ও অ্যাকাউন্ট', 'Sign up, sign in, sessions and password reset.', { core: true }],
   ['core.auth.phoneOtp', 'Phone code sign-in', 'ফোন কোডে সাইন ইন', 'Sign in with a one-time SMS code.', { legacy: 'phone_otp', on: false }],
+  ['core.auth.emailVerify', 'Email verification', 'ইমেইল যাচাই', 'New email accounts confirm their address with a 6-digit code; password reset by email code. Works once Email sending keys are saved.', { on: true }],
+  ['core.auth.google', 'Google sign-in', 'Google সাইন-ইন', 'Sign in with a Google account. Works once the Google client ids are saved.', { on: true }],
   ['core.onboarding', 'Onboarding', 'অনবোর্ডিং', 'First-run setup.', { core: true }],
   ['core.today', 'Today checklist', 'আজকের তালিকা', 'The day list on Home.', { core: true }],
   ['core.score', 'Day score', 'দিনের স্কোর', 'Daily score ring and the close-day flow.', { core: true }],

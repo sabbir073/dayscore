@@ -79,6 +79,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (a.kid != null) return loc.startsWith('/kid-mode') ? null : '/kid-mode';
       if (loc.startsWith('/kid-mode')) return '/home';
       if (!a.signedIn) return open.contains(loc) ? null : '/welcome';
+      // A new email account confirms its address first (only while the admin has email verification on and keys saved).
+      final verify = a.user?['emailVerified'] == false && ref.read(featuresProvider)['core.auth.emailVerify'] == 'ON';
+      if (verify) return loc == '/verify-email' ? null : '/verify-email';
+      if (loc == '/verify-email') return a.onboarded ? '/home' : '/onboarding';
       if (!a.onboarded) return loc == '/onboarding' ? null : '/onboarding';
       if (loc == '/splash' || loc == '/onboarding' || open.contains(loc)) return '/home';
       // Control Center: a switched-off feature never shows an error, only the friendly "turned off" page.
@@ -97,7 +101,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/auth/otp', (s) => OtpScreen(phone: q(s, 'phone') ?? '', dev: q(s, 'dev'))),
       full('/signup', (_) => const SignUpScreen()),
       full('/forgot', (_) => const ForgotScreen()),
-      full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '')),
+      full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '', dev: q(s, 'dev'))),
+      full('/verify-email', (_) => const VerifyEmailScreen()),
       full('/onboarding', (_) => const OnboardingScreen()),
       full('/off', (s) => FeatureOffScreen(soon: q(s, 's') == 'SOON')),
       full('/kid-mode', (_) => const KidModeScreen()),
