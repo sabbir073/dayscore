@@ -47,6 +47,8 @@ export class HealthController2 {
   @Feature('health.sickMode') @Post('health/sick') async sick(@Uid() uid: string, @Body() b: { sick: boolean }) {
     const data = { sick: !!b.sick, sickSince: b.sick ? new Date() : null };
     await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, ...data }, update: data });
+    // M48: switching the old "unwell" toggle off also ends the sick-day episode.
+    if (!b.sick) await this.db.sickEpisode.updateMany({ where: { userId: uid, endedAt: null }, data: { endedAt: new Date() } });
     return { ok: true, ...data };
   }
 

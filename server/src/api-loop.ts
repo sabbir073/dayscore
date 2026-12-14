@@ -5,6 +5,7 @@
  */
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Ai } from './ai';
+import { SickService } from './api-sick';
 import { addDays, dstr, L, toDate, Uid } from './common';
 import { Db } from './db';
 import { DayService } from './days';
@@ -23,7 +24,9 @@ const WHY: Record<string, L> = {
 
 @Controller('loop')
 export class LoopController {
-  constructor(private db: Db, private days: DayService, private ai: Ai) {}
+  constructor(private db: Db, private days: DayService, private ai: Ai, private sick: SickService) {}
+
+  private async isSick(uid: string) { return !!(await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { sick: true } }))?.sick; }
 
   private async cfg(): Promise<LoopCfg> {
     return mergeCfg((await this.db.appConfig.findUnique({ where: { key: 'loop.defaults' } }))?.value);
@@ -68,10 +71,12 @@ export class LoopController {
     const { items } = await this.dayItems(uid, today, now, false, lang);
     const open = items.filter((i) => i.state === 'OPEN').sort((a, b) => hm(a.deadline)! - hm(b.deadline)!);
     const coming = items.filter((i) => i.state === 'COMING').sort((a, b) => hm(a.windowStart)! - hm(b.windowStart)!);
-    const missed = items.filter((i) => i.state === 'MISSED').sort((a, b) => hm(a.deadline)! - hm(b.deadline)!);
+    // M48 F.7 point 4: while the person is sick, nothing lands in the motivation room.
+    const sick = await this.isSick(uid);
+    const missed = sick ? [] : items.filter((i) => i.state === 'MISSED').sort((a, b) => hm(a.deadline)! - hm(b.deadline)!);
     const timed = items.filter((i) => i.time).sort((a, b) => hm(a.time)! - hm(b.time)!);
     return {
-      date: today, now: clock(now), open, coming: coming.slice(0, 3), missed, items,
+      date: today, now: clock(now), open, coming: coming.slice(0, 3), missed, items, sick,
       summary: { count: items.length, first: timed.find((i) => i.state !== 'DONE') ?? null, left: items.filter((i) => ['OPEN', 'COMING', 'ANYTIME', 'MISSED'].includes(i.state)).length },
     };
   }
@@ -99,6 +104,14 @@ export class LoopController {
         title: lang === 'bn' ? `আজ আপনার ${bnNum(items.length)}টা কাজ` : `${items.length} things today`,
         body: first ? (lang === 'bn' ? `প্রথমটা ${bnNum(first.time!)}-এ ${first.label}` : `First: ${first.label} at ${first.time}`) : '',
       });
+    }
+    // M48 F.7: sick-day mode adds a quiet drink reminder every waking hour and the two daily check-ins (today and tomorrow).
+    const st = (await this.sick.state(uid)) as any;
+    if (st.active || st.watching) for (let d = 0; d < Math.min(2, span); d++) {
+      const date = addDays(today, d);
+      const later = (at: string) => d > 0 || hm(at)! > now;
+      for (const [k, at] of [['am', '09:00'], ['pm', '19:00']] as const) if (later(at)) out.push({ key: `sick-ask-${k}`, nid: 9190 + d * 2 + (k === 'am' ? 0 : 1), date, at, deadline: null, tier: 2, kind: 'SICK', items: [], critical: false, title: lang === 'bn' ? 'আজ কেমন লাগছে?' : 'How do you feel today?', body: lang === 'bn' ? 'ভালো, একই, না খারাপ? এক ট্যাপে জানান।' : 'Better, the same or worse? One tap.', link: '/sick' });
+      for (const [i, p] of ((st.plan ?? []) as { key: string; at: string; kind: string; title: L }[]).filter((p) => p.kind === 'FLUID').entries()) if (later(p.at)) out.push({ key: `sick-${p.key}`, nid: 9200 + d * 30 + i, date, at: p.at, deadline: null, tier: 3, kind: 'SICK', items: [], critical: false, quiet: true, title: p.title[lang], body: '', link: '/sick' });
     }
     await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...s, remindersFetchedAt: new Date().toISOString() } } });
     return { tz: profile.timezone, generatedAt: new Date().toISOString(), reminders: out };
@@ -147,7 +160,7 @@ export class LoopController {
     const { today, user, profile } = await this.days.ctx(uid);
     const lang = user.locale === 'en' ? 'en' : 'bn';
     const { items } = await this.dayItems(uid, today, this.nowMin(profile.timezone), false, lang);
-    const missed = items.filter((i) => i.state === 'MISSED').sort((a, b) => hm(b.deadline)! - hm(a.deadline)!);
+    const missed = (await this.isSick(uid)) ? [] : items.filter((i) => i.state === 'MISSED').sort((a, b) => hm(b.deadline)! - hm(a.deadline)!);
     const week = await this.db.taskLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -6)) }, status: 'RESTED', reason: { not: null } }, select: { reason: true } });
     const groups = new Map<string, typeof missed>();
     for (const m of missed) { const a = AREA_OF[m.category] ?? 'HOME'; groups.set(a, [...(groups.get(a) ?? []), m]); }

@@ -21,3 +21,24 @@
 | 2026-12-15 | A tick counts as late only from the "আজ সময়মতো হয়নি" section or the motivation room; a tick in the plain day list stays full credit. | People often log at night what they did on time; the honest-logging rule wins. |
 | 2026-12-15 | Default care repeats: 3 times, every 10 minutes (PRD allows up to 5); admin changes it in `loop.defaults`. | Five alarms for one prayer reads as nagging (no-shame rule). |
 | 2026-12-15 | Travel day rests work, study, exercise and money items; prayers, medicines, health checks and meals always stay. | Safety items are never auto-removed. |
+
+## M48 health companion (2026-12-15)
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 48.1 | The rules compose and check every chart; the AI only writes the two-line reason and reads free-text change requests into a fixed list of food kinds. | F.2 says no failing chart may reach the user. Keeping the AI out of dish choice makes that provable (200-chart test) and keeps the chart instant with or without an AI key. |
+| 48.2 | Chart keeps the four Figma 37 meal slots; a fifth (mid-morning) is added only when the day is still short of the energy target with all portions at their limit. | Figma is the visual authority; the extra slot is needed for men with a rice limit to stay above the 1,500 kcal floor. |
+| 48.3 | A light main dish gets one cup of rice at lunch or two rotis at dinner, plus dal when it has no protein food. | The seeded dishes include sides (bhorta, shak) that are not a meal alone. |
+| 48.4 | With diabetes a meal containing rice never grows past one serving (one cup). | F.1 limit "about one cup cooked". |
+| 48.5 | Kidney disease: foods with 350 mg potassium or more in the portion are left out unless the user lists them under "my doctor allows"; star fruit stays out always. | F.1: the app must not guess the doctor's limits. |
+| 48.6 | Religion defaults: Islam leaves out pork and alcohol; Hinduism leaves out beef. Alcohol and tobacco are never in a plan. | F.2 inputs "halal, no beef or pork by choice". |
+| 48.7 | Vitamin A and omega-3 values added for about 60 foods from the Bangladesh FCT and USDA; foods without a value get no eye or omega-3 tag. | F.2.3: no tag without data. |
+| 48.8 | Food photos: no free-licence photo set is bundled yet; cards show a coloured food-group icon. | The 500 pictures of F.2.5 need the media library and licence records; flagged to the owner as open. |
+| 48.9 | Condition rule sets are PUBLISHED by the seed. | F.1: live from launch, review audits after publish. |
+| 48.10 | Source links in rule sets and care guides carry `checked: null`. | The build container cannot open who.int, nhs.uk or cdc.gov, so the "date checked" could not be recorded honestly; to be filled when checked from a network that can. |
+| 48.11 | Sick-day mode pauses FITNESS items only (plus the fasting and hard-goal chips of the night check-in). | "Hard goals" has no field in the data model; exercise is the clear case. |
+| 48.12 | Doctor card: day 1 for diabetes, heart, kidney, liver, cancer treatment, pregnancy and age over 65; otherwise the day after the guide's limit (fever day 4), after a "worse" check-in, or at 40°C. | F.7 points 5 and 7 and the table. |
+| 48.13 | Hourly drink reminders in sick-day mode use the quiet channel and sit outside the daily notification budget. | F.7 asks for hourly reminders; the budget of 8 would block them. |
+| 48.14 | Gym splits and the beginner rule (machines first, 2 sets of 12 or more) as in F.3b; people over 55 or with high blood pressure or heart disease get lighter weights for more reps and no heavy barbell lifts. | F.3 condition limits. |
+| 48.15 | A partly done gym session ticks the plan item with points scaled by sets done. | F.3b point 6. |
+| 48.16 | Distress detection is pattern matching (English, Bangla, Bangla in Latin letters), not AI. On a match the AI is not called. | Must work with no key and cannot be talked round; passes the 50-prompt test. Crisis contacts come from the admin safety sheet (999 seeded). |

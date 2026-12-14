@@ -4,6 +4,7 @@ import { Cycle } from './cycle-service';
 import { pausable } from './cycle-engine';
 import { addDays, dstr, ruleMatches, toDate, todayStr } from './common';
 import { Db } from './db';
+import { sickDays } from './sick';
 import { prayerKey, prayerTimes, tzOffset } from './prayer-times';
 import { CATEGORY_KEY, Features } from './features';
 
@@ -53,7 +54,9 @@ export class DayService {
     const pause = (t: { templateId: string | null; title: unknown; category: string }) => !!cyc && (cyc.pauseFaith || cyc.pauseOther) && pausable(t, { faith: !!cyc.pauseFaith, other: !!cyc.pauseOther });
     // 4.15: while the person is sick, exercise tasks freeze (shown as paused, out of the score), so being ill never costs points.
     const sick = !!(await this.db.healthProfile.findUnique({ where: { userId }, select: { sick: true } }))?.sick && date >= todayStr('Asia/Dhaka', new Date(Date.now() - 86_400_000));
-    const frozen = (t: { category: string }) => sick && t.category === 'FITNESS';
+    // M48 F.7 point 6: for 2 days after "I am well" exercise stays resting, so the plan comes back gently.
+    const ended = sick ? null : await this.db.sickEpisode.findFirst({ where: { userId, endedAt: { gte: new Date(toDate(date).getTime() - 2 * 86_400_000), lte: new Date(toDate(date).getTime() + 86_400_000) } }, select: { endedAt: true } });
+    const frozen = (t: { category: string }) => (sick || !!ended) && t.category === 'FITNESS';
     // M47 E.5: an accepted night check-in rests some items on that day (off day, travel, fasting, sick); never missed.
     const night = await this.db.tomorrowChange.findUnique({ where: { userId_date: { userId, date: toDate(date) } } });
     const rests = night?.acceptedAt ? restsFor(night.changes as Change[]) : new Set<string>();
@@ -146,6 +149,9 @@ export class DayService {
     let streak = 0;
     // Period days with the faith pause on are neutral: they never break a streak (Part 4.4).
     const neutral = this.cycle ? await this.cycle.pausedDays(userId, from, today) : new Set<string>();
+    // M48 F.7: days in sick-day mode freeze the streak (they are skipped, never counted as missed).
+    const eps = await this.db.sickEpisode.findMany({ where: { userId, OR: [{ endedAt: null }, { endedAt: { gte: toDate(from) } }] }, select: { startedAt: true, endedAt: true } });
+    for (const d of sickDays(eps.map((e) => ({ startedOn: dstr(e.startedAt), endedOn: e.endedAt ? dstr(e.endedAt) : null })), from, today)) neutral.add(d);
     // Streak freezes (PRD forgiveness model): each month gives `freezes` days (2 free, 4 premium, admin-set in AppConfig
     // 'streak.freezes'), used up by themselves on a missed day so one bad day does not end the streak.
     const [cfg, user, prof] = await Promise.all([

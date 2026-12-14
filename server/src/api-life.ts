@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { L, Uid, addDays, dstr, l, need, pick, toDate } from './common';
-import { Feature } from './features';
+import { Feature, Features } from './features';
+import { detectDistress, distressReply } from './distress';
 import { keepFitting, whoOf } from './eligibility';
 import { DayService } from './days';
 import { Db } from './db';
@@ -11,7 +12,7 @@ const BYDAY = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
 
 @Controller()
 export class LifeController {
-  constructor(private db: Db, private days: DayService, private ai: Ai) {}
+  constructor(private db: Db, private days: DayService, private ai: Ai, private features: Features) {}
 
   // ---- Programs -------------------------------------------------------------------------------------------------
 
@@ -251,8 +252,16 @@ export class LifeController {
     const first = u.user.name.split(' ')[0];
     const pending = tasks.filter((t) => t.status === 'PENDING').map((t) => t.title as L);
     const score = DayService.score(tasks).score;
+    // M48 F.5: words of self-harm or an emergency stop coaching. The AI is not called; the reply is fixed and the app opens the safety card.
+    const distress = (await this.features.isOn(uid, 'ai.distress')) ? detectDistress(text) : null;
+    const safety = distress ? { kind: distress, sheet: (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {} } : null;
     // With the admin's AI key saved, the companion answers with the model; otherwise the built-in replies are used.
-    const reply = (await this.aiReply(uid, text, lang, first, pending, score, u.profile)) ?? localReply(text, lang, first, pending, score);
+    // M48 F.2 and F.7: asking for a diet chart, or saying "I am sick", answers with a card inside the chat (not a wall of text).
+    const card = distress ? null : /diet ?chart|meal plan|ডায়েট ?চার্ট|ডায়েট ?প্ল্যান|খাবারের (চার্ট|তালিকা|প্ল্যান)|diet chart dao/i.test(text) && (await this.features.isOn(uid, 'food.chart')) ? 'DIET_CHART'
+      : /\b(i am|i'm|im|feeling) (sick|ill|unwell)\b|i have (a )?(fever|diarrh|cold)|আমি অসুস্থ|শরীর (ভালো|ভাল) (নেই|না)|জ্বর (হয়েছে|এসেছে|আসছে)|পাতলা পায়খানা (হচ্ছে|হয়েছে)/i.test(text) && (await this.features.isOn(uid, 'health.sickCare')) ? 'SICK' : null;
+    const cardReply = card === 'DIET_CHART' ? (lang === 'en' ? `Here is your chart for today, ${first}. It is built from your own health answers and checked against your conditions.` : `${first}, এই নিন আপনার আজকের চার্ট। আপনার নিজের স্বাস্থ্য তথ্য থেকে বানানো, আর আপনার সমস্যাগুলো মিলিয়ে যাচাই করা।`)
+      : card === 'SICK' ? (lang === 'en' ? `I am sorry you are unwell, ${first}. Tell me what you feel and I will switch today to a rest plan with a care guide.` : `${first}, শরীর খারাপ শুনে খারাপ লাগছে। কী হচ্ছে জানান, আজকের দিনটা বিশ্রামের প্ল্যানে বদলে যত্নের গাইড দেখাব।`) : null;
+    const reply = distress ? distressReply(distress, lang, first) : cardReply ?? (await this.aiReply(uid, text, lang, first, pending, score, u.profile)) ?? localReply(text, lang, first, pending, score);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('X-Accel-Buffering', 'no');
@@ -262,7 +271,7 @@ export class LifeController {
       await new Promise((r) => setTimeout(r, 25));
     }
     const saved = await this.db.aiMessage.create({ data: { userId: uid, role: 'assistant', content: reply } });
-    res.write(`data: ${JSON.stringify({ done: true, id: saved.id, left: u.left - 1, limit: u.limit })}\n\n`);
+    res.write(`data: ${JSON.stringify({ done: true, id: saved.id, left: u.left - 1, limit: u.limit, safety, card })}\n\n`);
     res.end();
   }
 }
