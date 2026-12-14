@@ -72,6 +72,8 @@ export const dow = (s: string): number => toDate(s).getUTCDay();
 export function ruleMatches(rrule: string, start: string, date: string): boolean {
   if (date < start) return false;
   const parts = Object.fromEntries(rrule.split(';').map((p) => p.split('=') as [string, string]));
+  // UNTIL=YYYYMMDD: a course with an end (M49 medicines for 7 days); the last day is included.
+  if (parts.UNTIL && date.replace(/-/g, '') > parts.UNTIL.slice(0, 8)) return false;
   // FREQ=DUE: shown every day from its due date until done (hifz revision); the due date moves on review.
   if (parts.FREQ === 'DUE') return true;
   if (parts.FREQ === 'ONCE') return date === start;

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../ui/kit.dart';
 import '../ui/more.dart' show shareCard;
+import 'medphoto.dart' show MedReportCard;
 
 /// Figma 48: the Report tab. Week / month / year insights: average score, best streak, share of tasks done,
 /// the score trend and completion per module.
@@ -47,6 +48,7 @@ class _InsightsState extends ConsumerState<InsightsScreen> {
                   : CustomPaint(size: Size.infinite, painter: _AreaPainter(trend, ds.primary, ds.primarySoft))),
             ])),
             if (mods.isNotEmpty) ...[
+              if (ref.routeShown('/health/medicines')) const MedReportCard(),
               Sec(t('By module', 'মডিউল অনুযায়ী')),
               Box(child: Column(children: [
                 for (final (i, m) in mods.take(6).indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 14), child: Row(children: [

@@ -48,6 +48,9 @@ export class LoopController {
     const s = (prof?.settings ?? {}) as any;
     const pt = prayerTimes(date, { method: s.prayerMethod, madhab: s.madhab, lat: s.lat, lng: s.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
     const food = new Map(((meds?.value ?? []) as any[]).map((m) => [`med:${m.id}`, m.food ?? null]));
+    // M49: each picked time of a medicine is its own item; "before food" gets the earlier warning and the meal as its deadline.
+    for (const m of await this.db.medicineStock.findMany({ where: { userId: uid, active: true }, select: { id: true, schedule: true } }))
+      for (const sl of (((m.schedule as any)?.slots ?? []) as { key: string; food?: string }[])) food.set(`med:${m.id}:${sl.key}`, sl.food === 'BEFORE' || sl.food === 'AFTER' ? sl.food : null);
     const meals = { b: prof?.breakfastTime ?? null, l: prof?.lunchTime ?? null, d: prof?.dinnerTime ?? null };
     const off = new Set(((s.prayerRemindersOff ?? []) as string[]).map((x) => String(x).toLowerCase()));
     return { cfg, pt, meals, prof, items: tasks.filter((t) => !t.hidden).map((t: any) => {

@@ -43,6 +43,7 @@ import '../screens/tasks.dart';
 import '../screens/faith_learn.dart';
 import '../screens/diet.dart';
 import '../screens/chart.dart';
+import '../screens/medphoto.dart';
 import '../screens/care.dart';
 import '../screens/gymplan.dart';
 import '../screens/life2.dart';
@@ -240,7 +241,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/qada', (_) => const QadaScreen()),
           inner('/health/cycle', (_) => const CycleScreen()),
           // Phase 3 M34: medicines, prescriptions, doctor visits, caregiver view, SMS import
-          inner('/health/medicines', (_) => const MedicinesScreen()),
+          inner('/health/medicines', (_) => const MedicineListScreen()),
+          inner('/health/medicines/add', (s) => MedicineAddScreen(mode: q(s, 'mode') ?? 'photo')),
+          inner('/health/medicines/:id', (s) => MedicineDetailScreen(id: s.pathParameters['id']!)),
           inner('/health/prescriptions', (_) => const PrescriptionsScreen()),
           inner('/health/prescriptions/new', (_) => const PrescriptionScreen()),
           inner('/health/prescriptions/:id', (s) => PrescriptionScreen(id: s.pathParameters['id'])),

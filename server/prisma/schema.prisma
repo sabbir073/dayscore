@@ -2817,8 +2817,39 @@ model MedicineStock {
   active         Boolean   @default(true)
   lastWarnAt     DateTime?
   createdAt      DateTime  @default(now())
+  /// M49: the registered product the person confirmed, their own photo, and the dose timetable they picked
+  drugId         String?
+  genericEnc     String?
+  strength       String    @default("")
+  form           String    @default("")
+  photoId        String?
+  schedule       Json?
+  endDate        DateTime? @db.Date
 
   @@index([userId])
+}
+
+/// M49: the registered medicine list of Bangladesh (DGDA drug registry, from the DGHS terminology server). id = DAR number.
+model Drug {
+  id         String @id
+  brand      String
+  form       String @default("")
+  genericRaw String @default("")
+  company    String @default("")
+  source     String @default("DGDA")
+}
+
+/// M49: plain "what it is for" per generic, written in admin; label = cached excerpt of the openFDA drug label.
+model GenericInfo {
+  key        String    @id
+  name       Json
+  uses       Json
+  caution    Json?
+  label      Json?
+  labelAt    DateTime?
+  status     String    @default("PUBLISHED")
+  reviewedAt DateTime?
+  updatedAt  DateTime  @updatedAt
 }
 
 model DoctorVisit {

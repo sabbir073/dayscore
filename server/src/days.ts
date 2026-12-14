@@ -12,6 +12,7 @@ export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
   status: 'PENDING' | 'DONE' | 'DONE_LATE' | 'RESTED' | 'MOVED' | 'PAUSED'; points: number; enrollmentId: string | null;
   areaId?: string | null; circleId?: string | null; routineId?: string | null; hifzId?: string | null; adjusted?: unknown; hidden?: boolean;
+  catalogId?: string | null; source?: string | null;
 };
 
 const STREAK_BADGES: [number, string][] = [[3, 'STREAK_3'], [7, 'STREAK_7'], [30, 'STREAK_30']];
