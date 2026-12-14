@@ -130,7 +130,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/faith', (_) => const FaithScreen()),
           // Home area
           inner('/history', (_) => const HistoryScreen()),
-          inner('/close-day', (_) => const CloseDayScreen()),
           inner('/inbox', (_) => const InboxScreen()),
           inner('/habit/:id', (s) => HabitScreen(id: s.pathParameters['id']!)),
           inner('/review', (_) => const ReviewScreen()),
@@ -278,6 +277,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/verse', (_) => const VerseScreen()),
       full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
+      full('/close-day', (_) => const CloseDayScreen()),
+      full('/day/wrap-up', (_) => const CloseDayScreen()),
       full('/tasks/manage', (_) => const ManageTasksScreen()),
       full('/task/:id', (s) => TaskDetailScreen(id: s.pathParameters['id']!)),
       full('/survey', (_) => const SurveyScreen()),

@@ -350,6 +350,7 @@ class ScoreScreen extends ConsumerWidget {
       }));
 }
 
+/// Figma 18 · History Calendar: a month of daily scores (weeks start on Saturday) and the picked day below.
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
   @override
@@ -357,46 +358,102 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryState extends ConsumerState<HistoryScreen> {
+  late DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
   String? picked;
   @override
-  Widget build(BuildContext context) => Load('/days', (hist) {
-        final ds = context.ds;
-        final days = (hist['days'] as List);
-        final sel = picked ?? (days.isEmpty ? null : days.last['date'] as String);
-        Color shade(dynamic d) {
-          final s = (d['score'] ?? 0) as num;
-          if ((d['total'] ?? 0) == 0 || s == 0) return ds.muted;
-          return Color.lerp(ds.primarySoft, ds.accent, (s / 100).clamp(0.15, 1.0).toDouble())!;
-        }
-        return Screen(back: true, title: t('History', 'ইতিহাস'), children: [
-          Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('Last 30 days', 'গত ৩০ দিন'), (ty) => ty.titleS), gap12,
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final d in days) InkWell(onTap: () => setState(() => picked = d['date']), borderRadius: BorderRadius.circular(8),
-                  child: Container(width: 26, height: 26, decoration: BoxDecoration(color: shade(d), borderRadius: BorderRadius.circular(7), border: d['date'] == sel ? Border.all(color: ds.brand, width: 2) : null))),
-            ]), gap12,
-            Tx(t('Darker means a fuller day. Light days are rest days.', 'গাঢ় রং মানে ভরপুর দিন। হালকা রঙের দিনগুলো বিশ্রামের।'), (ty) => ty.caption, color: ds.text2),
-          ])),
-          Stats([('${n(hist['consistency30'])}%', t('Consistency', 'ধারাবাহিকতা')), (n(hist['activeDays30']), t('Active days', 'সক্রিয় দিন')), (n(hist['avgScore30']), t('Avg score', 'গড় স্কোর'))]),
-          if (sel != null) ...[
-            Sec(longDate(parseDay(sel)!)),
-            Load('/days/$sel', bare: true, (day) {
-              final tasks = (day['tasks'] as List);
-              if (tasks.isEmpty) return Empty(t('Nothing was planned', 'কিছুই পরিকল্পনা ছিল না'), t('A free day.', 'একটি মুক্ত দিন।'));
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    final last = DateTime(month.year, month.month + 1, 0);
+    final now = DateTime.now();
+    final today = ymd(now);
+    final thisMonth = month.year == now.year && month.month == now.month;
+    return Load('/days?from=${ymd(month)}&to=${ymd(last)}', (hist) {
+      final byDate = {for (final d in (hist['days'] as List)) d['date'] as String: d};
+      final sel = picked ?? (thisMonth ? ymd(now.subtract(const Duration(days: 1))) : byDate.keys.lastOrNull);
+      // Saturday-first columns, as in the Figma calendar.
+      final lead = (month.weekday + 1) % 7;
+      final cells = <DateTime?>[for (var i = 0; i < lead; i++) null, for (var d = 1; d <= last.day; d++) DateTime(month.year, month.month, d)];
+      while (cells.length % 7 != 0) { cells.add(null); }
+      final heads = Lang.bn ? ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র'] : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+      Widget cell(DateTime? d) {
+        if (d == null) return const SizedBox(width: 40, height: 40);
+        final k = ymd(d);
+        final row = byDate[k];
+        final future = k.compareTo(today) > 0;
+        final score = num0(row?['score']).toInt();
+        final has = row != null && num0(row['total']) > 0;
+        final (Color bg, Color fg) = future || !has
+            ? (ds.muted, ds.disabled)
+            : score >= 80 ? (ds.primary, Colors.white) : score >= 60 ? (ds.primary.withValues(alpha: .45), Colors.white) : (ds.primarySoft, ds.text);
+        return Semantics(button: true, label: '${longDate(d)}${has ? ', ${t('score', 'স্কোর')} ${n(score)}' : ''}', excludeSemantics: true, child: InkWell(
+          borderRadius: BorderRadius.circular(12), onTap: future ? null : () => setState(() => picked = k),
+          child: Container(width: 40, height: 40, alignment: Alignment.center,
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12), border: k == sel ? Border.all(color: ds.text, width: 2) : null),
+              child: Tx(n(d.day), (ty) => ty.bodyS, color: fg)),
+        ));
+      }
+      Widget legend(Color c, String s) => Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 12, height: 12, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(4))), const SizedBox(width: 6), Tx(s, (ty) => ty.caption, color: ds.text2)]);
+      Widget round(IconData i, VoidCallback? on) => Material(color: ds.muted, shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(), onTap: on,
+          child: SizedBox.square(dimension: 34, child: Icon(i, size: 18, color: on == null ? ds.disabled : ds.icon))));
+      return Screen(back: true, title: t('History', 'ইতিহাস'), gap: 14, children: [
+        Container(
+          padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              round(LucideIcons.chevronLeft, () => setState(() { month = DateTime(month.year, month.month - 1); picked = null; })),
+              Expanded(child: Tx('${monthName(month.month)} ${n(month.year)}', (ty) => ty.titleS, align: TextAlign.center)),
+              round(LucideIcons.chevronRight, thisMonth ? null : () => setState(() { month = DateTime(month.year, month.month + 1); picked = null; })),
+            ]),
+            const SizedBox(height: 12),
+            LayoutBuilder(builder: (_, c) {
+              final gap = ((c.maxWidth - 7 * 40) / 6).clamp(2.0, 12.0);
               return Column(children: [
-                Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-                  for (final (i, x) in tasks.indexed) RowTile(lx(x['title']), icon: x['status'] == 'DONE' ? LucideIcons.check : catIcon(x['category']), toneIndex: i, dim: x['status'] != 'DONE',
-                      sub: switch (x['status']) { 'DONE' => '${t('Done', 'সম্পন্ন')}${x['time'] != null ? ' · ${clock(x['time'])}' : ''}', 'RESTED' => t('Rested', 'বিশ্রাম'), 'PAUSED' => t('Paused', 'বিরতি'), 'MOVED' => t('Moved', 'সরানো হয়েছে'), _ => t('Not done', 'হয়নি') },
-                      trailText: x['status'] == 'DONE' ? '+${n(x['points'])}' : '—', trailColor: x['status'] == 'DONE' ? null : ds.disabled),
-                ])),
-                if ((day['note'] ?? '').toString().isNotEmpty) ...[gap16, NoteCard(t('Your note', 'আপনার নোট'), day['note'])],
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (final h in heads) SizedBox(width: 40, child: Tx(h, (ty) => ty.caption, color: ds.disabled, align: TextAlign.center))]),
+                for (var w = 0; w < cells.length; w += 7) Padding(padding: EdgeInsets.only(top: gap.clamp(2.0, 6.0)), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [for (var i = 0; i < 7; i++) cell(cells[w + i])])),
               ]);
             }),
-          ],
-        ]);
-      });
+            const SizedBox(height: 12),
+            Wrap(spacing: 12, runSpacing: 6, children: [legend(ds.primary, '${n(80)}+'), legend(ds.primary.withValues(alpha: .45), '${n(60)}–${n(79)}'), legend(ds.primarySoft, t('Under 60', '${n(60)}-এর কম'))]),
+          ]),
+        ),
+        if (sel != null && byDate.containsKey(sel)) Load('/days/$sel', bare: true, (day) {
+          final tasks = (day['tasks'] as List);
+          final done = tasks.where((x) => x['status'] == 'DONE').length;
+          final d = parseDay(sel)!;
+          return Container(
+            padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx('${n(d.day)} ${monthName(d.month)}, ${dayName(d)}', (ty) => ty.titleS),
+                  Tx(tasks.isEmpty ? t('Nothing was planned', 'কিছুই পরিকল্পনা ছিল না') : t('$done of ${tasks.length} tasks', '${n(tasks.length)}টির মধ্যে ${n(done)}টি কাজ'), (ty) => ty.bodyS),
+                ])),
+                ScoreRing(num0(day['score']).toInt(), size: 56),
+              ]),
+              if (tasks.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final x in tasks) Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(color: x['status'] == 'DONE' ? ds.primarySoft : ds.muted, borderRadius: BorderRadius.circular(999)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (x['status'] == 'DONE') ...[Icon(LucideIcons.check, size: 15, color: ds.primary), const SizedBox(width: 6)],
+                      Tx(lx(x['title']), (ty) => ty.caption, color: x['status'] == 'DONE' ? ds.primary : ds.text2),
+                    ]),
+                  ),
+                ]),
+              ],
+              if ((day['note'] ?? '').toString().isNotEmpty) ...[const SizedBox(height: 10), Tx('“${day['note']}”', (ty) => ty.bodyS)],
+            ]),
+          );
+        }),
+      ]);
+    });
+  }
 }
 
+/// Figma 17 · Day Wrap-up (Night): always on the dark theme of the person's faith.
 class CloseDayScreen extends ConsumerStatefulWidget {
   const CloseDayScreen({super.key});
   @override
@@ -404,44 +461,111 @@ class CloseDayScreen extends ConsumerStatefulWidget {
 }
 
 class _CloseDayState extends ConsumerState<CloseDayScreen> {
-  int feel = -1;
-  final note = TextEditingController();
   bool busy = false;
-  static const _feels = ['GREAT', 'GOOD', 'OKAY', 'TIRED', 'HARD'];
+  final moved = <String>{};
   @override
-  Widget build(BuildContext context) => Load('/home', (h) {
-        final ds = context.ds;
-        final ticks = ref.watch(ticksProvider);
-        final all = [for (final g in (h['groups'] as Map).values) for (final x in g as List) _withTicks(x, ticks)];
-        final sc = scoreOf(all);
-        final open = all.where((x) => x['status'] == 'PENDING').toList();
-        final date = h['date'] as String;
-        final words = sc.score >= 85 ? t('A strong day.', 'দারুণ একটি দিন।') : sc.score >= 60 ? t('A steady day.', 'স্থির একটি দিন।') : t('Tomorrow is a fresh start.', 'আগামীকাল নতুন শুরু।');
-        return Screen(title: t('Close your day', 'দিন শেষ করুন'), sub: longDate(parseDay(date)!), bottom: [
-          Btn(t('Close the day', 'দিন শেষ করুন'), busy: busy, onTap: () async {
-            setState(() => busy = true);
-            final ok = await attempt(context, () async { await ref.api.post('/days/$date/close', {'feel': feel < 0 ? null : _feels[feel], 'note': note.text.trim().isEmpty ? null : note.text.trim()}); });
-            if (!context.mounted) return;
-            setState(() => busy = false);
-            if (ok) { ref.reload(['/home', '/days']); toast(context, t('Day closed. Rest well.', 'দিন শেষ হয়েছে। ভালো করে বিশ্রাম নিন।')); context.pop(); }
-          }),
-          Btn(t('Not yet', 'এখনো নয়'), kind: BtnKind.secondary, onTap: () => context.pop()),
-        ], children: [
-          Box(child: Column(children: [
-            Big(n(sc.score), sub: t('Today’s score', 'আজকের স্কোর')), gap8,
-            Tx(t('You finished ${sc.done} of ${sc.total} tasks. $words', '${n(sc.total)}টির মধ্যে ${n(sc.done)}টি কাজ শেষ করেছেন। $words'), (ty) => ty.bodyM, color: ds.text2, align: TextAlign.center),
-          ])),
-          if (open.isNotEmpty) ...[
-            Sec(t('Still open', 'এখনো বাকি')),
-            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-              for (final (i, x) in open.indexed) RowTile(lx(x['title']), icon: ic(x['icon']), toneIndex: i, sub: t('Tap to move or rest', 'সরাতে বা বিশ্রামে রাখতে চাপুন'), chev: true, onTap: () => showTaskActions(context, ref, x, date)),
+  Widget build(BuildContext context) {
+    final faith = ref.watch(lookProvider.select((l) => l.faith));
+    final code = Localizations.localeOf(context).languageCode;
+    return Theme(data: buildTheme(Ds.of(faith, dark: true), code), child: Builder(builder: (context) => Load('/home', (h) {
+          final ds = context.ds;
+          final ticks = ref.watch(ticksProvider);
+          final all = [for (final g in (h['groups'] as Map).values) for (final x in g as List) _withTicks(x, ticks)];
+          final sc = scoreOf(all);
+          final done = all.where((x) => x['status'] == 'DONE').toList();
+          final open = all.where((x) => x['status'] == 'PENDING').toList();
+          final date = h['date'] as String;
+          final week = (h['week'] as List? ?? const []);
+          final ti = week.indexWhere((d) => d['today'] == true);
+          final yest = ti > 0 ? week[ti - 1]['score'] as num? : null;
+          final streak = num0(h['streak']).toInt();
+          final diff = yest == null ? null : sc.score - yest.toInt();
+          final line = [
+            if (diff != null && diff > 0) t('$diff more than yesterday.', 'গতকালের চেয়ে ${n(diff)} বেশি।'),
+            if (diff != null && diff < 0) t('${-diff} less than yesterday. That is fine.', 'গতকালের চেয়ে ${n(-diff)} কম। সমস্যা নেই।'),
+            if (diff == 0) t('Same as yesterday.', 'গতকালের সমান।'),
+            if (streak > 1) t('$streak-day streak.', '${n(streak)} দিনের ধারা।'),
+            if (diff == null && streak <= 1) t('You finished ${sc.done} of ${sc.total}.', '${n(sc.total)}টির মধ্যে ${n(sc.done)}টি হয়েছে।'),
+          ].join(' ');
+          final first = open.isEmpty ? null : lx(open.first['title']);
+          final say = open.isEmpty
+              ? t('Everything is done today. Well done. Now it is time to sleep.', 'আজকের সব কাজ হয়ে গেছে। খুব ভালো। এখন ঘুমের সময়।')
+              : open.length == 1
+                  ? t('$first is still open. It is written down. I will remind you tomorrow morning. Now it is time to sleep.', '$first বাকি থাকল — এটা লেখা থাকল। কাল সকালে মনে করিয়ে দেব। এখন ঘুমের সময়।')
+                  : t('${open.length} things are still open. They are written down. I will remind you tomorrow morning. Now it is time to sleep.', '${n(open.length)}টি কাজ বাকি থাকল — লেখা থাকল। কাল সকালে মনে করিয়ে দেব। এখন ঘুমের সময়।');
+          Widget pill(Map x) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.check, size: 15, color: ds.primary), const SizedBox(width: 6), Tx(lx(x['title']), (ty) => ty.caption, color: ds.primary)]),
+              );
+          return Scaffold(
+            backgroundColor: ds.canvas,
+            body: SafeArea(child: Column(children: [
+              Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
+                Column(children: [
+                  const Companion(mood: 'calm', size: 120, portrait: true),
+                  const SizedBox(height: 4),
+                  Tx(t('Let’s wrap up the day', 'দিনটা গুটিয়ে নিই'), (ty) => ty.titleL.copyWith(fontSize: 29), align: TextAlign.center),
+                  const SizedBox(height: 4),
+                  Tx('${longDate(parseDay(date)!)} · ${clockOf(DateTime.now())}', (ty) => ty.bodyS, color: ds.text2, align: TextAlign.center),
+                ]),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+                  child: Row(children: [
+                    ScoreRing(sc.score, size: 76), const SizedBox(width: 14),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Tx(t('Today’s score', 'আজকের স্কোর'), (ty) => ty.titleS), const SizedBox(height: 2),
+                      Tx(line, (ty) => ty.bodyS, color: ds.text2),
+                    ])),
+                  ]),
+                ),
+                if (done.isNotEmpty) ...[
+                  const SizedBox(height: 14), Tx(t('What got done', 'যা হয়েছে'), (ty) => ty.titleS), const SizedBox(height: 14),
+                  Wrap(spacing: 8, runSpacing: 8, children: [for (final x in done) pill(x)]),
+                ],
+                if (open.isNotEmpty) ...[
+                  const SizedBox(height: 14), Tx(t('Still open', 'যা বাকি থাকল'), (ty) => ty.titleS),
+                  for (final (i, x) in open.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 14 : 8), child: Material(
+                    color: ds.surface, borderRadius: BorderRadius.circular(14),
+                    child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () => showTaskActions(context, ref, x, date),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), child: Row(children: [
+                        Container(width: 28, height: 28, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ds.track, width: 2))),
+                        const SizedBox(width: 12),
+                        Expanded(child: Tx(lx(x['title']), (ty) => ty.titleS)),
+                        moved.contains(x['id'])
+                            ? Tx(t('Tomorrow', 'কাল'), (ty) => ty.caption, color: ds.primary)
+                            : InkWell(onTap: () async {
+                                await logTask(ref, x['id'], 'MOVED', date: date);
+                                if (mounted) setState(() => moved.add(x['id']));
+                              }, child: Tx(t('Tomorrow morning?', 'কাল সকালে?'), (ty) => ty.caption, color: ds.text2)),
+                      ]))),
+                  )),
+                ],
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(24)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(width: 26, height: 26, decoration: BoxDecoration(color: ds.primary, borderRadius: BorderRadius.circular(13)), child: const Icon(LucideIcons.sparkles, size: 14, color: Colors.white)),
+                      const SizedBox(width: 8), Tx(t('Companion', 'সঙ্গী'), (ty) => ty.titleS),
+                    ]),
+                    const SizedBox(height: 6),
+                    Tx(say, (ty) => ty.bodyM),
+                  ]),
+                ),
+              ])),
+              Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Btn(t('Good night', 'শুভ রাত্রি'), busy: busy, onTap: () async {
+                setState(() => busy = true);
+                final ok = h['closed'] == true || await attempt(context, () async { await ref.api.post('/days/$date/close', {}); });
+                if (!context.mounted) return;
+                setState(() => busy = false);
+                if (ok) { ref.reload(['/home', '/days']); context.pop(); }
+              })),
             ])),
-          ],
-          Sec(t('How was today?', 'আজ দিনটা কেমন গেল?')),
-          Chips([t('Great', 'দারুণ'), t('Good', 'ভালো'), t('Okay', 'মোটামুটি'), t('Tired', 'ক্লান্ত'), t('Hard', 'কঠিন')], isOn: (i) => i == feel, onTap: (i) => setState(() => feel = i)),
-          Field(t('One line about today (optional)', 'আজকের দিন নিয়ে এক লাইন (ঐচ্ছিক)'), note, hint: t('What went well?', 'কী ভালো হলো?'), lines: 3),
-        ]);
-      });
+          );
+        })));
+  }
 }
 
 // ---- Inbox, review, lesson, survey ---------------------------------------------------------------------------------
