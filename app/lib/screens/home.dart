@@ -4,6 +4,7 @@ import '../core/p4.dart' show updateScoreWidget;
 import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'lifeq.dart' show LifePlanBanner;
+import 'loop.dart';
 import '../ui/more.dart' show shareCard;
 import 'tasks.dart';
 import 'cycle.dart';
@@ -277,7 +278,7 @@ class _Home extends ConsumerWidget {
     }
     if (easy && !wide) {
       return MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.15)), child: Screen(onRefresh: refresh, top: header, children: [
-        scoreCard, moodPills, ...banners, tasks,
+        scoreCard, const NowStack(), moodPills, ...banners, tasks,
         Btn(t('Turn off Easy Mode', 'সহজ মোড বন্ধ করুন'), kind: BtnKind.text, onTap: () => context.push('/areas')),
       ]));
     }
@@ -292,7 +293,7 @@ class _Home extends ConsumerWidget {
       ]);
     }
     return Screen(onRefresh: refresh, top: header, children: [
-      scoreCard, moodPills, ...banners, tasks, ?circleRow, ?msgCard, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
+      scoreCard, const NowStack(), moodPills, ...banners, tasks, ?circleRow, ?msgCard, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
     ]);
   }
 }
@@ -546,6 +547,7 @@ class _CloseDayState extends ConsumerState<CloseDayScreen> {
                   )),
                 ],
                 const SizedBox(height: 14),
+                if (h['closed'] != true) ...[const TomorrowCard(), const SizedBox(height: 14)],
                 Container(
                   padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(24)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -184,6 +184,25 @@ class Api {
     }
   }
 
+  /// M47 E.2b point 8: a tick made without internet is kept on the phone and sent when the connection returns.
+  /// Returns null when it was queued.
+  Future<dynamic> sendOrQueue(String method, String path, [Object? body]) async {
+    try {
+      return await send(method, path, body);
+    } on ApiError catch (e) {
+      if (!e.offline) rethrow;
+      _queue = [..._queue, jsonEncode({'m': method, 'p': path, 'b': body})];
+      return null;
+    }
+  }
+
+  /// Picks up ticks a notification button queued while the app was closed, then sends them.
+  Future<void> reloadQueue() async {
+    await prefs.reload();
+    pending.value = _queue.length;
+    if (_queue.isNotEmpty) await flush();
+  }
+
   Future<dynamic> post(String path, [Object? body]) => send('POST', path, body);
   Future<dynamic> patch(String path, [Object? body]) => send('PATCH', path, body);
   Future<dynamic> put(String path, [Object? body]) => send('PUT', path, body);

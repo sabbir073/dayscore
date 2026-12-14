@@ -103,6 +103,8 @@ export const pointsFor = (status: string, weight: number, share: number) => (sta
 export type Reminder = {
   key: string; nid: number; date: string; at: string; deadline: string | null; tier: Tier; kind: 'EARLY' | 'MAIN' | 'REPEAT' | 'SUMMARY';
   items: string[]; title: string; body: string; critical: boolean;
+  /** true for a prayer's main reminder: the adhan alert already makes the sound, so the phone shows this one quietly */
+  quiet?: boolean;
 };
 
 /** A stable 31-bit notification id from a key, so re-scheduling replaces instead of doubling (E.2b). */
@@ -147,7 +149,7 @@ export function remindersFor(d: DayInput, cfg: LoopCfg): Reminder[] {
     const why = i.why ? ` — ${i.why}` : '';
     if (lead > 0) push({ key: `${i.id}|early`, at: clock(s - lead), deadline: null, tier: 1, kind: 'EARLY', items: [i.id], critical: true, title: i.label,
       body: bn ? `${bnNum(lead)} মিনিট পর${w.kind === 'PRAYER' ? ' — অজু করে নিন' : ''}` : `In ${lead} minutes${w.kind === 'PRAYER' ? ' — time for wudu' : ''}` });
-    push({ key: `${i.id}|main`, at: w.start, deadline: w.deadline, tier: 1, kind: 'MAIN', items: [i.id], critical: true, title: i.label, body: (bn ? 'এখন সময়' : 'It is time') + why });
+    push({ key: `${i.id}|main`, at: w.start, deadline: w.deadline, tier: 1, kind: 'MAIN', items: [i.id], critical: true, quiet: w.kind === 'PRAYER', title: i.label, body: (bn ? 'এখন সময়' : 'It is time') + why });
     for (let k = 1, at = s + cfg.repeats.criticalEvery; k <= cfg.repeats.critical && at < e; k++, at += cfg.repeats.criticalEvery)
       push({ key: `${i.id}|r${k}`, at: clock(at), deadline: w.deadline, tier: 1, kind: 'REPEAT', items: [i.id], critical: true, title: i.label, body: bn ? 'এখনো বাকি আছে' : 'Still to do' });
   }

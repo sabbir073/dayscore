@@ -1,5 +1,6 @@
 import '../ui/kit.dart';
 import 'lifeq.dart' show LifePlanBanner;
+import 'loop.dart' show NowStack;
 import 'home.dart' show logTask;
 
 /// Words that change with the faith theme (Figma F1B-F4B, F1C-F4C).
@@ -180,6 +181,7 @@ class FaithHomeTop extends ConsumerWidget {
       hero,
       Transform.translate(offset: const Offset(0, -24), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [
         ritual,
+        const Padding(padding: EdgeInsets.only(top: 6), child: NowStack()),
         if (h['lifePlan'] == false && ref.on('core.onboarding')) ...[const SizedBox(height: 14), const LifePlanBanner()],
         if (verse != null) ...[const SizedBox(height: 14), verse],
         const SizedBox(height: 14),

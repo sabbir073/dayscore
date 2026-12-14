@@ -151,7 +151,7 @@ export class OnboardingController {
           const prev = old.find((o) => o.id === m?.id);
           const stock = prev
             ? await this.db.medicineStock.update({ where: { id: prev.id }, data: { nameEnc: enc(name)!, perDay: times.length || 1 } })
-            : await this.db.medicineStock.create({ data: { userId: uid, nameEnc: enc(name)!, perDay: times.length || 1 } });
+            : await this.db.medicineStock.create({ data: { userId: uid, nameEnc: enc(name)!, perDay: times.length || 1, warnDays: 0 } }); // pills not counted yet: no refill warning
           let reminderId = stock.reminderId;
           if (times.length) {
             if (reminderId) await this.db.reminder.update({ where: { id: reminderId }, data: { times, title: name, active: true } });

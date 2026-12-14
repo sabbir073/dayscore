@@ -4,6 +4,7 @@
 //  * home-screen widgets and long-press shortcuts (6.10)
 //  * the Play install referrer applies an invite code by itself (21.16)
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -46,13 +47,18 @@ class Boot {
     unawaited(_widgetClicks());
     unawaited(applyReferrer(api, ref.read(prefsProvider)));
     unawaited(PrayerAlerts.schedule(ref).catchError((_) {}));
-    unawaited(TaskReminders.sync(ref));
+    unawaited(LoopReminders.sync(api, ref.read(prefsProvider)).then((ok) { if (!ok) unawaited(TaskReminders.sync(ref)); }));
   }
 
   /// The app came back to the front.
   static Future<void> resumed(WidgetRef ref) async {
     if (!_mobile || !ref.read(authProvider).signedIn) return;
     await ref.read(stepCounterProvider).boot();
+    // Ticks made from a notification while the app was closed, then a fresh 48 hours of reminders (M47 E.2b).
+    final api = ref.read(apiProvider);
+    try { await api.reloadQueue(); } catch (_) {}
+    unawaited(LoopReminders.sync(api, ref.read(prefsProvider)));
+    loopChanged.value++;
   }
 
   static Future<void> _shortcuts() async {
@@ -118,7 +124,12 @@ class PrayerAlerts {
     try { tz.setLocalLocation(tz.getLocation((await FlutterTimezone.getLocalTimezone()).identifier)); } catch (_) { tz.setLocalLocation(tz.getLocation('Asia/Dhaka')); }
     await _notes.initialize(
       settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'), iOS: DarwinInitializationSettings(requestAlertPermission: false, requestSoundPermission: false, requestBadgePermission: false)),
-      onDidReceiveNotificationResponse: (r) { if (r.payload != null) pendingRoute.value = r.payload; },
+      onDidReceiveNotificationResponse: (r) {
+        final p = r.payload;
+        if (p == null) return;
+        if (p.startsWith('{')) { LoopReminders.tapped(r); } else { pendingRoute.value = p; }
+      },
+      onDidReceiveBackgroundNotificationResponse: loopNotificationAction,
     );
     final a = _notes.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (a != null) {
@@ -128,6 +139,11 @@ class PrayerAlerts {
         const AndroidNotificationChannel('prayer_chime', 'Prayer: soft chime', importance: Importance.high),
         const AndroidNotificationChannel('prayer_vibrate', 'Prayer: vibrate only', importance: Importance.high, playSound: false),
         const AndroidNotificationChannel('task_reminders', 'Task reminders', importance: Importance.high),
+        // M47 E.2c: one channel per tier, so a whole tier can be muted in system settings.
+        const AndroidNotificationChannel('loop_care', 'ওষুধ ও নামাজ · Medicines and prayers', importance: Importance.high),
+        const AndroidNotificationChannel('loop_plan', 'প্ল্যান · Plan', importance: Importance.defaultImportance),
+        const AndroidNotificationChannel('loop_nudge', 'উৎসাহ · Nudges', importance: Importance.low),
+        const AndroidNotificationChannel('loop_quiet', 'নামাজের কাউন্টডাউন · Prayer countdown', importance: Importance.low, playSound: false, enableVibration: false),
         const AndroidNotificationChannel('prayer_silent', 'Prayer: silent', importance: Importance.low, playSound: false, enableVibration: false),
       ]) { await a.createNotificationChannel(c); }
     }
@@ -270,4 +286,165 @@ Future<void> scheduleDailyNudge(int id, String? hm, String title, String body, S
     matchDateTimeComponents: DateTimeComponents.time,
     title: title, body: body, payload: payload,
   );
+}
+
+
+/// Bumped when a tick may have changed the day outside the screen (notification button, app resume); Home listens.
+final loopChanged = ValueNotifier<int>(0);
+
+/// A notification button pressed while the app is not in front (M47 E.2d point 3). Runs in its own isolate, so it only
+/// writes the tick into the offline queue and clears the item's other notifications; the app sends it on next open.
+@pragma('vm:entry-point')
+Future<void> loopNotificationAction(NotificationResponse r) async {
+  final p = r.payload;
+  if (p == null || !p.startsWith('{')) return;
+  final m = jsonDecode(p) as Map;
+  final items = ((m['items'] as List?) ?? const []).map((e) => '$e').toList();
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final plugin = FlutterLocalNotificationsPlugin();
+  Future<void> clear() async {
+    for (final id in ((m['sibs'] as List?) ?? const [])) { await plugin.cancel(id: (id as num).toInt()); }
+  }
+  Future<void> queue(String path, Map body) async {
+    await prefs.setStringList('queue', [...(prefs.getStringList('queue') ?? const []), for (final id in items) jsonEncode({'m': 'POST', 'p': '$path/$id', 'b': body})]);
+  }
+  switch (r.actionId) {
+    case 'done':
+      await queue('/loop/done', {'date': m['date'], 'source': 'NOTIFICATION'});
+      await clear();
+    case 'skip':
+      await queue('/loop/skip', {'date': m['date'], 'reason': 'OTHER'});
+      await clear();
+    case 'snooze':
+      // ১০ মিনিট পরে: the next reminder moves, never the deadline.
+      tzdata.initializeTimeZones();
+      await plugin.zonedSchedule(
+        id: (m['nid'] as num).toInt() + 7, scheduledDate: tz.TZDateTime.now(tz.UTC).add(const Duration(minutes: 10)),
+        notificationDetails: LoopReminders.details('${m['title'] ?? ''}', (m['tier'] as num?)?.toInt() ?? 2, null, null, true),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: '${m['title'] ?? ''}', body: '${m['body'] ?? ''}', payload: p,
+      );
+  }
+}
+
+/// M47 E.2b: the server's next 48 hours of reminders, kept on the phone so medicines and prayers ring without internet.
+class LoopReminders {
+  static const _key = 'loop.nids';
+
+  static NotificationDetails details(String title, int tier, DateTime? at, DateTime? until, bool actions) {
+    final channel = tier <= 1 ? 'loop_care' : tier == 2 ? 'loop_plan' : 'loop_nudge';
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        channel, channel, importance: tier <= 1 ? Importance.high : tier == 2 ? Importance.defaultImportance : Importance.low,
+        priority: tier <= 1 ? Priority.high : Priority.defaultPriority, category: AndroidNotificationCategory.reminder, groupKey: 'dayscore.loop',
+        // E.2d point 2: the time field counts down to the deadline, and the notification leaves when the window closes.
+        usesChronometer: until != null, chronometerCountDown: until != null, when: until?.millisecondsSinceEpoch,
+        timeoutAfter: at != null && until != null && until.isAfter(at) ? until.difference(at).inMilliseconds : null,
+        actions: !actions ? null : [
+          AndroidNotificationAction('done', t('Done', 'হয়ে গেছে'), cancelNotification: true),
+          AndroidNotificationAction('snooze', t('In 10 minutes', '১০ মিনিট পরে'), cancelNotification: true),
+          AndroidNotificationAction('skip', t('Not today', 'আজ না'), cancelNotification: true),
+        ],
+      ),
+      iOS: DarwinNotificationDetails(presentSound: tier <= 2, interruptionLevel: tier <= 1 ? InterruptionLevel.timeSensitive : InterruptionLevel.active),
+    );
+  }
+
+  /// ১০ মিনিট পরে from a Home card: one more reminder in ten minutes; the deadline does not move.
+  static Future<void> snooze(String id, String title, String date, int tier, String? deadline) async {
+    if (!_mobile) return;
+    await PrayerAlerts._init();
+    final at = DateTime.now().add(const Duration(minutes: 10));
+    final hm = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(deadline ?? '');
+    final until = hm == null ? null : DateTime(at.year, at.month, at.day, int.parse(hm.group(1)!), int.parse(hm.group(2)!));
+    final nid = 8000 + (id.hashCode.abs() % 900);
+    await _notes.zonedSchedule(
+      id: nid, scheduledDate: tz.TZDateTime.from(at, tz.local), notificationDetails: details(title, tier, at, until != null && until.isAfter(at) ? until : null, true),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: title, body: t('Still to do', 'এখনো বাকি আছে'),
+      payload: jsonEncode({'items': [id], 'date': date, 'nid': nid, 'tier': tier, 'title': title, 'body': t('Still to do', 'এখনো বাকি আছে'), 'sibs': [nid]}),
+    );
+  }
+
+  /// A tap on the notification body opens Home, where the live card is.
+  static void tapped(NotificationResponse r) {
+    if (r.actionId != null && r.actionId!.isNotEmpty) { unawaited(loopNotificationAction(r).then((_) => loopChanged.value++)); return; }
+    pendingRoute.value = '/home';
+  }
+
+  /// Downloads and schedules. Returns false when this server has no loop (older server) so the old reminders stay.
+  static Future<bool> sync(Api api, SharedPreferences prefs) async {
+    if (!_mobile) return true;
+    Map r;
+    try {
+      r = await api.get('/loop/reminders') as Map;
+    } on ApiError catch (e) {
+      return e.offline; // offline: what is scheduled stays; no loop on the server: fall back
+    } catch (_) {
+      return false;
+    }
+    await PrayerAlerts._init();
+    for (final id in prefs.getStringList(_key) ?? const <String>[]) { await _notes.cancel(id: int.parse(id)); }
+    for (var i = 1000; i < 1200; i++) { await _notes.cancel(id: i); } // the old 15-minute task reminders
+    final a = _notes.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final exact = a != null && (await a.canScheduleExactNotifications()) == true;
+    var list = ((r['reminders'] as List?) ?? const []).cast<Map>();
+    // Prayer adhan alerts already ring from PrayerAlerts; the loop adds the countdown card but not a second sound.
+    // iOS keeps the soonest 64 per app (E.2b point 7): care items first, then the rest, 28 in all.
+    if (!_android) {
+      list = [...list.where((x) => x['critical'] == true), ...list.where((x) => x['critical'] != true)].take(28).toList();
+    }
+    final now = DateTime.now();
+    DateTime? at(Map x, String k) {
+      final hm = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch('${x[k] ?? ''}');
+      final d = DateTime.tryParse('${x['date']}');
+      return hm == null || d == null ? null : DateTime(d.year, d.month, d.day, int.parse(hm.group(1)!), int.parse(hm.group(2)!));
+    }
+    // Every notification of one item, so pressing "done" on one clears the rest.
+    final sibs = <String, List<int>>{};
+    for (final x in list) { for (final id in (x['items'] as List? ?? const [])) { (sibs['${x['date']}|$id'] ??= []).add((x['nid'] as num).toInt()); } }
+    final ids = <String>[];
+    for (var i = 0; i < list.length; i++) {
+      final x = list[i];
+      final when = at(x, 'at');
+      if (when == null || !when.isAfter(now)) continue;
+      final items = (x['items'] as List? ?? const []).map((e) => '$e').toList();
+      final nid = (x['nid'] as num).toInt();
+      final tier = (x['tier'] as num?)?.toInt() ?? 2;
+      final live = x['kind'] == 'MAIN' || x['kind'] == 'REPEAT';
+      // A repeat replaces the one before it: each lives until the next notification of the same item, the last until the deadline.
+      DateTime? until = live ? at(x, 'deadline') : null;
+      if (live && items.length == 1) {
+        final next = list.skip(i + 1).firstWhere((y) => y['date'] == x['date'] && (y['items'] as List? ?? const []).contains(items.first), orElse: () => const {});
+        final nextAt = next.isEmpty ? null : at(next, 'at');
+        if (nextAt != null && until != null && nextAt.isBefore(until)) {
+          await _schedule(nid, when, details('${x['title']}', tier, when, until, true).android!, until, nextAt, x, items, sibs, tier <= 1 && exact, tier);
+          ids.add('$nid');
+          continue;
+        }
+      }
+      await _schedule(nid, when, details('${x['title']}', tier, when, until, live && items.isNotEmpty).android!, until, until, x, items, sibs, tier <= 1 && exact, tier);
+      ids.add('$nid');
+    }
+    await prefs.setStringList(_key, ids);
+    try { await api.post('/loop/synced', {'at': DateTime.now().toUtc().toIso8601String()}); } catch (_) {}
+    return true;
+  }
+
+  static Future<void> _schedule(int nid, DateTime when, AndroidNotificationDetails base, DateTime? countTo, DateTime? leaveAt, Map x, List<String> items, Map<String, List<int>> sibs, bool exact, int tier) async {
+    final android = AndroidNotificationDetails(
+      x['quiet'] == true ? 'loop_quiet' : base.channelId, x['quiet'] == true ? 'loop_quiet' : base.channelName, importance: x['quiet'] == true ? Importance.low : base.importance, priority: base.priority, category: base.category, groupKey: base.groupKey,
+      usesChronometer: countTo != null, chronometerCountDown: countTo != null, when: countTo?.millisecondsSinceEpoch,
+      timeoutAfter: leaveAt != null && leaveAt.isAfter(when) ? leaveAt.difference(when).inMilliseconds : null, actions: base.actions,
+      onlyAlertOnce: x['kind'] == 'REPEAT' && tier > 1,
+    );
+    final payload = jsonEncode({'items': items, 'date': x['date'], 'nid': nid, 'tier': tier, 'title': x['title'], 'body': x['body'],
+      'sibs': {for (final id in items) ...(sibs['${x['date']}|$id'] ?? const <int>[])}.toList()});
+    await _notes.zonedSchedule(
+      id: nid, scheduledDate: tz.TZDateTime.from(when, tz.local),
+      notificationDetails: NotificationDetails(android: android, iOS: DarwinNotificationDetails(presentSound: tier <= 2, interruptionLevel: tier <= 1 ? InterruptionLevel.timeSensitive : InterruptionLevel.active)),
+      // E.2b point 5: exact only when the person granted it; otherwise inexact, allowed while idle.
+      androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+      title: '${x['title'] ?? ''}', body: '${x['body'] ?? ''}', payload: payload,
+    );
+  }
 }
