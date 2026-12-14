@@ -42,3 +42,6 @@
 | 48.14 | Gym splits and the beginner rule (machines first, 2 sets of 12 or more) as in F.3b; people over 55 or with high blood pressure or heart disease get lighter weights for more reps and no heavy barbell lifts. | F.3 condition limits. |
 | 48.15 | A partly done gym session ticks the plan item with points scaled by sets done. | F.3b point 6. |
 | 48.16 | Distress detection is pattern matching (English, Bangla, Bangla in Latin letters), not AI. On a match the AI is not called. | Must work with no key and cannot be talked round; passes the 50-prompt test. Crisis contacts come from the admin safety sheet (999 seeded). |
+- 48.17 Gym screens: set ticks show at once and are sent in the background; with no connection they wait in the app queue and a note says so. Rest timer starts on each tick (+30 s, skip).
+- 48.18 Home-only people see no gym card on the Fitness hub; the setup stays reachable from the Fitness menu.
+- 48.19 The safety card is shown again with its reply when the chat is reopened within 24 hours (worked out from the stored message, nothing extra stored).

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../ui/kit.dart';
+import 'gymplan.dart' show GymEntry;
 import '../ui/pose.dart';
 import 'onboarding.dart' show dayCodes, dayLabels;
 
@@ -381,6 +382,7 @@ class FitnessScreen extends ConsumerWidget {
         Future<void> menu() => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
               RowTile(t('Pause program', 'প্রোগ্রাম থামান'), icon: LucideIcons.pause, onTap: () async { Navigator.pop(c); await attempt(context, () => ref.api.patch('/enrollments/${e!['id']}', {'status': 'PAUSED'})); ref.reload(['/programs', '/home']); }),
               RowTile(t('End program', 'প্রোগ্রাম শেষ করুন'), icon: LucideIcons.circleStop, onTap: () async { Navigator.pop(c); await attempt(context, () => ref.api.patch('/enrollments/${e!['id']}', {'status': 'ENDED'})); ref.reload(['/programs', '/home']); }),
+              if (ref.routeShown('/gym/setup')) RowTile(t('Gym plan', 'জিম প্ল্যান'), icon: LucideIcons.bicepsFlexed, onTap: () { Navigator.pop(c); context.push('/gym/setup'); }),
               RowTile(t('All exercises', 'সব ব্যায়াম'), icon: LucideIcons.dumbbell, onTap: () { Navigator.pop(c); context.push('/workouts'); }),
             ]));
         return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
@@ -407,6 +409,7 @@ class FitnessScreen extends ConsumerWidget {
               ]),
             )
             else NoteCard(t('No fitness program yet', 'এখনো কোনো ব্যায়াম প্রোগ্রাম নেই'), t('You can still do today’s short session, or start a program for a daily plan.', 'তবু আজকের ছোট সেশনটি করতে পারেন, অথবা প্রতিদিনের পরিকল্পনার জন্য একটি প্রোগ্রাম শুরু করুন।'), onTap: () => context.push('/program-wizard')),
+            if (ref.routeShown('/gym/setup')) const GymEntry(),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),

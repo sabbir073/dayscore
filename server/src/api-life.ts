@@ -219,7 +219,12 @@ export class LifeController {
   }
   @Feature('ai.chat') @Get('companion') async companion(@Uid() uid: string) {
     const [u, messages] = await Promise.all([this.usage(uid), this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 40 })]);
-    return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: messages.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })) };
+    const rows = messages.reverse();
+    // The safety card stays with its reply when the chat is opened again (only for the newest day's talk, so old cards do not pile up).
+    const on = await this.features.isOn(uid, 'ai.distress');
+    const kinds = rows.map((m, i) => (on && m.role === 'assistant' && rows[i - 1]?.role === 'user' && Date.now() - m.createdAt.getTime() < 86400000 ? detectDistress(rows[i - 1].content) : null));
+    const sheet = kinds.some(Boolean) ? (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {} : null;
+    return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: rows.map((m, i) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, ...(kinds[i] ? { safety: { kind: kinds[i], sheet } } : {}) })) };
   }
 
   private async aiReply(uid: string, text: string, lang: 'en' | 'bn', name: string, pending: L[], score: number, profile: unknown): Promise<string | null> {

@@ -1,5 +1,7 @@
 import '../ui/kit.dart';
 import 'finance.dart' show askText;
+import 'care.dart';
+import 'chart.dart' show DietChatCard;
 
 class CompanionScreen extends ConsumerStatefulWidget {
   const CompanionScreen({super.key});
@@ -60,7 +62,7 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
           break;
         }
         if (ev['delta'] != null) setState(() => reply['content'] = '${reply['content']}${ev['delta']}');
-        if (ev['done'] == true) setState(() { left = ev['left'] ?? left - 1; limit = ev['limit'] ?? limit; });
+        if (ev['done'] == true) setState(() { left = ev['left'] ?? left - 1; limit = ev['limit'] ?? limit; reply['safety'] = ev['safety']; reply['card'] = ev['card']; });
         _down();
       }
     } catch (_) {
@@ -111,8 +113,13 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
           : ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), children: [
               if (error != null) NoteCard('', error!, color: ds.warningSoft, onTap: load),
               if (list.isEmpty && error == null) bubble({'role': 'assistant', 'content': t('Hello $name, I am $buddy. I am here to help you plan your day, reflect, or just talk. What is on your mind?', 'আসসালামু আলাইকুম $name, আমি $buddy। দিনের পরিকল্পনা, ভাবনা বা শুধু কথা বলার জন্য আমি আছি। কী ভাবছেন?')}),
-              for (final m in list) bubble(m),
-              if (!sending) Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in list) ...[
+                bubble(m),
+                if (m['safety'] is Map) Padding(padding: const EdgeInsets.only(bottom: 12), child: SafetyCard(sheet: (m['safety'] as Map)['sheet'] as Map? ?? const {}, kind: '${(m['safety'] as Map)['kind'] ?? ''}')),
+                if (m['card'] == 'DIET_CHART') const Padding(padding: EdgeInsets.only(bottom: 12), child: DietChatCard()),
+                if (m['card'] == 'SICK') const Padding(padding: EdgeInsets.only(bottom: 12), child: SickChatCard()),
+              ],
+              if (!sending && list.lastOrNull?['safety'] == null) Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final s in quick) Material(color: Colors.transparent, shape: StadiumBorder(side: BorderSide(color: ds.primary, width: 1.2)), child: InkWell(customBorder: const StadiumBorder(), onTap: () => send(s),
                     child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Tx(s, (ty) => ty.bodyS, color: ds.brand)))),
               ]),
@@ -134,6 +141,8 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
 
   void _more(BuildContext context) => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
         RowTile(t('Your companion', 'আপনার সঙ্গী'), icon: LucideIcons.smile, chev: true, onTap: () { Navigator.pop(c); context.push('/companion/profile'); }),
+        if (ref.routeShown('/sick')) RowTile(t('I am not feeling well today', 'আজ শরীর ভালো নেই'), icon: LucideIcons.thermometer, chev: true, onTap: () { Navigator.pop(c); context.push('/sick'); }),
+        if (ref.routeShown('/diet/chart')) RowTile(t("Today's plate", 'আজকের প্লেট'), icon: LucideIcons.utensils, chev: true, onTap: () { Navigator.pop(c); context.push('/diet/chart'); }),
         if (ref.routeShown('/faith')) RowTile(t('Faith', 'ধর্ম'), icon: LucideIcons.moonStar, chev: true, onTap: () { Navigator.pop(c); context.push('/faith'); }),
         if (ref.routeShown('/community')) RowTile(t('Community', 'কমিউনিটি'), icon: LucideIcons.newspaper, chev: true, onTap: () { Navigator.pop(c); context.push('/community'); }),
         if (ref.routeShown('/chats')) RowTile(t('Chats', 'চ্যাট'), icon: LucideIcons.messagesSquare, chev: true, onTap: () { Navigator.pop(c); context.push('/chats'); }),

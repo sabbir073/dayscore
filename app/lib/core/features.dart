@@ -39,7 +39,7 @@ final featuresProvider = NotifierProvider<FeaturesCtl, Map<String, String>>(Feat
 const routeKeys = <String, String>{
   '/quran': 'faith.quran.reader', '/hifz': 'faith.quran.hifz', '/reading-plans': 'faith.quran.plans', '/duas': 'faith.duas', '/dua-book': 'faith.duas', '/qibla': 'faith.qibla',
   '/festivals': 'faith.hijri', '/dhikr': 'faith.adhkar', '/prayer-settings': 'faith.prayerTimes', '/verse': 'faith.dailyVerse', '/hajj-umrah': 'faith.hajjUmrah', '/me/privacy': 'platform.privacyCenter', '/me/accessibility': 'platform.a11y', '/qada': 'faith.qadaPrayer',
-  '/faith': 'area.faith', '/fitness': 'fitness.hub', '/workouts': 'fitness.routines', '/steps': 'fitness.steps', '/run': 'fitness.run', '/gym': 'fitness.gym', '/routines': 'fitness.routines',
+  '/faith': 'area.faith', '/fitness': 'fitness.hub', '/workouts': 'fitness.routines', '/steps': 'fitness.steps', '/run': 'fitness.run', '/gym': 'fitness.gym', '/gym/setup': 'fitness.gymPlan', '/gym/session': 'fitness.gymPlan', '/sick': 'health.sickCare', '/diet/chart': 'food.chart', '/diet/body': 'food.chart', '/diet/rules': 'food.chart', '/food/check': 'food.check', '/routines': 'fitness.routines',
   '/food': 'food.library', '/water': 'food.water', '/meal-plan': 'food.mealPlanner', '/study': 'work.study', '/notes': 'work.notes', '/todos': 'work.todos',
   '/finance/accounts': 'money.accounts', '/finance/debts': 'money.debts', '/finance/zakat': 'money.zakat', '/finance/occasions': 'money.occasions', '/finance/budget': 'money.budgets',
   '/finance/bills': 'money.bills', '/finance/savings': 'money.savings', '/finance/reports': 'money.reports', '/finance/import': 'money.smsImport', '/finance': 'area.money',

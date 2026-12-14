@@ -128,6 +128,7 @@ class _MealPlanState extends ConsumerState<MealPlanScreen> {
             ref.invalidate(getProvider(path));
             if (mounted) setState(() => busy = false);
           }, children: [
+            NoteCard(t('Today’s plate', 'আজকের প্লেট'), t('Portions for you, what each food does, and what to avoid.', 'আপনার মাপে পরিমাণ, কোন খাবার কী উপকার করে, আর কী বাদ দেবেন।'), icon: LucideIcons.chartPie, onTap: () => context.push('/diet/chart')),
             SizedBox(height: 58, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: days.length, separatorBuilder: (_, _) => gap8, itemBuilder: (_, i) {
               final x = days[i] as Map;
               final on = x['date'] == d['date'];

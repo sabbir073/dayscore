@@ -42,6 +42,9 @@ import '../screens/social.dart';
 import '../screens/tasks.dart';
 import '../screens/faith_learn.dart';
 import '../screens/diet.dart';
+import '../screens/chart.dart';
+import '../screens/care.dart';
+import '../screens/gymplan.dart';
 import '../screens/life2.dart';
 import '../screens/review.dart';
 import '../screens/community.dart';
@@ -168,6 +171,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/workouts', (_) => const WorkoutsScreen()),
           inner('/food', (_) => const FoodScreen()),
           inner('/meal-plan', (_) => const MealPlanScreen()),
+          GoRoute(path: '/diet', redirect: (_, _) => '/diet/chart'),
+          inner('/diet/chart', (_) => const DietChartScreen()),
+          inner('/diet/body', (_) => const DietBodyScreen()),
+          inner('/diet/rules', (_) => const DietRulesScreen()),
+          inner('/food/check', (_) => const FoodCheckScreen()),
           inner('/study', (_) => const StudyScreen()),
           // Faith area
           inner('/qibla', (_) => const QiblaScreen()),
@@ -324,6 +332,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/study/timer', (s) => FocusScreen(label: q(s, 'subject'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),
       full('/focus', (s) => FocusScreen(label: q(s, 'label'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25, kind: q(s, 'kind') ?? 'STUDY')),
       full('/sleep', (_) => const SleepScreen()),
+      full('/sick', (_) => const SickScreen()),
+      full('/gym/setup', (_) => const GymSetupScreen()),
+      full('/gym/session', (s) => GymSessionScreen(start: q(s, 'start'))),
       full('/bad-day', (_) => const BadDayScreen()),
       full('/review/week', (_) => const WeekReviewScreen()),
       full('/community/new', (_) => const NewPostScreen()),
