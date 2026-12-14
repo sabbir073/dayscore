@@ -36,6 +36,7 @@ import '../screens/billing.dart';
 import '../screens/social.dart';
 import '../screens/tasks.dart';
 import '../screens/faith_learn.dart';
+import '../screens/diet.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -143,7 +144,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/fitness', (_) => const FitnessScreen()),
           inner('/workouts', (_) => const WorkoutsScreen()),
           inner('/food', (_) => const FoodScreen()),
-          inner('/water', (_) => const WaterScreen()),
           inner('/meal-plan', (_) => const MealPlanScreen()),
           inner('/study', (_) => const StudyScreen()),
           inner('/sleep', (_) => const SleepScreen()),
@@ -277,6 +277,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/modules', (_) => const ModulesScreen()),
       full('/verse', (_) => const VerseScreen()),
       full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
+      full('/diet/setup', (_) => const DietSetupScreen()),
+      full('/water', (_) => const WaterScreen()),
+      full('/meal/pick', (s) => MealPickerScreen(mealId: q(s, 'id') ?? '', slot: q(s, 'slot') ?? 'LUNCH')),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
       full('/faith/lesson/today', (_) => const DailyLessonScreen()),
       full('/guide/:id', (s) => StepLessonScreen(id: s.pathParameters['id']!)),

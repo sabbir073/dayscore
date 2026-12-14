@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
-import 'onboarding.dart' show dayLabels;
 
 String today() => ymd(DateTime.now());
 String slotName(String? s) => switch (s) { 'BREAKFAST' => t('Breakfast', 'সকালের নাশতা'), 'LUNCH' => t('Lunch', 'দুপুরের খাবার'), 'DINNER' => t('Dinner', 'রাতের খাবার'), _ => t('Snack', 'হালকা খাবার') };
@@ -42,92 +41,6 @@ class FoodScreen extends ConsumerWidget {
           Btn(t('Make a shopping list', 'বাজারের তালিকা বানান'), kind: BtnKind.secondary, onTap: () => context.push('/finance/shopping')),
         ]);
       }));
-}
-
-class WaterScreen extends ConsumerWidget {
-  const WaterScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/water', (w) {
-        final g = w['glasses'] as int, goal = w['goal'] as int;
-        final week = w['week'] as List;
-        Future<void> set(Map<String, dynamic> b) async { await attempt(context, () => ref.api.put('/water', b)); ref.reload(['/water', '/home']); }
-        return Screen(back: true, title: t('Water', 'পানি'), children: [
-          const Img('water', h: 150),
-          Big(t('$g of $goal', '${n(goal)}-এর মধ্যে ${n(g)}'), sub: t('glasses today', 'গ্লাস, আজ')),
-          Btn(t('Add a glass', 'এক গ্লাস যোগ করুন'), icon: LucideIcons.plus, onTap: () => set({'glasses': g + 1})),
-          Row(children: [
-            Expanded(child: Btn(t('Remove one', 'একটি কমান'), kind: BtnKind.secondary, onTap: g > 0 ? () => set({'glasses': g - 1}) : null)), gap12,
-            Expanded(child: Btn(t('Goal: $goal', 'লক্ষ্য: ${n(goal)}'), kind: BtnKind.soft, onTap: () => set({'goal': goal >= 12 ? 6 : goal + 1}))),
-          ]),
-          Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('This week', 'এই সপ্তাহ'), (ty) => ty.titleS), gap16,
-            Bars([for (final d in week) (d['glasses'] as int) / ((d['goal'] as int) == 0 ? 8 : d['goal'] as int)], [for (final d in week) dayShort(parseDay(d['date'])!)]),
-          ])),
-        ]);
-      });
-}
-
-class MealPlanScreen extends ConsumerStatefulWidget {
-  const MealPlanScreen({super.key});
-  @override
-  ConsumerState<MealPlanScreen> createState() => _MealPlanState();
-}
-
-class _MealPlanState extends ConsumerState<MealPlanScreen> {
-  int week = 0;
-  bool busy = false;
-  static const _ideas = {
-    'BREAKFAST': [('Paratha, egg', 'পরোটা, ডিম'), ('Khichuri', 'খিচুড়ি'), ('Bread, banana', 'পাউরুটি, কলা'), ('Oats, fruit', 'ওটস, ফল'), ('Ruti, vegetables', 'রুটি, সবজি')],
-    'LUNCH': [('Rice, fish, dal', 'ভাত, মাছ, ডাল'), ('Rice, chicken', 'ভাত, মুরগি'), ('Rice, vegetables, dal', 'ভাত, সবজি, ডাল'), ('Rice, egg curry', 'ভাত, ডিমের তরকারি')],
-    'DINNER': [('Ruti, vegetables', 'রুটি, সবজি'), ('Ruti, dal', 'রুটি, ডাল'), ('Fish curry, rice', 'মাছের তরকারি, ভাত'), ('Vegetable khichuri', 'সবজি খিচুড়ি')],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final sat = DateTime(now.year, now.month, now.day).subtract(Duration(days: (now.weekday + 1) % 7)).add(Duration(days: 7 * week));
-    final from = ymd(sat), to = ymd(sat.add(const Duration(days: 6)));
-    final path = '/r/meals?from=$from&to=$to';
-    final ds = context.ds;
-    return Load(path, (rows) {
-      final meals = rows as List;
-      Map? at(String d, String s) => meals.where((m) => m['date'] == d && m['slot'] == s).firstOrNull;
-      final labels = dayLabels();
-      return Screen(back: true, title: t('Meal plan', 'খাবারের পরিকল্পনা'), children: [
-        Chips([t('This week', 'এই সপ্তাহ'), t('Next week', 'আগামী সপ্তাহ')], isOn: (i) => i == week, onTap: (i) => setState(() => week = i)),
-        Box(pad: const EdgeInsets.all(10), child: Column(children: [
-          Row(children: [const SizedBox(width: 40), for (final s in slots.take(3)) Expanded(child: Tx(slotName(s), (ty) => ty.caption.copyWith(fontSize: 10), color: ds.text2, align: TextAlign.center, max: 1))]),
-          for (var d = 0; d < 7; d++) Padding(padding: const EdgeInsets.only(top: 6), child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: 40, child: Align(alignment: Alignment.centerLeft, child: Tx(labels[d], (ty) => ty.caption, color: ds.text2))),
-            for (final s in slots.take(3)) () {
-              final date = ymd(sat.add(Duration(days: d)));
-              final m = at(date, s);
-              return Expanded(child: InkWell(onTap: () => context.push('/food/add?slot=$s&date=$date').then((_) => ref.invalidate(getProvider(path))),
-                  child: Container(margin: const EdgeInsets.only(left: 4), padding: const EdgeInsets.all(6), constraints: const BoxConstraints(minHeight: 40), alignment: Alignment.centerLeft,
-                      decoration: BoxDecoration(color: m == null ? ds.muted : ds.primarySoft, borderRadius: BorderRadius.circular(8)),
-                      child: Tx(m == null ? t('+ Add', '+ যোগ') : m['title'], (ty) => ty.caption.copyWith(fontSize: 11), color: m == null ? ds.brand : ds.text, max: 2))));
-            }(),
-          ]))),
-        ])),
-        NoteCard(t('Shopping list', 'বাজারের তালিকা'), t('${meals.length} meals planned this week. Build your bazaar list from them.', 'এ সপ্তাহে ${n(meals.length)}টি খাবার পরিকল্পনা করা আছে। সেখান থেকে বাজারের তালিকা বানান।'), foot: t('Open shopping list', 'বাজারের তালিকা খুলুন'), color: ds.successSoft, onTap: () => context.push('/finance/shopping')),
-        Btn(t('Fill the week for me', 'সপ্তাহটি সাজিয়ে দিন'), kind: BtnKind.soft, busy: busy, onTap: () async {
-          setState(() => busy = true);
-          await attempt(context, () async {
-            for (var d = 0; d < 7; d++) {
-              final date = ymd(sat.add(Duration(days: d)));
-              for (final s in slots.take(3)) {
-                if (at(date, s) != null) continue;
-                final idea = _ideas[s]![(d + s.length) % _ideas[s]!.length];
-                await ref.api.post('/r/meals', {'date': date, 'slot': s, 'title': t(idea.$1, idea.$2), 'planned': true});
-              }
-            }
-          });
-          ref.invalidate(getProvider(path));
-          if (mounted) setState(() => busy = false);
-        }),
-      ]);
-    });
-  }
 }
 
 class AddMealScreen extends ConsumerStatefulWidget {

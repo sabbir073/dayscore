@@ -328,6 +328,8 @@ model WaterLog {
   date    DateTime @db.Date
   glasses Int      @default(0)
   goal    Int      @default(8)
+  /// Clock times ("HH:mm") of each glass today, newest last (Figma 39 history).
+  times   Json?
 
   @@id([userId, date])
 }
@@ -340,6 +342,8 @@ model Meal {
   title   String
   planned Boolean  @default(false)
   kcal    Int?
+  dishId  String?
+  cost    Int?
 
   @@index([userId, date])
 }

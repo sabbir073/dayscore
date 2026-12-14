@@ -155,14 +155,22 @@ export class LifeController {
       this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date: toDate(d) } } }),
       this.db.waterLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(d, -6)), lte: toDate(d) } }, orderBy: { date: 'asc' } }),
     ]);
-    return { date: d, glasses: row?.glasses ?? 0, goal: row?.goal ?? 8, week: week.map((w) => ({ date: dstr(w.date), glasses: w.glasses, goal: w.goal })) };
+    return { date: d, glasses: row?.glasses ?? 0, goal: row?.goal ?? 8, times: (row?.times as string[] | null) ?? [], week: week.map((w) => ({ date: dstr(w.date), glasses: w.glasses, goal: w.goal })) };
   }
   @Feature('food.water') @Put('water') async setWater(@Uid() uid: string, @Body() b: Record<string, any>) {
     const { today } = await this.days.ctx(uid);
     const date = toDate(b?.date ?? today);
     const data = pick(b, ['glasses', 'goal']) as { glasses?: number; goal?: number };
     if (data.glasses !== undefined) data.glasses = Math.max(0, Math.min(30, Number(data.glasses)));
-    await this.db.waterLog.upsert({ where: { userId_date: { userId: uid, date } }, create: { userId: uid, date, ...data }, update: data });
+    const row = await this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date } } });
+    let times = ((row?.times as string[] | null) ?? []).slice();
+    if (data.glasses !== undefined) {
+      const at = typeof b?.at === 'string' && /^\d{1,2}:\d{2}$/.test(b.at) ? b.at : null;
+      while (times.length < data.glasses) times.push(at ?? '');
+      times = times.slice(0, data.glasses);
+    }
+    const save = { ...data, times };
+    await this.db.waterLog.upsert({ where: { userId_date: { userId: uid, date } }, create: { userId: uid, date, ...save }, update: save });
     return this.water(uid, dstr(date));
   }
 

@@ -224,3 +224,28 @@ Future<void> scheduleTaskReminders(List<({String id, String title, String time, 
     }
   }
 }
+
+/// Figma 39 "remind me every 2 hours": daily drink-water nudges at 8, 10 … 22 (ids 1200–1207).
+Future<void> scheduleWaterReminders(bool on) async {
+  if (!_mobile) return;
+  await PrayerAlerts._init();
+  for (var i = 1200; i < 1208; i++) { await _notes.cancel(id: i); }
+  if (!on) return;
+  final now = DateTime.now();
+  for (var k = 0; k < 8; k++) {
+    var at = DateTime(now.year, now.month, now.day, 8 + k * 2);
+    if (at.isBefore(now)) at = at.add(const Duration(days: 1));
+    await _notes.zonedSchedule(
+      id: 1200 + k, scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails('water_reminders', 'Water reminders', importance: Importance.defaultImportance, category: AndroidNotificationCategory.reminder),
+        iOS: DarwinNotificationDetails(presentSound: true),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.time,
+      title: t('Time for a glass of water', 'এক গ্লাস পানি খাওয়ার সময়'),
+      body: t('A small sip keeps you going.', 'অল্প একটু পানি, শরীর থাকবে চাঙা।'),
+      payload: '/water',
+    );
+  }
+}
