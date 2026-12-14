@@ -70,6 +70,8 @@ export function buildRoadmap(spots: Spot[], days: number): { day: number; items:
   return out;
 }
 
+const MAX_ADMINS = 2;
+
 @Controller('tours')
 export class ToursController {
   constructor(private db: Db, private p2: P2, private ai: Ai) {}
@@ -337,6 +339,8 @@ export class ToursController {
         await this.db.tourMember.update({ where: { id: me.id }, data: { role: 'ADMIN' } });
         await this.db.tour.update({ where: { id }, data: { leaderId: m.userId } });
       }
+      // Figma TP05: at most 2 admins, the leader included.
+      if (b.role === 'ADMIN' && m.role === 'MEMBER' && t.members.filter((x) => x.role !== 'MEMBER').length >= MAX_ADMINS) throw new BadRequestException(`At most ${MAX_ADMINS} admins, the leader included`);
       data.role = ['LEADER', 'ADMIN', 'MEMBER'].includes(b.role) ? b.role : m.role;
     }
     await this.db.tourMember.update({ where: { id: mid }, data });
@@ -349,7 +353,14 @@ export class ToursController {
     if (!m) throw new NotFoundException('Member not found');
     if (m.role === 'LEADER') throw new BadRequestException('Hand over leadership first');
     if (!admin && m.id !== me.id) throw new ForbiddenException('Only the leader or an admin can remove people');
-    if (await this.db.tourContribution.count({ where: { tourId: id, memberId: mid, status: 'CONFIRMED' } })) throw new BadRequestException('This person has paid; settle with them first');
+    const paid = await this.db.tourContribution.count({ where: { tourId: id, memberId: mid, status: 'CONFIRMED' } });
+    if (paid && m.id === me.id) {
+      // Figma TP01: leaving after paying keeps the record (as a name only) so an admin can settle the refund.
+      await this.db.tourMember.update({ where: { id: mid }, data: { userId: null, role: 'MEMBER', name: clip(`${m.name} (চলে গেছেন)`, 40) } });
+      await this.notify(t.members.filter((x) => x.role !== 'MEMBER').map((x) => x.userId), { en: 'Someone left the tour', bn: 'একজন ট্যুর থেকে বের হয়েছেন' }, { en: `${m.name} left ${t.title}. Settle their paid amount.`, bn: `${m.name} ${t.title} থেকে বের হয়েছেন। তাঁর দেওয়া টাকার হিসাব মেটান।` });
+      return { ok: true, kept: true };
+    }
+    if (paid) throw new BadRequestException('This person has paid; settle with them first');
     await this.db.tourContribution.deleteMany({ where: { tourId: id, memberId: mid } });
     await this.db.tourMember.delete({ where: { id: mid } });
     return { ok: true };
@@ -445,7 +456,7 @@ export class ToursController {
   }
 
   /** Remind unpaid members (or one member) who have an account. */
-  @Feature('tours.fund') @Post(':id/remind') async remind(@Uid() uid: string, @Param('id') id: string, @Body() b: { memberId?: string; kind?: string }) {
+  @Feature('tours.fund') @Post(':id/remind') async remind(@Uid() uid: string, @Param('id') id: string, @Body() b: { memberId?: string; memberIds?: string[]; kind?: string }) {
     const { t } = await this.load(uid, id);
     if (b?.kind === 'SETTLE') {
       const m = t.members.find((x) => x.id === b.memberId);
@@ -455,7 +466,7 @@ export class ToursController {
     }
     const x = await this.adminOf(uid, id);
     const f = await this.fundOf(x.t);
-    const targets = f.members.filter((m) => m.due > 0 && (!b?.memberId || m.id === b.memberId));
+    const targets = f.members.filter((m) => m.due > 0 && (b?.memberIds?.length ? b.memberIds.includes(m.id) : !b?.memberId || m.id === b.memberId));
     const ids = targets.map((m) => m.userId).filter(Boolean) as string[];
     for (const m of targets.filter((m) => m.userId)) {
       await this.notify([m.userId], { en: 'Tour fund reminder', bn: 'ট্যুর ফান্ড রিমাইন্ডার' }, { en: `৳${N(T(m.due))} left for ${t.title}${t.payNumber ? `. Pay ${t.payName ?? 'the leader'} at ${t.payNumber}` : ''}`, bn: `${t.title}: বাকি ৳${N(T(m.due))}${t.payNumber ? `। ${t.payName ?? 'লিডার'}কে ${t.payNumber} নম্বরে পাঠান` : ''}` });
@@ -499,7 +510,7 @@ export class ToursController {
       balances: balances.map((b) => ({ ...b, paid: N(T(b.paid)), share: N(T(b.share)), net: N(T(b.net)) })),
       settle: plan.map((p) => ({ from: { id: p.from, name: names.get(p.from) }, to: { id: p.to, name: names.get(p.to) }, amount: N(T(p.amount)), mine: p.from === me.id || p.to === me.id })),
       expenses: ex.map((e) => ({ id: e.id, title: e.title, kind: e.kind, amount: N(e.amount), paidBy: { id: e.paidById, name: names.get(e.paidById) ?? '—' }, shares: e.shareIds.length || ids.length, date: dstr(e.date) })),
-      members: t.members.map((m) => ({ id: m.id, name: m.name })),
+      members: t.members.map((m) => ({ id: m.id, name: m.name, me: m.id === me.id })),
     };
   }
 
@@ -517,11 +528,13 @@ export class ToursController {
   }
 
   @Feature('tours.split') @Delete(':id/expenses/:eid') async dropExpense(@Uid() uid: string, @Param('id') id: string, @Param('eid') eid: string) {
-    const { me, admin } = await this.load(uid, id);
+    const { t, me, admin } = await this.load(uid, id);
     const e = await this.db.tourExpense.findFirst({ where: { id: eid, tourId: id } });
     if (!e) throw new NotFoundException('Expense not found');
     if (!admin && e.paidById !== me.id) throw new ForbiddenException('Only who paid or an admin can remove this');
     await this.db.tourExpense.delete({ where: { id: eid } });
+    // Figma TP03: everyone's share changes, so the others hear about it.
+    await this.notify(t.members.filter((m) => m.userId !== uid).map((m) => m.userId), { en: 'An expense was removed', bn: 'একটি খরচ মোছা হয়েছে' }, { en: `${t.title}: "${e.title}" (৳${N(e.amount)}) was removed. Shares were worked out again.`, bn: `${t.title}: "${e.title}" (৳${N(e.amount)}) মোছা হয়েছে। সবার ভাগ নতুন করে হিসাব হয়েছে।` });
     return { ok: true };
   }
 

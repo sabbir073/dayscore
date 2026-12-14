@@ -1,6 +1,7 @@
 // Figma 77–86: group tours. Home, AI planner, new tour, map, trip detail, fund ledger, split, my contribution,
 // payment record and memories. Master Prompt D.9: inside /trips the tour theme and a floating TourNav replace the
 // faith colour and the main tab bar; the app never holds money (members pay the leader directly).
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../ui/kit.dart';
@@ -195,10 +197,8 @@ class TourHomeScreen extends ConsumerWidget {
           InkWell(onTap: () => context.go('/trips/memories?tab=1'), child: Padding(padding: const EdgeInsets.all(4), child: Tx(t('See all', 'সব দেখুন'), (ty) => ty.caption, color: context.ds.text2))),
         ]),
         if (tours.isEmpty)
-          Box(child: Column(children: [
-            Tx(t('No tour yet. Plan one with friends or family.', 'এখনো কোনো ট্যুর নেই। বন্ধু বা পরিবারের সাথে একটা প্ল্যান করুন।'), (ty) => ty.bodyM, align: TextAlign.center), gap12,
-            Btn(t('Plan a new tour', 'নতুন ট্যুর প্ল্যান করুন'), icon: LucideIcons.plus, onTap: () => context.push('/trips/new')),
-          ]))
+          TourEmpty(t('No tour yet', 'এখনো কোনো ট্যুর নেই'), t('Plan your first tour with friends or family. AI sets the budget, roadmap and hotel.', 'বন্ধু বা পরিবারের সাথে প্রথম ট্যুরটা প্ল্যান করুন। AI বাজেট, রাস্তা আর হোটেল সাজিয়ে দেবে।'),
+              action: t('Plan with AI', 'AI দিয়ে ট্যুর প্ল্যান করুন'), actionIcon: LucideIcons.sparkles, onAction: () => context.push('/trips/ai'), second: t('Make it yourself', 'নিজে বানান'), onSecond: () => context.push('/trips/new'))
         else
           for (final x in tours) _TourCard(x),
         if (tours.isNotEmpty) Btn(t('Plan a new tour', 'নতুন ট্যুর প্ল্যান করুন'), kind: BtnKind.secondary, icon: LucideIcons.plus, onTap: () => context.push('/trips/new')),
@@ -541,11 +541,13 @@ class _NewTourState extends ConsumerState<NewTourScreen> {
     if (dest.isEmpty) { toast(context, t('Choose a destination', 'গন্তব্য বেছে নিন')); return; }
     setState(() => busy = true);
     Map? r;
+    final wait = Future<void>.delayed(const Duration(milliseconds: 2600));
     await attempt(context, () async => r = await ref.api.post('/tours', {
         'destination': dest, 'placeSlug': place?['slug'], 'startDate': ymd(start), 'endDate': ymd(end), 'tier': tier, 'perPersonCost': estimate,
         'transport': transport, 'fundOn': fundOn, 'fundMonthly': fundOn ? monthly : null, 'prefs': prefs.toList(),
         'payNumber': payNumber.text.trim(), 'payName': payName.text.trim(), 'members': members,
       }) as Map);
+    if (r != null) await wait;
     if (!mounted) return;
     setState(() => busy = false);
     if (r != null) { reloadTours(ref); context.pushReplacement('/trips/${r!['id']}'); }
@@ -554,6 +556,10 @@ class _NewTourState extends ConsumerState<NewTourScreen> {
   @override
   Widget build(BuildContext context) => TourTheme(Builder(builder: (context) {
         final ds = context.ds;
+        // Figma TL: a full green "AI is building your roadmap" screen while the tour is made.
+        if (busy) {
+          return Scaffold(backgroundColor: _green, body: TourBuilding(sub: '$dest · ${t('${n(end.difference(start).inDays + 1)} days', '${n(end.difference(start).inDays + 1)} দিন')} · ${_people(members.length + 1)} · ${t('budget', 'বাজেট')} ${taka(estimate)}'));
+        }
         Widget white(Widget child, {VoidCallback? onTap}) => GestureDetector(onTap: onTap, child: Container(width: double.infinity, padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(18)), child: child));
         Widget lbl(String s) => Tx(s, (ty) => ty.caption, color: ds.text2);
         final prefList = [('sea', t('By the sea', 'সমুদ্রের পাশে')), ('halal', t('Halal food', 'হালাল খাবার')), ('prayer', t('Prayer place', 'নামাজের জায়গা')), ('kids', t('Child friendly', 'শিশু-বান্ধব')), ('lesswalk', t('Less walking', 'কম হাঁটা'))];
@@ -726,7 +732,8 @@ class _TourMapState extends ConsumerState<TourMapScreen> {
                         child: Text(l, style: context.ty.caption.c(sort == i ? _onLime : ds.text2)))),
                 ]),
                 gap12,
-                if (list.isEmpty) Tx(t('No places for this filter yet.', 'এই ফিল্টারে এখনো কোনো জায়গা নেই।'), (ty) => ty.bodyS, color: ds.text2)
+                if (list.isEmpty) TourEmpty(t('Nothing found', 'কিছু পাওয়া যায়নি'), t('No places near here for this filter. Clear the filter or ask the AI.', 'এই ফিল্টারে কাছাকাছি কিছু নেই। ফিল্টার মুছুন বা AI-কে জিজ্ঞেস করুন।'), mood: 'worried',
+                    action: t('Clear filter', 'ফিল্টার মুছুন'), actionIcon: LucideIcons.funnel, onAction: () => setState(() => tag = 'all'), second: t('Ask the AI', 'AI-কে জিজ্ঞেস করুন'), onSecond: () => context.push('/trips/ai'))
                 else SizedBox(height: 236, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: list.length, separatorBuilder: (_, _) => gap12,
                     itemBuilder: (_, i) => SizedBox(width: 176, child: _PlaceCard(list[i], key: ValueKey(list[i]['slug']))))),
               ]),
@@ -781,7 +788,7 @@ class _TourScreenState extends ConsumerState<TourScreen> {
                 (LucideIcons.backpack, t('Packing', 'প্যাকিং'), ''), (LucideIcons.users, t('People', 'সদস্য'), 'people'),
               ].indexed) ...[
                 if (i > 0) gap8,
-                Expanded(child: Box(pad: const EdgeInsets.symmetric(vertical: 12), radius: 16, onTap: () => path.isEmpty ? _packing(x) : path == 'people' ? _people2(x) : context.push('/trips/${widget.id}/$path'),
+                Expanded(child: Box(pad: const EdgeInsets.symmetric(vertical: 12), radius: 16, onTap: () => path.isEmpty ? _packing(x) : path == 'people' ? tourMembersSheet(context, ref, widget.id) : context.push('/trips/${widget.id}/$path'),
                     child: Column(children: [Icon(icon, size: 20, color: ds.text), gap4, Tx(l, (ty) => ty.caption, max: 1)]))),
               ],
             ])),
@@ -802,15 +809,19 @@ class _TourScreenState extends ConsumerState<TourScreen> {
           SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Row(children: [
             CircleBtn(LucideIcons.chevronLeft, size: 44, bg: Colors.white, onTap: () => context.canPop() ? context.pop() : context.go('/trips')),
             const Spacer(),
-            if (admin) ...[CircleBtn(LucideIcons.ellipsis, size: 44, bg: Colors.white, onTap: () => _more(x)), gap8],
-            CircleBtn(LucideIcons.share2, size: 44, bg: Colors.white, onTap: () => SharePlus.instance.share(ShareParams(text: '${x['title']} · ${_range(x)}\n${(roadmap).map((d) => '${t('Day', 'দিন')} ${n(d['day'])}: ${(d['items'] as List).map((s) => lx(s['title'])).join(', ')}').join('\n')}'))),
+            CircleBtn(LucideIcons.ellipsis, size: 44, bg: Colors.white, onTap: () => _more(x)), gap8,
+            CircleBtn(LucideIcons.share2, size: 44, bg: Colors.white, onTap: () => SharePlus.instance.share(ShareParams(text: _shareText(x)))),
           ]))),
         ]));
       })));
 
   Future<void> _save(Map body) async {
-    await attempt(context, () => ref.api.patch('/tours/${widget.id}', body));
+    final ok = await attempt(context, () => ref.api.patch('/tours/${widget.id}', body));
     reloadTours(ref, widget.id);
+    if (ok && body['status'] == 'DONE' && mounted) {
+      final x = await ref.api.get('/tours/${widget.id}') as Map;
+      if (mounted) await tourFinished(context, ref, x);
+    }
   }
 
   Future<void> _addStop(Map x, int day) async {
@@ -823,16 +834,71 @@ class _TourScreenState extends ConsumerState<TourScreen> {
     await _save({'roadmap': rm});
   }
 
+  /// TS04 trip options.
   Future<void> _more(Map x) async {
-    final r = await sheet<String>(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+    final me = x['me'] as Map;
+    final admin = me['admin'] == true;
+    final members = x['members'] as List;
+    final adminNames = members.where((m) => m['role'] != 'MEMBER').map((m) => m['name']).join(', ');
+    Widget row(BuildContext c, IconData ic, String title, String sub, String v, {bool red = false}) => InkWell(onTap: () => Navigator.pop(c, v), child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [
+          Container(width: 40, height: 40, decoration: BoxDecoration(color: red ? const Color(0xFFFCEBEB) : c.ds.muted, borderRadius: BorderRadius.circular(12)), child: Icon(ic, size: 18, color: red ? _red : c.ds.text)), gap12,
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(title, (ty) => ty.label, color: red ? _red : null), Tx(sub, (ty) => ty.caption, color: c.ds.text2)])),
+          if (!red) Icon(LucideIcons.chevronRight, size: 18, color: c.ds.disabled),
+        ])));
+    final r = await sheet<String>(context, (c) => TourTheme(Builder(builder: (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SheetHeader(t('Tour options', 'ট্যুরের অপশন')),
+          if (admin) row(c, LucideIcons.pencil, t('Edit the tour', 'ট্যুর এডিট করুন'), t('Name, dates, budget, status', 'নাম, তারিখ, বাজেট, অবস্থা বদলান'), 'edit'),
+          row(c, LucideIcons.users, t('Members & roles', 'সদস্য ও ভূমিকা'), t('${n(members.length)} people · admins: $adminNames', '${n(members.length)} জন · অ্যাডমিন: $adminNames'), 'people'),
+          row(c, LucideIcons.share2, t('Share the roadmap', 'রোডম্যাপ শেয়ার'), t('As text to any app', 'যেকোনো অ্যাপে লেখা হিসেবে'), 'share'),
+          row(c, LucideIcons.wifiOff, t('Save offline', 'অফলাইন সেভ'), t('See the roadmap and fund without internet', 'নেট ছাড়াও রোডম্যাপ ও হিসাব দেখুন'), 'offline'),
+          Divider(height: 16, color: c.ds.border),
+          row(c, LucideIcons.logOut, t('Leave the tour', 'ট্যুর থেকে বের হন'), me['role'] == 'LEADER' ? t('Hand over to someone first', 'আগে কাউকে দায়িত্ব দিতে হবে') : t('A refund of what you paid needs an admin', 'চাঁদা ফেরতের জন্য অ্যাডমিনের অনুমোদন লাগবে'), 'leave', red: true),
+          if (me['role'] == 'LEADER') row(c, LucideIcons.trash2, t('Delete the tour', 'ট্যুর মুছুন'), t('For everyone, with the fund records', 'সবার জন্য, চাঁদার হিসাবসহ'), 'delete', red: true),
+        ]))));
+    if (!mounted || r == null) return;
+    switch (r) {
+      case 'edit': return _edit(x);
+      case 'people': return tourMembersSheet(context, ref, widget.id);
+      case 'share': await SharePlus.instance.share(ShareParams(text: _shareText(x))); return;
+      case 'offline':
+        final ok = await attempt(context, () async { for (final p in ['/tours/${widget.id}', '/tours/${widget.id}/fund', '/tours/${widget.id}/split', '/tours/home']) { await ref.api.get(p); } });
+        if (ok && mounted) toast(context, t('Saved. You can open this tour offline. The map shows the parts you have viewed.', 'সেভ হয়েছে। নেট ছাড়াও এই ট্যুর খুলতে পারবেন। ম্যাপে আগে দেখা অংশ দেখা যাবে।'), kind: ToastKind.success);
+        return;
+      case 'leave': return leaveTour(context, ref, x);
+      case 'delete':
+        if (await confirm(context, t('Delete this tour?', 'ট্যুরটি মুছবেন?'), t('The plan, fund records and photos go for everyone.', 'প্ল্যান, চাঁদার হিসাব আর ছবি সবার জন্য মুছে যাবে।'), t('Delete', 'মুছুন'), danger: true) && mounted) {
+          await ref.api.delete('/tours/${widget.id}');
+          reloadTours(ref);
+          if (mounted) context.go('/trips');
+        }
+    }
+  }
+
+  String _shareText(Map x) => '${x['title']} · ${_range(x)}\n${(x['roadmap'] as List).map((d) => '${t('Day', 'দিন')} ${n(d['day'])}: ${(d['items'] as List).map((s) => lx(s['title'])).join(', ')}').join('\n')}';
+
+  Future<void> _edit(Map x) async {
+    final r = await sheet<String>(context, (c) => TourTheme(Column(mainAxisSize: MainAxisSize.min, children: [
+          SheetHeader(t('Edit the tour', 'ট্যুর এডিট করুন')),
+          RowTile(t('Name', 'নাম'), sub: '${x['title']}', icon: LucideIcons.pencil, onTap: () => Navigator.pop(c, 'name')),
+          RowTile(t('Dates', 'তারিখ'), sub: _range(x), icon: LucideIcons.calendar, onTap: () => Navigator.pop(c, 'dates')),
+          RowTile(t('Budget per person', 'জনপ্রতি বাজেট'), sub: taka(x['perPersonCost']), icon: LucideIcons.wallet, onTap: () => Navigator.pop(c, 'budget')),
+          RowTile(t('Payment number', 'পেমেন্ট নম্বর'), sub: '${x['payNumber'] ?? '—'}', icon: LucideIcons.smartphone, onTap: () => Navigator.pop(c, 'pay')),
           if (x['status'] != 'CONFIRMED') RowTile(t('Mark as confirmed', 'নিশ্চিত হিসেবে মার্ক করুন'), icon: LucideIcons.circleCheck, onTap: () => Navigator.pop(c, 'CONFIRMED')),
           if (x['status'] != 'DONE') RowTile(t('Mark as finished', 'শেষ হিসেবে মার্ক করুন'), icon: LucideIcons.flag, onTap: () => Navigator.pop(c, 'DONE')),
-          RowTile(t('Change dates', 'তারিখ বদলান'), icon: LucideIcons.calendar, onTap: () => Navigator.pop(c, 'dates')),
-          RowTile(t('Payment number', 'পেমেন্ট নম্বর'), icon: LucideIcons.smartphone, onTap: () => Navigator.pop(c, 'pay')),
-          if ((x['me'] as Map)['role'] == 'LEADER') RowTile(t('Delete tour', 'ট্যুর মুছুন'), icon: LucideIcons.trash2, onTap: () => Navigator.pop(c, 'delete')),
-        ]));
+        ])));
     if (!mounted || r == null) return;
     if (r == 'CONFIRMED' || r == 'DONE') return _save({'status': r});
+    if (r == 'name') {
+      final s = await askText(context, t('Name', 'নাম'), t('Tour name', 'ট্যুরের নাম'), initial: '${x['title']}');
+      if (s != null && s.trim().isNotEmpty) await _save({'title': s.trim()});
+      return;
+    }
+    if (r == 'budget') {
+      final s = await askText(context, t('Budget per person', 'জনপ্রতি বাজেট'), '৳', initial: '${x['perPersonCost'] ?? ''}');
+      final v = num.tryParse(s?.trim() ?? '');
+      if (v != null) await _save({'perPersonCost': v});
+      return;
+    }
     if (r == 'dates') {
       final d = await showDateRangePicker(context: context, firstDate: DateTime.now().subtract(const Duration(days: 365)), lastDate: DateTime.now().add(const Duration(days: 730)),
           initialDateRange: DateTimeRange(start: _day(x['startDate']), end: _day(x['endDate'])));
@@ -842,11 +908,6 @@ class _TourScreenState extends ConsumerState<TourScreen> {
       if (!mounted) return;
       final s = await askText(context, t('Payment number', 'পেমেন্ট নম্বর'), t('bKash / Nagad number', 'বিকাশ / নগদ নম্বর'), initial: '${x['payNumber'] ?? ''}');
       if (s != null) await _save({'payNumber': s.trim()});
-    }
-    if (r == 'delete' && mounted && await confirm(context, t('Delete this tour?', 'ট্যুরটি মুছবেন?'), t('The plan, fund records and photos go for everyone.', 'প্ল্যান, চাঁদার হিসাব আর ছবি সবার জন্য মুছে যাবে।'), t('Delete', 'মুছুন'), danger: true)) {
-      await ref.api.delete('/tours/${widget.id}');
-      reloadTours(ref);
-      if (mounted) context.go('/trips');
     }
   }
 
@@ -865,31 +926,6 @@ class _TourScreenState extends ConsumerState<TourScreen> {
           }),
         ]))));
     reloadTours(ref, widget.id);
-  }
-
-  Future<void> _people2(Map x) async {
-    final admin = (x['me'] as Map)['admin'] == true;
-    await sheet(context, (c) => TourTheme(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Tx(t('People (${n((x['members'] as List).length)})', 'সদস্য (${n((x['members'] as List).length)})'), (ty) => ty.titleM), gap12,
-          for (final (i, m) in (x['members'] as List).indexed)
-            RowTile('${m['name']}', lead: _Ava('${m['name']}', i), sub: switch (m['role']) { 'LEADER' => t('Leader', 'লিডার'), 'ADMIN' => t('Admin', 'অ্যাডমিন'), _ => m['hasAccount'] == true ? t('Member', 'সদস্য') : t('Added by name', 'নাম দিয়ে যোগ') },
-                onTap: !admin || m['role'] == 'LEADER' ? null : () async {
-                  Navigator.pop(c);
-                  final r = await sheet<String>(context, (c2) => Column(mainAxisSize: MainAxisSize.min, children: [
-                        if (m['role'] != 'ADMIN') RowTile(t('Make admin (can mark paid)', 'অ্যাডমিন করুন (Paid মার্ক করতে পারবেন)'), icon: LucideIcons.shieldCheck, onTap: () => Navigator.pop(c2, 'ADMIN')),
-                        if (m['role'] == 'ADMIN') RowTile(t('Remove admin', 'অ্যাডমিন থেকে সরান'), icon: LucideIcons.shield, onTap: () => Navigator.pop(c2, 'MEMBER')),
-                        RowTile(t('Remove from tour', 'ট্যুর থেকে সরান'), icon: LucideIcons.userMinus, onTap: () => Navigator.pop(c2, 'remove')),
-                      ]));
-                  if (r == null || !mounted) return;
-                  if (r == 'remove') { await attempt(context, () => ref.api.delete('/tours/${widget.id}/members/${m['id']}')); }
-                  else { await attempt(context, () => ref.api.patch('/tours/${widget.id}/members/${m['id']}', {'role': r})); }
-                  reloadTours(ref, widget.id);
-                }),
-          if (admin) ...[gap8, Btn(t('Add a person', 'একজন যোগ করুন'), kind: BtnKind.secondary, icon: LucideIcons.userPlus, onTap: () async {
-            final s = await askText(c, t('Add a person', 'একজন যোগ করুন'), t('Name', 'নাম'));
-            if (s != null && s.trim().isNotEmpty && mounted) { await attempt(context, () => ref.api.post('/tours/${widget.id}/members', {'name': s.trim()})); reloadTours(ref, widget.id); if (c.mounted) Navigator.pop(c); }
-          })],
-        ])));
   }
 }
 
@@ -960,13 +996,15 @@ class TourFundScreen extends ConsumerWidget {
             Expanded(child: GestureDetector(onTap: () => context.push('/trips/$id/pay'), child: Container(height: 52, decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(26)),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(LucideIcons.plus, size: 18, color: _onLime), gap8, Text(t('Add payment', 'পেমেন্ট যোগ করুন'), style: context.ty.button.c(_onLime))])))),
             gap12,
-            Expanded(child: GestureDetector(onTap: () async {
-              final r = await ref.api.post('/tours/$id/remind', {}) as Map;
-              if (context.mounted) toast(context, t('Reminded ${n(r['sent'])} people', '${n(r['sent'])} জনকে মনে করানো হলো'), kind: ToastKind.success);
-            }, child: Container(height: 52, decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(26)),
+            Expanded(child: GestureDetector(onTap: () => tourRemindSheet(context, ref, f), child: Container(height: 52, decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(26)),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(LucideIcons.bell, size: 18, color: ds.text), gap8, Text(t('Remind', 'মনে করান'), style: context.ty.button.c(ds.text))])))),
           ]),
           _MoneyNote('টাকা অ্যাপের বাইরে নেওয়া হয়। শুধু ${n(members.where((m) => m['role'] != 'MEMBER').length)} জন অ্যাডমিন ($admins) Paid মার্ক করতে পারবেন — তার আগ পর্যন্ত Unpaid।'),
+          if ((f['contributions'] as List).isEmpty && num0(f['collected']) == 0)
+            TourEmpty(t('No one has paid yet', 'এখনো কেউ চাঁদা দেয়নি'), t('Payments show here once someone pays. Until an admin marks Paid, everyone shows Unpaid.', 'কেউ টাকা দিলে এখানে রেকর্ড করুন। অ্যাডমিন Paid মার্ক না করা পর্যন্ত সবাই Unpaid দেখাবে।'),
+                icon: LucideIcons.wallet, action: admin ? t('Add members', 'সদস্য যোগ করুন') : null, actionIcon: LucideIcons.userPlus,
+                onAction: () async { final x = await ref.api.get('/tours/$id') as Map; if (context.mounted) await tourInviteSheet(context, ref, x); },
+                second: admin ? t('Add payment', 'পেমেন্ট যোগ করুন') : null, onSecond: () => context.push('/trips/$id/pay')),
           if (admin && pending.isNotEmpty) ...[
             Tx(t('To confirm (${n(pending.length)})', 'যাচাই বাকি (${n(pending.length)})'), (ty) => ty.titleM),
             Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: Column(children: [
@@ -1041,6 +1079,13 @@ class TourSplitScreen extends ConsumerWidget {
         final ex = s['expenses'] as List;
         final members = s['members'] as List;
         int idx(String? mid) => members.indexWhere((m) => m['id'] == mid);
+        if (ex.isEmpty) {
+          return Screen(back: true, title: t('Split costs', 'খরচ ভাগ'), children: [
+            const SizedBox(height: 40),
+            TourEmpty(t('No costs written yet', 'কোনো খরচ লেখা হয়নি'), t('Note food, transport or hotel bills. The app works out who paid how much and who owes whom.', 'খাবার, যাতায়াত বা হোটেলের বিল লিখে রাখুন। কে কত দিল, আর কে কাকে কত দেবে, অ্যাপ নিজেই হিসাব করবে।'), mood: 'calm',
+                action: t('Write the first cost', 'প্রথম খরচ লিখুন'), actionIcon: LucideIcons.plus, onAction: () => _addExpense(context, ref, members)),
+          ]);
+        }
         return Screen(back: true, title: t('Split costs', 'খরচ ভাগ'), actionIcon: LucideIcons.plus, onAction: () => _addExpense(context, ref, members), onRefresh: () async => ref.reload(['/tours/$id/split']), children: [
           Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(28)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Total spent', 'মোট খরচ'), (ty) => ty.caption, color: _onLime.withValues(alpha: .8)),
@@ -1078,12 +1123,12 @@ class TourSplitScreen extends ConsumerWidget {
                 ])),
           Row(children: [Expanded(child: Tx(t('Expenses', 'খরচের তালিকা'), (ty) => ty.titleL)), Tx(t('${n(ex.length)} items', '${n(ex.length)}টি খরচ'), (ty) => ty.caption, color: ds.text2)]),
           Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: ex.isEmpty
-              ? Padding(padding: const EdgeInsets.all(12), child: Tx(t('Add hotel, transport or food costs with +.', '+ চেপে হোটেল, যাতায়াত বা খাবারের খরচ যোগ করুন।'), (ty) => ty.bodyS, color: ds.text2))
+              ? const SizedBox.shrink()
               : Column(children: [
                   for (final (i, e) in ex.indexed) ...[
                     if (i > 0) Divider(height: 1, color: ds.border),
                     InkWell(onLongPress: () async {
-                      if (await confirm(context, t('Remove this expense?', 'খরচটি সরাবেন?'), e['title'], t('Remove', 'সরান'), danger: true) && context.mounted) {
+                      if (await confirm(context, t('Delete this expense?', 'খরচটি মুছবেন?'), t('"${e['title']} · ${taka(e['amount'])}" will go and everyone\'s share is worked out again. Members get a notice.', '"${e['title']} · ${taka(e['amount'])}" মুছলে সবার ভাগ নতুন করে হিসাব হবে। সদস্যরা নোটিফিকেশন পাবে।'), t('Yes, delete', 'মুছে ফেলুন'), danger: true) && context.mounted) {
                         await attempt(context, () => ref.api.delete('/tours/$id/expenses/${e['id']}'));
                         ref.reload(['/tours/$id/split']);
                       }
@@ -1101,24 +1146,67 @@ class TourSplitScreen extends ConsumerWidget {
         ]);
       })));
 
+  /// TS02 add an expense: big amount, kind, who paid, and who shares it.
   Future<void> _addExpense(BuildContext context, WidgetRef ref, List members) async {
     final title = TextEditingController(), amount = TextEditingController();
     String kind = 'FOOD';
-    String? paidBy;
-    final ok = await sheet<bool>(context, (c) => TourTheme(StatefulBuilder(builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Tx(t('Add an expense', 'খরচ যোগ করুন'), (ty) => ty.titleM), gap12,
-          Field(t('What for', 'কীসের খরচ'), title, autofocus: true), gap8,
-          Field(t('Amount', 'টাকা'), amount, kb: TextInputType.number), gap12,
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (k, l) in [('HOTEL', t('Hotel', 'হোটেল')), ('TRANSPORT', t('Transport', 'যাতায়াত')), ('FOOD', t('Food', 'খাবার')), ('TICKET', t('Tickets', 'টিকিট')), ('OTHER', t('Other', 'অন্যান্য'))])
-              Pill(l, selected: kind == k, onTap: () => set(() => kind = k)),
-          ]), gap12,
-          Tx(t('Who paid', 'কে দিয়েছেন'), (ty) => ty.caption, color: c.ds.text2), gap8,
-          Wrap(spacing: 8, runSpacing: 8, children: [for (final m in members) Pill('${m['name']}', selected: (paidBy ?? members.first['id']) == m['id'], onTap: () => set(() => paidBy = m['id']))]),
-          gap16, Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
-        ]))));
+    String paidBy = '${(members.firstWhere((m) => m['me'] == true, orElse: () => members.first) as Map)['id']}';
+    bool equal = true;
+    final share = {for (final m in members) m['id'] as String};
+    final ok = await sheet<bool>(context, (c) => TourTheme(StatefulBuilder(builder: (c, set) {
+          final ds = c.ds;
+          final amt = num.tryParse(amount.text.trim()) ?? 0;
+          final count = equal ? members.length : share.length;
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SheetHeader(t('Add an expense', 'খরচ যোগ করুন')),
+            Container(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), decoration: BoxDecoration(color: const Color(0xFFF0FAD0), borderRadius: BorderRadius.circular(20)), child: Column(children: [
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text('৳', style: c.ty.display.c(_onLime).copyWith(fontSize: 34)),
+                IntrinsicWidth(child: TextField(controller: amount, autofocus: true, keyboardType: TextInputType.number, onChanged: (_) => set(() {}),
+                    style: c.ty.display.c(_onLime).copyWith(fontSize: 34), decoration: InputDecoration(hintText: '0', hintStyle: c.ty.display.c(_onLime.withValues(alpha: .35)).copyWith(fontSize: 34), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, filled: false, isDense: true))),
+              ]),
+              TextField(controller: title, textAlign: TextAlign.center, style: c.ty.bodyS.c(ds.text2),
+                  decoration: InputDecoration(hintText: t('What for (e.g. seafood dinner)', 'কীসের খরচ (যেমন সমুদ্রের খাবার)'), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, filled: false, isDense: true)),
+            ])),
+            gap12,
+            Tx(t('Kind', 'ধরন'), (ty) => ty.caption, color: ds.text2), gap8,
+            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+              for (final (k, ic, l) in [('FOOD', LucideIcons.utensils, t('Food', 'খাবার')), ('TRANSPORT', LucideIcons.busFront, t('Transport', 'যাতায়াত')), ('HOTEL', LucideIcons.bedDouble, t('Hotel', 'হোটেল')), ('TICKET', LucideIcons.ticket, t('Tickets', 'টিকিট')), ('OTHER', LucideIcons.ellipsis, t('Other', 'অন্যান্য'))])
+                Padding(padding: const EdgeInsets.only(right: 8), child: GestureDetector(onTap: () => set(() => kind = k), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(color: kind == k ? _lime : ds.muted, borderRadius: BorderRadius.circular(20)),
+                    child: Row(children: [Icon(ic, size: 14, color: _onLime), const SizedBox(width: 6), Text(l, style: c.ty.caption.c(_onLime))])))),
+            ])),
+            gap12,
+            Tx(t('Who paid', 'কে দিয়েছেন'), (ty) => ty.caption, color: ds.text2), gap8,
+            SizedBox(height: 62, child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (final (i, m) in members.indexed)
+                Padding(padding: const EdgeInsets.only(right: 10), child: GestureDetector(onTap: () => set(() => paidBy = m['id']), child: Column(children: [
+                  Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: paidBy == m['id'] ? _green : Colors.transparent, width: 2.5)), child: _Ava('${m['name']}', i, size: 38)),
+                  SizedBox(width: 52, child: Text('${m['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: c.ty.caption.copyWith(fontSize: 10))),
+                ]))),
+            ])),
+            gap8,
+            Tx(t('Shared by', 'কার মধ্যে ভাগ'), (ty) => ty.caption, color: ds.text2), gap8,
+            Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(24)), child: Row(children: [
+              for (final (v, l) in [(true, t('Everyone equally', 'সবার মধ্যে সমান')), (false, t('Choose people', 'নিজে ঠিক করুন'))])
+                Expanded(child: GestureDetector(onTap: () => set(() => equal = v), child: Container(height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: equal == v ? _green : Colors.transparent, borderRadius: BorderRadius.circular(20)),
+                    child: Text(l, style: c.ty.caption.c(equal == v ? Colors.white : ds.text))))),
+            ])),
+            if (!equal) ...[gap8, Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in members) Pill('${m['name']}', selected: share.contains(m['id']), onTap: () => set(() => share.contains(m['id']) ? share.remove(m['id']) : share.add(m['id']))),
+            ])],
+            gap8,
+            Row(children: [Icon(LucideIcons.split, size: 14, color: ds.text2), const SizedBox(width: 6), Tx(t('${n(count)} people · ${taka(count == 0 ? 0 : (amt / count).round())} each', '${n(count)} জন · জনপ্রতি ${taka(count == 0 ? 0 : (amt / count).round())}'), (ty) => ty.caption, color: ds.text2)]),
+            gap12,
+            Btn(t('Add expense', 'খরচ যোগ করুন'), icon: LucideIcons.plus, onTap: amt <= 0 || count == 0 ? null : () => Navigator.pop(c, true)),
+          ]);
+        })));
     if (ok != true || !context.mounted) return;
-    if (await attempt(context, () => ref.api.post('/tours/$id/expenses', {'title': title.text.trim(), 'amount': num.tryParse(amount.text.trim()) ?? 0, 'kind': kind, 'paidById': ?paidBy}))) ref.reload(['/tours/$id/split', '/tours/memories/all']);
+    final label = title.text.trim().isEmpty ? switch (kind) { 'HOTEL' => t('Hotel', 'হোটেল'), 'TRANSPORT' => t('Transport', 'যাতায়াত'), 'TICKET' => t('Tickets', 'টিকিট'), 'OTHER' => t('Other', 'অন্যান্য'), _ => t('Food', 'খাবার') } : title.text.trim();
+    if (await attempt(context, () => ref.api.post('/tours/$id/expenses', {'title': label, 'amount': num.tryParse(amount.text.trim()) ?? 0, 'kind': kind, 'paidById': paidBy, if (!equal) 'shareIds': share.toList()}))) {
+      ref.reload(['/tours/$id/split', '/tours/memories/all']);
+      if (context.mounted) toast(context, t('Expense added', 'খরচ যোগ হয়েছে'), kind: ToastKind.success);
+    }
   }
 }
 
@@ -1236,15 +1324,49 @@ class _TourPaymentState extends ConsumerState<TourPaymentScreen> {
     final m = memberId ?? widget.member ?? (widget.self ? (f['me'] as Map)['memberId'] : null);
     if (m == null) { toast(context, t('Choose who paid', 'কে দিয়েছেন বেছে নিন')); return; }
     if ((amount ?? 0) <= 0) { toast(context, t('Enter the amount', 'টাকার পরিমাণ দিন')); return; }
+    final adminEntry = f['admin'] == true && !widget.self;
+    if (adminEntry) {
+      // Figma TP02: an admin's entry counts as Paid at once, so check it first.
+      final mm = (f['members'] as List).firstWhere((x) => x['id'] == m, orElse: () => const {}) as Map;
+      final left = num0(mm['due']) - amount!;
+      final yes = await _tourDialog<bool>(context, (c) => AppDialog(top: _limeTop(LucideIcons.check), title: t('Mark ${mm['name']} as paid?', '${mm['name']}কে Paid মার্ক করবেন?'),
+          body: t('Make sure the money reached you or your account.', 'আপনি নিশ্চিত যে টাকাটা হাতে বা আপনার একাউন্টে এসেছে।'), actions: [
+            Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: c.ds.muted, borderRadius: BorderRadius.circular(14)), child: Column(children: [
+              for (final (k, v) in [
+                (t('Amount', 'পরিমাণ'), taka(amount)),
+                (t('Method', 'মাধ্যম'), '${_method(method)}${trx.text.trim().isEmpty ? '' : ' · TrxID ${trx.text.trim()}'}'),
+                if (proof != null) (t('Proof', 'প্রমাণ'), proofName ?? t('photo', 'ছবি')),
+                (t('Left after this', 'এরপর বাকি'), left <= 0 ? t('nothing (fully paid)', '০ (পুরো পরিশোধ)') : taka(left)),
+              ]) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Tx(k, (ty) => ty.caption, color: c.ds.text2), const Spacer(), Flexible(child: Tx(v, (ty) => ty.caption, max: 1))])),
+            ])),
+            Btn(t('Yes, mark paid', 'হ্যাঁ, Paid করুন'), icon: LucideIcons.check, onTap: () => Navigator.pop(c, true)),
+            Btn(t('Check again', 'আবার দেখি'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false)),
+          ]));
+      if (yes != true || !mounted) return;
+    }
     setState(() => busy = true);
-    final ok = await attempt(context, () => ref.api.post('/tours/${widget.id}/contributions', {
+    Map? res;
+    final api = ref.api;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final ok = await attempt(context, () async => res = await ref.api.post('/tours/${widget.id}/contributions', {
           'memberId': m, 'amount': amount, 'method': method, 'trxId': trx.text.trim().isEmpty ? null : trx.text.trim(), 'paidAt': paidAt.toUtc().toIso8601String(),
           if (proof != null) 'proof': {'mime': proofMime ?? 'image/jpeg', 'data': base64Encode(proof!), 'name': proofName},
-        }));
+        }) as Map);
     if (mounted) setState(() => busy = false);
     if (ok && mounted) {
       reloadTours(ref, widget.id);
-      toast(context, (f['admin'] == true && !widget.self) ? t('Saved as paid', 'Paid হিসেবে সেভ হয়েছে') : t('Sent to the admin to confirm', 'যাচাইয়ের জন্য অ্যাডমিনকে পাঠানো হয়েছে'), kind: ToastKind.success);
+      if (adminEntry) {
+        final name = ((f['members'] as List).firstWhere((x) => x['id'] == m, orElse: () => const {}) as Map)['name'] ?? '';
+        final cid = res?['id'];
+        final tid = widget.id;
+        // Figma TT: undo deletes the record again.
+        toast(context, t('${taka(amount)} from $name saved as Paid', '$name-এর ${taka(amount)} Paid হিসেবে সেভ হয়েছে'), kind: ToastKind.success, action: t('Undo', 'আনডু'), onAction: () async {
+          try { await api.delete('/tours/$tid/contributions/$cid'); } catch (_) {}
+          for (final p in ['/tours/home', '/tours/$tid', '/tours/$tid/fund']) { container.invalidate(getProvider(p)); }
+        });
+      } else {
+        toast(context, t('Sent to the admin to confirm', 'যাচাইয়ের জন্য অ্যাডমিনকে পাঠানো হয়েছে'), kind: ToastKind.success);
+      }
       context.pop();
     }
   }
@@ -1406,10 +1528,9 @@ class _MemoriesState extends ConsumerState<TourMemoriesScreen> {
             ],
           ]))),
           if (list.isEmpty)
-            Box(child: Column(children: [
-              Tx(tab == 0 ? t('Finished tours and their photos show here.', 'শেষ হওয়া ট্যুর আর ছবি এখানে থাকবে।') : t('No planned tour.', 'কোনো পরিকল্পিত ট্যুর নেই।'), (ty) => ty.bodyM, align: TextAlign.center), gap12,
-              Btn(t('Plan a new tour', 'নতুন ট্যুর প্ল্যান করুন'), icon: LucideIcons.plus, onTap: () => context.push('/trips/new')),
-            ])),
+            TourEmpty(tab == 0 ? t('No memories yet', 'স্মৃতির খাতা ফাঁকা') : t('No planned tour', 'কোনো পরিকল্পিত ট্যুর নেই'),
+                tab == 0 ? t('When a tour ends, its photos, costs and plan are kept here.', 'ট্যুর শেষ হলে ছবি, খরচ আর পরিকল্পনা এখানে জমা থাকবে।') : t('Plan one with friends or family.', 'বন্ধু বা পরিবারের সাথে একটা প্ল্যান করুন।'),
+                icon: tab == 0 ? LucideIcons.camera : null, action: t('Plan a tour', 'ট্যুর প্ল্যান করুন'), actionIcon: LucideIcons.planeTakeoff, onAction: () => context.push('/trips/new')),
           for (final (i, x) in list.indexed) i == 0 && tab == 0 ? _Album(x) : _AlbumRow(x),
         ]);
       }))));
@@ -1508,3 +1629,361 @@ class TourAlbumScreen extends ConsumerWidget {
       })));
 }
 
+
+// ---------------------------------------------------------------- page 02 section F: tour popups (TP), sheets (TS), loading (TL), empty states (TE)
+
+/// TE: tour empty state, a big lime circle with the companion or an icon.
+class TourEmpty extends StatelessWidget {
+  const TourEmpty(this.title, this.body, {super.key, this.icon, this.mood = 'wave', this.action, this.actionIcon, this.onAction, this.second, this.onSecond});
+  final String title, body;
+  final IconData? icon;
+  final String mood;
+  final String? action, second;
+  final IconData? actionIcon;
+  final VoidCallback? onAction, onSecond;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8), child: Column(children: [
+        Container(width: 160, height: 160, alignment: icon == null ? Alignment.bottomCenter : Alignment.center, clipBehavior: Clip.antiAlias, decoration: const BoxDecoration(color: _lime, shape: BoxShape.circle),
+            child: icon == null ? Companion(mood: mood, size: 150) : Container(width: 76, height: 76, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: Icon(icon, size: 32, color: _onLime))),
+        gap16,
+        Tx(title, (ty) => ty.titleL, align: TextAlign.center), gap8,
+        Tx(body, (ty) => ty.bodyM, color: context.ds.text2, align: TextAlign.center),
+        if (action != null) ...[gap16, Btn(action!, icon: actionIcon, onTap: onAction, wide: false)],
+        if (second != null) ...[gap8, Btn(second!, kind: BtnKind.secondary, onTap: onSecond, wide: false)],
+      ]));
+}
+
+/// Lime round button used on tour dialogs and sheets.
+class _LimeBtn extends StatelessWidget {
+  const _LimeBtn(this.label, {this.onTap});
+  final String label;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(height: 52, alignment: Alignment.center, decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(26)),
+      child: Text(label, style: context.ty.button.c(_onLime))));
+}
+
+Widget _limeTop(IconData icon) => Container(width: 56, height: 56, decoration: const BoxDecoration(color: _lime, shape: BoxShape.circle), child: Icon(icon, size: 26, color: _onLime));
+
+Future<T?> _tourDialog<T>(BuildContext context, Widget Function(BuildContext c) b) => showDialog<T>(context: context, builder: (c) => TourTheme(Builder(builder: b)));
+
+String _roleName(String? r) => switch (r) { 'LEADER' => t('Creator', 'ক্রিয়েটর'), 'ADMIN' => t('Admin', 'অ্যাডমিন'), _ => t('Member', 'সদস্য') };
+
+/// TP01 leave a tour (TP06 first when the creator leaves).
+Future<void> leaveTour(BuildContext context, WidgetRef ref, Map x) async {
+  final me = x['me'] as Map;
+  final id = x['id'];
+  if (me['role'] == 'LEADER') return handOverTour(context, ref, x);
+  num paid = 0;
+  try { paid = num0(((await ref.api.get('/tours/$id/fund') as Map)['me'] as Map)['paid']); } catch (_) {}
+  if (!context.mounted) return;
+  final ok = await _tourDialog<bool>(context, (c) => AppDialog(icon: LucideIcons.logOut, danger: true, title: t('Leave the tour?', 'ট্যুর থেকে বের হবেন?'),
+      body: t('You will leave ${x['title']}.${paid > 0 ? ' Getting back the ${taka(paid)} you paid needs an admin.' : ''}', 'আপনি ${x['title']} থেকে বের হয়ে যাবেন।${paid > 0 ? ' দেওয়া চাঁদা ${taka(paid)} ফেরত পেতে অ্যাডমিনের অনুমোদন লাগবে।' : ''}'),
+      actions: [Btn(t('Leave', 'বের হয়ে যান'), kind: BtnKind.danger, onTap: () => Navigator.pop(c, true)), Btn(t('Stay', 'থাকুন'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false))]));
+  if (ok != true || !context.mounted) return;
+  if (await attempt(context, () => ref.api.delete('/tours/$id/members/${me['memberId']}')) && context.mounted) {
+    reloadTours(ref);
+    toast(context, t('You left the tour', 'আপনি ট্যুর থেকে বের হয়েছেন'), kind: ToastKind.success);
+    context.go('/trips');
+  }
+}
+
+/// TP06 the creator picks who takes over, then leaves.
+Future<void> handOverTour(BuildContext context, WidgetRef ref, Map x) async {
+  final me = x['me'] as Map;
+  final id = x['id'];
+  final list = [for (final m in x['members'] as List) if (m['me'] != true && m['hasAccount'] == true) m]..sort((a, b) => (a['role'] == 'ADMIN' ? 0 : 1).compareTo(b['role'] == 'ADMIN' ? 0 : 1));
+  if (list.isEmpty) {
+    toast(context, t('Add someone with the app first, or delete the tour.', 'আগে অ্যাপ আছে এমন কাউকে যোগ করুন, অথবা ট্যুরটি মুছুন।'));
+    return;
+  }
+  String pick = list.first['id'];
+  final all = x['members'] as List;
+  final ok = await _tourDialog<bool>(context, (c) => StatefulBuilder(builder: (c, set) {
+        final ds = c.ds;
+        final who = list.firstWhere((m) => m['id'] == pick);
+        return AppDialog(top: _limeTop(LucideIcons.award), title: t('Who takes over as creator?', 'ক্রিয়েটরের দায়িত্ব কাকে দেবেন?'),
+            body: t('You are the creator of this trip. Pick someone before you leave.', 'আপনি এই ট্রিপের ক্রিয়েটর। বের হওয়ার আগে কাউকে দায়িত্ব দিতে হবে।'), actions: [
+              for (final m in list.take(4))
+                GestureDetector(onTap: () => set(() => pick = m['id']), child: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: pick == m['id'] ? const Color(0xFFF0FAD0) : ds.muted, borderRadius: BorderRadius.circular(16), border: Border.all(color: pick == m['id'] ? _green : Colors.transparent, width: 1.5)),
+                    child: Row(children: [
+                      _Ava('${m['name']}', all.indexOf(m), size: 34), gap8,
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [Flexible(child: Tx('${m['name']}', (ty) => ty.label, max: 1)), if (m['role'] == 'ADMIN') ...[gap4, _LimePill(t('Admin', 'অ্যাডমিন'), bg: Colors.white, fg: _green)]]),
+                        Tx(m['role'] == 'ADMIN' ? t('Admin now · recommended', 'এখন অ্যাডমিন · সাজেস্টেড') : t('Member → admin + creator', 'সদস্য → অ্যাডমিন + ক্রিয়েটর হবেন'), (ty) => ty.caption, color: ds.text2),
+                      ])),
+                      CheckDot(pick == m['id'], size: 22),
+                    ]))),
+              Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(14)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final (ic, s) in [
+                  (LucideIcons.award, t('${who['name']} becomes the new creator', '${who['name']} হবেন নতুন ক্রিয়েটর')),
+                  (LucideIcons.logOut, t('You leave the trip', 'আপনি ট্রিপ থেকে বের হয়ে যাবেন')),
+                  (LucideIcons.wallet, t('Your payments stay in the ledger', 'আপনার দেওয়া টাকা হিসাবে থেকে যাবে')),
+                ]) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Icon(ic, size: 14, color: ds.text2), gap8, Expanded(child: Tx(s, (ty) => ty.caption, color: ds.text2))])),
+              ])),
+              Btn(t('Hand over to ${who['name']} and leave', '${who['name']}কে দিয়ে বের হন'), kind: BtnKind.danger, icon: LucideIcons.logOut, onTap: () => Navigator.pop(c, true)),
+              Btn(t('Stay', 'থাকুন'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false)),
+            ]);
+      }));
+  if (ok != true || !context.mounted) return;
+  final done = await attempt(context, () async {
+    await ref.api.patch('/tours/$id/members/$pick', {'role': 'LEADER'});
+    await ref.api.delete('/tours/$id/members/${me['memberId']}');
+  });
+  if (done && context.mounted) {
+    reloadTours(ref);
+    toast(context, t('Handed over. You left the tour.', 'দায়িত্ব দেওয়া হয়েছে। আপনি ট্যুর থেকে বের হয়েছেন।'), kind: ToastKind.success);
+    context.go('/trips');
+  }
+}
+
+/// TP05 make someone an admin (at most 2 admins, the creator included).
+Future<bool> makeTourAdmin(BuildContext context, WidgetRef ref, Map x, Map m) async {
+  final admins = (x['members'] as List).where((e) => e['role'] != 'MEMBER').length;
+  if (admins >= 2) {
+    toast(context, t('A trip can have 2 admins. Remove one first.', 'এক ট্রিপে সর্বোচ্চ ২ জন অ্যাডমিন। আগে একজনকে সরান।'));
+    return false;
+  }
+  final ok = await _tourDialog<bool>(context, (c) => AppDialog(top: _limeTop(LucideIcons.users), title: t('Make ${m['name']} an admin?', '${m['name']}কে অ্যাডমিন বানাবেন?'),
+      body: t('${m['name']} can mark payments as paid, edit the tour and send reminders. Changing admins and deleting the tour stay with you.', '${m['name']} চাঁদা Paid মার্ক করতে, ট্যুর এডিট করতে আর রিমাইন্ডার পাঠাতে পারবেন। অ্যাডমিন বদলানো আর ট্যুর মোছা শুধু আপনার হাতেই থাকবে।'), actions: [
+        Center(child: _LimePill(t('Admins will be ${n(admins + 1)}/2${admins + 1 >= 2 ? ' (max)' : ''}', 'অ্যাডমিন হবে ${n(admins + 1)}/২${admins + 1 >= 2 ? ' (সর্বোচ্চ)' : ''}'), icon: LucideIcons.lock, bg: const Color(0xFFF0FAD0), fg: _onLime)),
+        Btn(t('Yes, make admin', 'হ্যাঁ, অ্যাডমিন বানান'), icon: LucideIcons.check, onTap: () => Navigator.pop(c, true)),
+        Btn(t('Cancel', 'বাতিল'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false)),
+      ]));
+  if (ok != true || !context.mounted) return false;
+  final r = await attempt(context, () => ref.api.patch('/tours/${x['id']}/members/${m['id']}', {'role': 'ADMIN'}));
+  if (r && context.mounted) toast(context, t('${m['name']} is now an admin', '${m['name']} এখন অ্যাডমিন'), kind: ToastKind.success);
+  return r;
+}
+
+/// TS05 members and roles.
+Future<void> tourMembersSheet(BuildContext context, WidgetRef outer, String id) => sheet(context, (c) => TourTheme(Consumer(builder: (c, ref, _) => Load('/tours/$id', (x) {
+      final ds = c.ds;
+      final members = x['members'] as List;
+      final me = x['me'] as Map;
+      final leader = me['role'] == 'LEADER';
+      final admins = members.where((m) => m['role'] != 'MEMBER').length;
+      final full = admins >= 2;
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SheetHeader(t('Members & roles', 'সদস্য ও ভূমিকা')),
+        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0FAD0), borderRadius: BorderRadius.circular(16)), child: Row(children: [
+          Container(width: 32, height: 32, decoration: const BoxDecoration(color: _green, shape: BoxShape.circle), child: const Icon(LucideIcons.lock, size: 16, color: _lime)), gap12,
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Tx(t('Admins ${n(admins)}/2${full ? ' · full' : ''}', 'অ্যাডমিন ${n(admins)}/২${full ? ' · পূর্ণ' : ''}'), (ty) => ty.label),
+            Tx(t('At most 2 admins per trip, the creator included', 'ক্রিয়েটরসহ এক ট্রিপে সর্বোচ্চ ২ জন অ্যাডমিন'), (ty) => ty.caption, color: ds.text2),
+          ])),
+        ])),
+        gap8,
+        ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .5), child: ListView(shrinkWrap: true, children: [
+          for (final (i, m) in members.indexed)
+            InkWell(onTap: !(me['admin'] == true) || m['role'] == 'LEADER' || m['me'] == true ? null : () async {
+              if (await confirm(c, t('Remove ${m['name']}?', '${m['name']}কে সরাবেন?'), t('They leave the trip. Paid records must be settled first.', 'তিনি ট্রিপ থেকে বাদ যাবেন। টাকা দিয়ে থাকলে আগে হিসাব মেটাতে হবে।'), t('Remove', 'সরান'), danger: true, icon: LucideIcons.userMinus) && c.mounted) {
+                await attempt(c, () => ref.api.delete('/tours/$id/members/${m['id']}'));
+                reloadTours(ref, id);
+              }
+            }, child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
+              _Ava('${m['name']}', i, size: 38), gap12,
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Tx('${m['name']}', (ty) => ty.label),
+                  if (m['role'] == 'LEADER') _LimePill(_roleName('LEADER'), bg: _green, fg: Colors.white),
+                  if (m['role'] == 'ADMIN') Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1), decoration: BoxDecoration(border: Border.all(color: _green), borderRadius: BorderRadius.circular(20)), child: Text(_roleName('ADMIN'), style: c.ty.caption.c(_green))),
+                ]),
+                Tx(switch (m['role']) {
+                  'LEADER' => m['me'] == true ? t('You · made the trip', 'আপনি · ট্রিপ বানিয়েছেন') : t('Made the trip', 'ট্রিপ বানিয়েছেন'),
+                  'ADMIN' => t('Mark paid, edit, reminders', 'Paid মার্ক, এডিট, রিমাইন্ডার'),
+                  _ => m['hasAccount'] == true ? t('Member', 'সদস্য') : t('Member · added by name', 'সদস্য · নাম দিয়ে যোগ'),
+                }, (ty) => ty.caption, color: ds.text2),
+              ])),
+              if (m['role'] == 'LEADER') Icon(LucideIcons.lock, size: 16, color: ds.disabled)
+              else if (leader && m['role'] == 'ADMIN')
+                GestureDetector(onTap: () async {
+                  if (await attempt(c, () => ref.api.patch('/tours/$id/members/${m['id']}', {'role': 'MEMBER'}))) reloadTours(ref, id);
+                }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: const Color(0xFFFCEBEB), borderRadius: BorderRadius.circular(16)), child: Text(t('Remove', 'সরান'), style: c.ty.caption.c(_red))))
+              else if (leader && m['hasAccount'] == true)
+                GestureDetector(onTap: full ? () => toast(c, t('Remove an admin first', 'আগে একজন অ্যাডমিন সরান')) : () async {
+                  if (await makeTourAdmin(c, ref, x, m)) reloadTours(ref, id);
+                }, child: Text(t('+ Make admin', '+ অ্যাডমিন বানান'), style: c.ty.caption.c(full ? ds.disabled : _green))),
+            ]))),
+        ])),
+        gap8,
+        Row(children: [Icon(LucideIcons.info, size: 14, color: ds.text2), gap8, Expanded(child: Tx(t('To make someone new an admin, remove one first. Only the creator can change admins.', 'নতুন কাউকে অ্যাডমিন বানাতে আগে কাউকে সরান। শুধু ক্রিয়েটর অ্যাডমিন বদলাতে পারেন।'), (ty) => ty.caption, color: ds.text2))]),
+        if (me['admin'] == true) ...[gap12, Btn(t('Add members', 'সদস্য যোগ করুন'), icon: LucideIcons.userPlus, onTap: () { Navigator.pop(c); tourInviteSheet(context, outer, x); })],
+      ]);
+    }))));
+
+/// TS01 invite members: app link, share, QR, and friends to add.
+Future<void> tourInviteSheet(BuildContext context, WidgetRef ref, Map x) {
+  final id = x['id'];
+  return sheet(context, (c) => TourTheme(Consumer(builder: (c, ref, _) {
+        final ds = c.ds;
+        final inv = ref.watch(getProvider('/invite')).value as Map?;
+        final link = '${inv?['url'] ?? 'https://play.google.com/store/apps/details?id=app.dayscore'}';
+        final msg = t('Join our trip "${x['title']}" (${_range(x)}) on DayScore. Install with my link and I will add you: $link', 'DayScore-এ আমাদের "${x['title']}" ট্রিপে (${_range(x)}) যোগ দিন। আমার লিংক দিয়ে অ্যাপ নিন, আমি আপনাকে যোগ করে দেব: $link');
+        Future<void> copy() async {
+          await Clipboard.setData(ClipboardData(text: msg));
+          if (c.mounted) toast(c, t('Invite link copied', 'ইনভাইট লিংক কপি হয়েছে'), kind: ToastKind.success);
+        }
+        final friends = ref.watch(getProvider('/friends')).value as Map?;
+        final tour = ref.watch(getProvider('/tours/$id')).value as Map? ?? x;
+        final inTour = {for (final m in tour['members'] as List) m['name']};
+        Widget round(IconData ic, String l, VoidCallback onTap) => GestureDetector(onTap: onTap, child: Column(children: [
+              Container(width: 52, height: 52, decoration: BoxDecoration(color: ds.muted, shape: BoxShape.circle), child: Icon(ic, size: 20, color: ds.text)), gap4, Tx(l, (ty) => ty.caption, color: ds.text2)]));
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SheetHeader(t('Add members', 'সদস্য যোগ করুন')),
+          Container(padding: const EdgeInsets.fromLTRB(14, 10, 8, 10), decoration: BoxDecoration(color: const Color(0xFFF0FAD0), borderRadius: BorderRadius.circular(16)), child: Row(children: [
+            Icon(LucideIcons.link, size: 18, color: ds.text), gap12,
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t('Invite link', 'ইনভাইট লিংক'), (ty) => ty.caption, color: ds.text2), Tx(link.replaceFirst(RegExp('^https?://'), ''), (ty) => ty.label, max: 1)])),
+            GestureDetector(onTap: copy, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: _green, borderRadius: BorderRadius.circular(18)), child: Text(t('Copy', 'কপি'), style: c.ty.caption.c(Colors.white)))),
+          ])),
+          gap16,
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            round(LucideIcons.send, t('Message', 'মেসেজ'), () => SharePlus.instance.share(ShareParams(text: msg))),
+            round(LucideIcons.link, t('Link', 'লিংক'), copy),
+            round(LucideIcons.qrCode, t('QR code', 'QR কোড'), () => showDialog(context: c, builder: (d) => Dialog(backgroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Tx(x['title'], (ty) => ty.titleM), gap12,
+                  QrImageView(data: link, size: 220, eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.circle, color: _green), dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: _onLime)),
+                  gap8, Tx(t('Scan to get DayScore', 'স্ক্যান করে DayScore নিন'), (ty) => ty.caption),
+                ]))))),
+            round(LucideIcons.ellipsis, t('More', 'আরও'), () => SharePlus.instance.share(ShareParams(text: msg))),
+          ]),
+          gap16,
+          Tx(t('From your friends', 'পরিচিতদের থেকে'), (ty) => ty.caption, color: ds.text2), gap8,
+          ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .32), child: ListView(shrinkWrap: true, children: [
+            if (friends != null && (friends['friends'] as List).isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Tx(t('No friends on DayScore yet. Share the link above.', 'DayScore-এ এখনো কোনো বন্ধু নেই। ওপরের লিংক শেয়ার করুন।'), (ty) => ty.bodyS, color: ds.text2)),
+            for (final (i, f) in ((friends?['friends'] as List?) ?? const []).indexed)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
+                _Ava('${f['name']}', i, size: 38), gap12,
+                Expanded(child: Tx('${f['name']}', (ty) => ty.label, max: 1)),
+                if (inTour.contains(f['name']))
+                  _LimePill(t('Added', 'যোগ হয়েছে'), icon: LucideIcons.check, bg: ds.muted, fg: ds.text)
+                else
+                  GestureDetector(onTap: () async {
+                    if (await attempt(c, () => ref.api.post('/tours/$id/members', {'userId': f['id']}))) {
+                      reloadTours(ref, id);
+                      if (c.mounted) toast(c, t('${f['name']} added', '${f['name']} যোগ হয়েছেন'), kind: ToastKind.success);
+                    }
+                  }, child: _LimePill(t('Add', 'যোগ করুন'), icon: LucideIcons.plus)),
+              ])),
+          ])),
+          gap8,
+          Btn(t('Add by name (no app)', 'নাম দিয়ে যোগ করুন (অ্যাপ ছাড়া)'), kind: BtnKind.secondary, icon: LucideIcons.userPlus, onTap: () async {
+            final s = await askText(c, t('Add a person', 'একজন যোগ করুন'), t('Name', 'নাম'));
+            if (s != null && s.trim().isNotEmpty && c.mounted && await attempt(c, () => ref.api.post('/tours/$id/members', {'name': s.trim()}))) reloadTours(ref, id);
+          }),
+        ]);
+      })));
+}
+
+/// TS03 payment reminder: pick who to remind.
+Future<void> tourRemindSheet(BuildContext context, WidgetRef ref, Map f) async {
+  final id = f['tourId'];
+  final members = f['members'] as List;
+  final unpaid = members.where((m) => num0(m['due']) > 0 && m['me'] != true).toList();
+  if (unpaid.isEmpty) { toast(context, t('Everyone has paid', 'সবাই চাঁদা দিয়েছেন'), kind: ToastKind.success); return; }
+  final on = {for (final m in unpaid) if (m['hasAccount'] == true) m['id'] as String};
+  final total = unpaid.fold<num>(0, (s, m) => s + num0(m['due']));
+  final r = await sheet<String>(context, (c) => TourTheme(StatefulBuilder(builder: (c, set) {
+        final ds = c.ds;
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SheetHeader(t('Fund reminder', 'চাঁদার রিমাইন্ডার')),
+          Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: _green, borderRadius: BorderRadius.circular(20)), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Tx(t('${n(unpaid.length)} people still owe', '${n(unpaid.length)} জনের চাঁদা বাকি'), (ty) => ty.caption, color: Colors.white70),
+              Text(taka(total).replaceAll(' ', ''), style: c.ty.display.c(_lime).copyWith(fontSize: 28)),
+            ])),
+            Container(width: 44, height: 44, decoration: const BoxDecoration(color: _lime, shape: BoxShape.circle), child: const Icon(LucideIcons.bell, size: 20, color: _onLime)),
+          ])),
+          gap12,
+          ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .35), child: ListView(shrinkWrap: true, children: [
+            for (final m in unpaid)
+              InkWell(onTap: m['hasAccount'] != true ? null : () => set(() => on.contains(m['id']) ? on.remove(m['id']) : on.add(m['id'])), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
+                CheckDot(on.contains(m['id']), size: 22, square: true), gap12,
+                _Ava('${m['name']}', members.indexOf(m), size: 36), gap12,
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx('${m['name']}', (ty) => ty.label),
+                  Tx(m['hasAccount'] == true ? t('${taka(m['due'])} left', '${taka(m['due'])} বাকি') : t('${taka(m['due'])} left · not on the app, share the message', '${taka(m['due'])} বাকি · অ্যাপে নেই, মেসেজ শেয়ার করুন'), (ty) => ty.caption, color: _red),
+                ])),
+              ]))),
+          ])),
+          gap8,
+          Tx(t('Message', 'মেসেজ'), (ty) => ty.caption, color: ds.text2), gap4,
+          Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(14)),
+              child: Tx(t('${f['title']}: your share is still due.${f['payNumber'] != null ? ' Send it to ${f['payName'] ?? 'the leader'} at ${f['payNumber']}.' : ''}', '${f['title']} ট্রিপের চাঁদা বাকি।${f['payNumber'] != null ? ' ${f['payName'] ?? 'লিডার'}কে ${f['payNumber']} নম্বরে পাঠিয়ে দিন।' : ''}'), (ty) => ty.bodyS)),
+          gap12,
+          Btn(t('Send reminder to ${n(on.length)}', '${n(on.length)} জনকে রিমাইন্ডার পাঠান'), icon: LucideIcons.send, onTap: on.isEmpty ? null : () => Navigator.pop(c, 'send')),
+          if (unpaid.any((m) => m['hasAccount'] != true)) ...[gap8, Btn(t('Share the message', 'মেসেজ শেয়ার করুন'), kind: BtnKind.secondary, icon: LucideIcons.share2, onTap: () => Navigator.pop(c, 'share'))],
+        ]);
+      })));
+  if (!context.mounted || r == null) return;
+  if (r == 'share') {
+    await SharePlus.instance.share(ShareParams(text: '${f['title']} ট্রিপের চাঁদা বাকি।${f['payNumber'] != null ? ' ${f['payName'] ?? 'লিডার'}কে ${f['payNumber']} নম্বরে পাঠিয়ে দিন।' : ''}'));
+    return;
+  }
+  Map? res;
+  if (await attempt(context, () async => res = await ref.api.post('/tours/$id/remind', {'memberIds': on.toList()}) as Map) && context.mounted) {
+    toast(context, t('Reminder sent to ${n(res?['sent'] ?? 0)} people', '${n(res?['sent'] ?? 0)} জনকে রিমাইন্ডার পাঠানো হয়েছে'), kind: ToastKind.success);
+  }
+}
+
+/// TP04 trip finished.
+Future<void> tourFinished(BuildContext context, WidgetRef ref, Map x) async {
+  num spent = 0;
+  try { spent = num0((await ref.api.get('/tours/${x['id']}/split') as Map)['total']); } catch (_) {}
+  if (!context.mounted) return;
+  await _tourDialog(context, (c) => AppDialog(celebrate: true, title: t('Trip done, what a time!', 'ট্যুর শেষ, দারুণ কাটলো!'),
+      body: t('${x['title']} is finished. Save the photos and the costs as a memory?', '${x['title']} সফলভাবে শেষ। ছবি আর খরচের হিসাব স্মৃতিতে সেভ করে রাখবেন?'), actions: [
+        Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
+          _LimePill(t('${n(x['days'])} days', '${n(x['days'])} দিন'), bg: const Color(0xFFF0FAD0), fg: _onLime),
+          _LimePill(_people((x['members'] as List).length), bg: const Color(0xFFF0FAD0), fg: _onLime),
+          if (spent > 0) _LimePill(taka(spent).replaceAll(' ', ''), bg: const Color(0xFFF0FAD0), fg: _onLime),
+        ]),
+        _LimeBtn(t('Save to memories', 'স্মৃতিতে সেভ করুন'), onTap: () { Navigator.pop(c); context.push('/trips/${x['id']}/album'); }),
+        Btn(t('Later', 'পরে করব'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c)),
+      ]));
+}
+
+/// TL: "AI is building your roadmap" while a tour is being made.
+class TourBuilding extends StatefulWidget {
+  const TourBuilding({super.key, required this.sub, this.onCancel});
+  final String sub;
+  final VoidCallback? onCancel;
+  @override
+  State<TourBuilding> createState() => _TourBuildingState();
+}
+
+class _TourBuildingState extends State<TourBuilding> {
+  int step = 0;
+  Timer? timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(milliseconds: 900), (_) { if (mounted && step < 3) setState(() => step++); });
+  }
+
+  @override
+  void dispose() { timer?.cancel(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = [t('Matched the budget', 'বাজেট মিলিয়ে দেখা হলো'), t('Checked bus and train times', 'বাস/ট্রেনের সময় খোঁজা হলো'), t('Choosing a hotel…', 'হোটেল বাছাই হচ্ছে…'), t('Day by day plan', 'দিনভিত্তিক প্ল্যান')];
+    return Container(color: _green, alignment: Alignment.center, padding: const EdgeInsets.all(32), child: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 150, height: 150, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08), shape: BoxShape.circle), alignment: Alignment.center,
+          child: Container(width: 96, height: 96, decoration: const BoxDecoration(color: _lime, shape: BoxShape.circle), child: const Icon(LucideIcons.sparkles, size: 40, color: _onLime))),
+      gap24,
+      Tx(t('AI is building your roadmap…', 'AI আপনার রোডম্যাপ বানাচ্ছে…'), (ty) => ty.titleM, color: Colors.white, align: TextAlign.center), gap8,
+      Tx(widget.sub, (ty) => ty.caption, color: _lime, align: TextAlign.center), gap12,
+      SizedBox(width: 180, child: Bar((step + 1) / 4, color: _lime, track: Colors.white.withValues(alpha: .2), h: 6)), gap16,
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08), borderRadius: BorderRadius.circular(18)), child: Column(children: [
+        for (final (i, s) in steps.indexed) Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
+          Icon(i < step ? LucideIcons.circleCheck : LucideIcons.circle, size: 18, color: i <= step ? _lime : Colors.white38), gap8,
+          Expanded(child: Tx(s, (ty) => ty.caption, color: i <= step ? Colors.white : Colors.white38)),
+        ])),
+      ])),
+      gap12,
+      Tx(t('Usually takes 10-15 seconds', 'সাধারণত ১০-১৫ সেকেন্ড লাগে'), (ty) => ty.caption, color: Colors.white54),
+      if (widget.onCancel != null) ...[gap16, TextButton(onPressed: widget.onCancel, child: Text(t('Cancel', 'বাতিল করুন'), style: context.ty.button.c(Colors.white)))],
+    ])));
+  }
+}
