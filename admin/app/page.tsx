@@ -10,6 +10,7 @@ import { QuranPage } from './p3/quran';
 import { KidsPage } from './p3/kids';
 import { BillingPage, OrgsPage } from './p3/billing';
 import { SmsPatternsPage } from './p3/sms';
+import { OnboardingPage } from './p3/onboarding';
 import { ChatPhotosPage, VideosPage } from './p3/media';
 import { ExperimentsPage, LanguagesPage } from './p3/platform';
 import { CoveragePage, QaPage, ShareFunnelPage } from './p3/qa';
@@ -26,6 +27,7 @@ const PAGES: Page[] = [
   { key: 'billing', label: ['Payments', 'পেমেন্ট'], icon: CreditCard },
   { key: 'orgs', label: ['Institutions', 'প্রতিষ্ঠান'], icon: Building2 },
   { key: 'sms', label: ['SMS patterns', 'SMS প্যাটার্ন'], icon: MessageSquareText },
+  { key: 'onboarding', label: ['Onboarding questions', 'অনবোর্ডিং প্রশ্ন'], icon: MessageSquareText },
   { key: 'experiments', label: ['Experiments', 'পরীক্ষা (A/B)'], icon: FlaskConical },
   { key: 'languages', label: ['Languages', 'ভাষা'], icon: Languages },
   { key: 'task-templates', label: ['Task library', 'কাজের তালিকা'], icon: Check, content: 'task-templates', sub: ['Tasks the app can suggest to users.', 'অ্যাপ যে কাজগুলো সাজেস্ট করে।'], filter: { field: 'category', values: ['FAITH', 'FITNESS', 'FOOD', 'STUDY', 'MIND', 'FAMILY'] } },
@@ -400,6 +402,7 @@ export default function Admin() {
         {p.key === 'billing' && <BillingPage toast={toast} />}
         {p.key === 'orgs' && <OrgsPage toast={toast} />}
         {p.key === 'sms' && <SmsPatternsPage toast={toast} />}
+        {p.key === 'onboarding' && <OnboardingPage toast={toast} />}
         {p.key === 'videos' && <VideosPage toast={toast} />}
         {p.key === 'experiments' && <ExperimentsPage toast={toast} />}
         {p.key === 'languages' && <LanguagesPage toast={toast} />}
