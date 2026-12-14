@@ -8,51 +8,6 @@ import 'home.dart';
 
 // ---- Friends and invites (Phase 2 Part 2.1-2.3) --------------------------------------------------------------------
 
-class FriendsScreen extends ConsumerWidget {
-  const FriendsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/friends', (f) {
-        final ds = context.ds;
-        final friends = f['friends'] as List, incoming = f['incoming'] as List, outgoing = f['outgoing'] as List;
-        Future<void> reload() => ref.refresh(getProvider('/friends').future);
-        return Screen(back: true, title: t('Friends', 'বন্ধুরা'), actionIcon: LucideIcons.userPlus, onAction: () async {
-          final code = await askText(context, t('Add a friend by code', 'কোড দিয়ে বন্ধু যোগ করুন'), label: t('Their 6-letter code', 'তাদের ৬ অক্ষরের কোড'), action: t('Send request', 'অনুরোধ পাঠান'));
-          if (code == null || code.isEmpty || !context.mounted) return;
-          if (await attempt(context, () => ref.api.post('/friends/add', {'code': code}))) { toast(context, t('Request sent', 'অনুরোধ পাঠানো হয়েছে')); reload(); }
-        }, onRefresh: reload, children: [
-          Box(color: ds.primary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('YOUR INVITE CODE', 'আপনার আমন্ত্রণ কোড'), (ty) => ty.caption, color: Colors.white70), gap4,
-            Row(children: [
-              Expanded(child: Tx(f['code'] ?? '', (ty) => ty.display.copyWith(letterSpacing: 4), color: Colors.white)),
-              CircleBtn(LucideIcons.copy, onTap: () { Clipboard.setData(ClipboardData(text: f['code'])); toast(context, t('Copied', 'কপি হয়েছে')); }),
-            ]),
-            gap8, Tx(t('Friends who join with your code start as your friend. You get Premium days when they stay.', 'আপনার কোডে যোগ দিলে তারা সরাসরি বন্ধু হবে। তারা থাকলে আপনি প্রিমিয়াম দিন পাবেন।'), (ty) => ty.bodyM, color: Colors.white), gap12,
-            Btn(t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), kind: BtnKind.secondary, icon: LucideIcons.share2, onTap: () => _invite(context, ref)),
-          ])),
-          LinkGrid([(LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.trophy, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard')]),
-          if (incoming.isNotEmpty) ...[
-            Sec(t('Requests', 'অনুরোধ')),
-            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-              for (final x in incoming) RowTile(x['name'], lead: Avatar(x['name']), sub: t('Wants to be friends', 'বন্ধু হতে চায়'), trail: Row(mainAxisSize: MainAxisSize.min, children: [
-                CircleBtn(LucideIcons.x, onTap: () async { await attempt(context, () => ref.api.delete('/friends/${x['id']}')); reload(); }), gap8,
-                CircleBtn(LucideIcons.check, filled: true, onTap: () async { final r = await ref.api.post('/friends/${x['id']}/accept'); if (context.mounted) celebrate(context, r); reload(); }),
-              ])),
-            ])),
-          ],
-          Sec(t('Your friends · ${friends.length}', 'আপনার বন্ধু · ${n(friends.length)}')),
-          if (friends.isEmpty) Empty(t('No friends yet', 'এখনো কোনো বন্ধু নেই'), t('Share your code. Good days are easier together.', 'কোড শেয়ার করুন। একসাথে ভালো দিন গড়া সহজ।'), icon: LucideIcons.users)
-          else Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final x in friends) RowTile(x['name'], lead: Avatar(x['name'], ring: x['buddy'] == true),
-                sub: [t('Today ${x['todayScore']}', 'আজ ${n(x['todayScore'])}'), t('${x['streak']}-day streak', 'টানা ${n(x['streak'])} দিন'), if (x['buddy'] == true) t('Buddy', 'বাডি')].join(' · '),
-                trail: CircleBtn(LucideIcons.ellipsis, onTap: () async {
-                  if (await confirm(context, t('Remove friend?', 'বন্ধু সরাবেন?'), t('You can add them again with their code.', 'কোড দিয়ে আবার যোগ করা যাবে।'), t('Remove', 'সরান'), danger: true)) { await ref.api.delete('/friends/${x['id']}'); reload(); }
-                })),
-          ])),
-          if (outgoing.isNotEmpty) Tx(t('Waiting for ${outgoing.map((x) => x['name']).join(', ')}', '${outgoing.map((x) => x['name']).join(', ')}-এর উত্তরের অপেক্ষা'), (ty) => ty.caption, color: ds.text2),
-        ]);
-      });
-}
-
 Future<void> _invite(BuildContext context, WidgetRef ref) async {
   try {
     final r = await ref.api.get('/invite') as Map;
@@ -220,11 +175,31 @@ class _CircleState extends ConsumerState<CircleScreen> {
         final blocks = (c['plan']?['blocks'] as List?) ?? const [];
         final mine = c['myTasks'] as List;
         Future<void> reload() => ref.refresh(getProvider(path).future);
-        final tabs = [t('Today', 'আজ'), t('Plan', 'প্ল্যান'), t('Chat', 'চ্যাট'), t('Log', 'লগ')];
+        final tabs = [t('Leaderboard', 'লিডারবোর্ড'), t('Discussion', 'আলোচনা'), t('Members', 'সদস্য')];
+        final me = ref.watch(authProvider).firstName;
+        final ranked = [...board]..sort((a, b) => num0(b['today']).compareTo(num0(a['today'])));
         final body = switch (tab) {
-          1 => _plan(blocks, lead, c),
-          2 => [_Chat(circleId: widget.id)],
-          3 => [Load('$path/log?days=14', (rows) {
+          0 => [
+              Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)), child: Column(children: [
+                for (final (i, m) in ranked.indexed) Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  decoration: BoxDecoration(color: m['me'] == true ? ds.primarySoft : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                  child: Row(children: [
+                    if (c['showRanks'] == true) ...[
+                      Container(width: 28, height: 28, alignment: Alignment.center, decoration: BoxDecoration(color: i == 0 ? const Color(0xFFFF8A3D) : ds.muted, shape: BoxShape.circle),
+                          child: Tx(n(i + 1), (ty) => ty.caption, color: i == 0 ? Colors.white : ds.text2)),
+                      gap12,
+                    ],
+                    Avatar(m['name'], size: 40), gap12,
+                    Expanded(child: Tx(m['me'] == true ? t('$me (you)', '$me (আপনি)') : m['name'], (ty) => ty.titleS, color: m['me'] == true ? ds.brand : ds.text, max: 1)),
+                    Tx('${n(m['today'])}%', (ty) => ty.label, color: m['me'] == true ? ds.brand : ds.text),
+                  ]),
+                ),
+              ])),
+              Btn(t('Go to the discussion', 'আলোচনায় যান'), onTap: () => setState(() => tab = 1)),
+            ],
+          1 => [_Chat(circleId: widget.id)],
+          99 => [Load('$path/log?days=14', (rows) {
               final l = rows as List;
               return Column(children: [
                 Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -238,6 +213,7 @@ class _CircleState extends ConsumerState<CircleScreen> {
             }, bare: true)],
           _ => [
               if ((c['pinned'] ?? '').toString().isNotEmpty) NoteCard(t('Pinned', 'পিন করা'), c['pinned'], icon: LucideIcons.pin),
+              ..._plan(blocks, lead, c),
               // 2.13: blocks changed for this person's health profile ("adjusted for you").
               for (final a in ((board.firstWhere((x) => x['me'] == true, orElse: () => const {})['adjusted'] as List?) ?? const []))
                 NoteCard(t('Adjusted for you', 'আপনার জন্য বদলানো'), '${lx((blocks.where((x) => x['id'] == a['block']).firstOrNull ?? const {})['title'])}: ${lx(a['note'])}', icon: LucideIcons.heartPulse),
@@ -277,16 +253,23 @@ class _CircleState extends ConsumerState<CircleScreen> {
               Tx(t('Nudges are kind reminders. Everyone can send three a day. One buddy per circle; you can change once a week. Tap a member for more.', 'মনে করানো মানে সদয় স্মরণ। প্রত্যেকে দিনে তিনটি পাঠাতে পারেন। প্রতি সার্কেলে একজন বাডি; সপ্তাহে একবার বদলানো যায়। আরও দেখতে সদস্যে ট্যাপ করুন।'), (ty) => ty.caption, color: ds.text2),
             ],
         };
-        return Screen(back: true, title: '${c['emoji']} ${c['name']}', actionIcon: LucideIcons.ellipsis, onAction: () => _menu(context, c, lead), onRefresh: reload, children: [
-          Box(color: ds.primarySoft, child: Row(children: [
-            ScoreRing((c['avg'] as num).round(), size: 72, label: t('Group', 'দল')), gap16,
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Tx(t('${board.length} members · code ${c['code']}', '${n(board.length)} জন · কোড ${c['code']}'), (ty) => ty.label), gap4,
-              Tx(t('Goal: ${c['target']?['value'] ?? 70} average for ${c['target']?['days'] ?? 21} days', 'লক্ষ্য: ${n(c['target']?['days'] ?? 21)} দিন গড় ${n(c['target']?['value'] ?? 70)}'), (ty) => ty.caption, color: ds.text2), gap8,
-              Btn(t('Invite', 'আমন্ত্রণ'), kind: BtnKind.secondary, wide: false, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'CIRCLE', {'circle': c['name'], 'code': c['code']}, t('Join my circle "${c['name']}" on DayScore. Code: ${c['code']}', 'DayScore-এ আমার সার্কেল "${c['name']}"-এ যোগ দাও। কোড: ${c['code']}'))),
-            ])),
-          ])),
-          Chips(tabs, isOn: (i) => i == tab, onTap: (i) => setState(() => tab = i)),
+        final days = num0((c['target'] as Map?)?['days']).toInt();
+        final day = days == 0 ? 0 : (DateTime.now().difference(DateTime.parse(c['createdAt'])).inDays + 1).clamp(1, days);
+        final full = board.where((m) => m['full'] == true).length;
+        return Screen(back: true, title: c['name'], actionIcon: LucideIcons.ellipsis, onAction: () => _menu(context, c, lead), onRefresh: reload, children: [
+          Container(padding: const EdgeInsets.fromLTRB(20, 18, 8, 18), decoration: BoxDecoration(borderRadius: BorderRadius.circular(24),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [ds.primary, Color.lerp(ds.primary, Colors.white, .22)!])),
+              child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(days > 0 ? t('Day $day/$days', 'দিন ${n(day)}/${n(days)}') : t('Group ${c['avg']}% today', 'আজ দল ${n(c['avg'])}%'), (ty) => ty.caption, color: Colors.white.withValues(alpha: .85)),
+                  gap4,
+                  Tx(t('$full/${board.length} finished everything today', 'আজ ${n(full)}/${n(board.length)} জন সব কাজ শেষ করেছেন'), (ty) => ty.titleL, color: Colors.white),
+                  gap12,
+                  ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: board.isEmpty ? 0 : full / board.length, minHeight: 8, color: Colors.white, backgroundColor: Colors.white.withValues(alpha: .3))),
+                ])),
+                const Companion(mood: 'joy', size: 104),
+              ])),
+          SoftTabs(tabs, index: tab, onChanged: (i) => setState(() => tab = i)),
           ...body,
         ]);
       });
@@ -356,6 +339,8 @@ class _CircleState extends ConsumerState<CircleScreen> {
           }
           if (context.mounted && await attempt(context, () => ref.api.post('$path/light', {'on': on, 'until': ?until}))) ref.reload([path, '/home']);
         }),
+        RowTile(t('Invite · code ${c['code']}', 'আমন্ত্রণ · কোড ${c['code']}'), icon: LucideIcons.share2, onTap: () { Navigator.pop(s); shareCard(context, ref, 'CIRCLE', {'circle': c['name'], 'code': c['code']}, t('Join my circle "${c['name']}" on DayScore. Code: ${c['code']}', 'DayScore-এ আমার সার্কেল "${c['name']}"-এ যোগ দাও। কোড: ${c['code']}')); }),
+        RowTile(t('Group log', 'গ্রুপের লগ'), icon: LucideIcons.chartColumn, toneIndex: 1, onTap: () { Navigator.pop(s); setState(() => tab = 99); }),
         RowTile(t('Circle leaderboard', 'সার্কেল লিডারবোর্ড'), icon: LucideIcons.trophy, toneIndex: 2, onTap: () { Navigator.pop(s); context.push('/leaderboard?scope=CIRCLE&circleId=${widget.id}'); }),
         if (c['buddyId'] != null) RowTile(t('End buddy pairing', 'বাডি জুটি শেষ করুন'), icon: LucideIcons.userMinus, toneIndex: 3, onTap: () async { Navigator.pop(s); await attempt(context, () => ref.api.post('$path/buddy', {'userId': null})); ref.reload([path]); }),
         RowTile(t('Leave circle', 'সার্কেল ছাড়ুন'), icon: LucideIcons.logOut, onTap: () async {

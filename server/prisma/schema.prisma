@@ -3047,3 +3047,57 @@ model TaskProgress {
   @@id([userTaskId, date])
   @@index([userId, date])
 }
+
+// ---- Community (redesign Figma 49–55): posts seen only by friends or one circle, likes, comments, 1:1 chat -------------
+
+model Post {
+  id         String   @id @default(cuid())
+  userId     String
+  body       String   @default("")
+  /// FRIENDS (the author's accepted friends) or CIRCLE (members of circleId). Never public.
+  audience   String   @default("FRIENDS")
+  circleId   String?
+  /// Attached share card: { score, streak, line } — the only way health or money data appears in a post.
+  card       Json?
+  photoMime  String?
+  photo      Bytes?
+  status     String   @default("VISIBLE")
+  reportedBy String[] @default([])
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([circleId, createdAt])
+}
+
+model PostLike {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
+}
+
+model PostComment {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+}
+
+model DirectMessage {
+  id        String    @id @default(cuid())
+  fromId    String
+  toId      String
+  body      String    @default("")
+  /// TEXT or CARD (today's score card)
+  kind      String    @default("TEXT")
+  card      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([fromId, toId, createdAt])
+  @@index([toId, readAt])
+}

@@ -39,6 +39,7 @@ import '../screens/faith_learn.dart';
 import '../screens/diet.dart';
 import '../screens/life2.dart';
 import '../screens/review.dart';
+import '../screens/community.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -52,7 +53,7 @@ int tabFor(String loc) {
   if (p(['/plan', '/programs', '/fitness', '/workouts', '/exercise', '/exercises', '/food', '/diet', '/water', '/focus', '/meal-plan', '/study', '/sleep', '/routines', '/milestones',
       '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine'])) { return 1; }
   if (p(['/companion', '/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book',
-      '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
+      '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/chat', '/community', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
   if (p(['/report', '/score', '/history', '/review', '/goals', '/insights', '/progress', '/achievements', '/health/log'])) { return 3; }
   if (p(['/profile', '/me', '/finance', '/money', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/notes', '/todos', '/todo', '/notification-settings', '/soon',
       '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/family', '/kids', '/teen', '/health',
@@ -130,7 +131,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/score', (_) => const ScoreScreen()),
           GoRoute(path: '/insights', redirect: (_, _) => '/report'),
           inner('/programs', (_) => const ProgramsScreen()),
-          inner('/circles', (_) => const CirclesScreen(tab: true)),
+          inner('/circles', (_) => const GroupsScreen()),
+          inner('/community', (_) => const CommunityScreen()),
+          inner('/chats', (_) => const ChatsScreen()),
           inner('/faith', (_) => const FaithScreen()),
           // Home area
           inner('/history', (_) => const HistoryScreen()),
@@ -300,6 +303,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/sleep', (_) => const SleepScreen()),
       full('/bad-day', (_) => const BadDayScreen()),
       full('/review/week', (_) => const WeekReviewScreen()),
+      full('/community/new', (_) => const NewPostScreen()),
+      full('/chat/:id', (s) => ConversationScreen(id: s.pathParameters['id']!)),
       full('/finance/bill', (s) => BillEditScreen(id: q(s, 'id'))),
       full('/finance/budget-setup', (_) => const BudgetSetupScreen()),
       full('/finance/shopping', (_) => const ShoppingScreen()),

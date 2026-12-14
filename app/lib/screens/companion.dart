@@ -126,8 +126,9 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
   void _more(BuildContext context) => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
         RowTile(t('Your companion', 'আপনার সঙ্গী'), icon: LucideIcons.smile, chev: true, onTap: () { Navigator.pop(c); context.push('/companion/profile'); }),
         if (ref.routeShown('/faith')) RowTile(t('Faith', 'ধর্ম'), icon: LucideIcons.moonStar, chev: true, onTap: () { Navigator.pop(c); context.push('/faith'); }),
-        if (ref.routeShown('/feed')) RowTile(t('Friends’ feed', 'বন্ধুদের ফিড'), icon: LucideIcons.newspaper, chev: true, onTap: () { Navigator.pop(c); context.push('/feed'); }),
-        if (ref.routeShown('/circles')) RowTile(t('Circles', 'সার্কেল'), icon: LucideIcons.usersRound, chev: true, onTap: () { Navigator.pop(c); context.push('/circles'); }),
+        if (ref.routeShown('/community')) RowTile(t('Community', 'কমিউনিটি'), icon: LucideIcons.newspaper, chev: true, onTap: () { Navigator.pop(c); context.push('/community'); }),
+        if (ref.routeShown('/chats')) RowTile(t('Chats', 'চ্যাট'), icon: LucideIcons.messagesSquare, chev: true, onTap: () { Navigator.pop(c); context.push('/chats'); }),
+        if (ref.routeShown('/circles')) RowTile(t('Groups', 'গ্রুপ'), icon: LucideIcons.usersRound, chev: true, onTap: () { Navigator.pop(c); context.push('/circles'); }),
         if (ref.routeShown('/friends')) RowTile(t('Friends', 'বন্ধুরা'), icon: LucideIcons.users, chev: true, onTap: () { Navigator.pop(c); context.push('/friends'); }),
       ]), title: t('More', 'আরও'));
 }
