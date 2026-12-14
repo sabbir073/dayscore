@@ -1,6 +1,10 @@
 import { buildRoadmap, defaultPacking } from '../api-tours';
 /** Redesign demo data (Figma 49–55): a few friend and circle posts, likes, comments and 1:1 messages for the demo user. Runs once. */
 export async function redesignDemo(db: any, demoId: string) {
+  // Figma P09: the admin raises 'latest' (and 'min' to force) in the Control Center config to ask phones to update.
+  if (!(await db.appConfig.findUnique({ where: { key: 'app.version' } }))) {
+    await db.appConfig.create({ data: { key: 'app.version', value: { latest: '1.4.2', min: '1.0.0', url: 'https://play.google.com/store/apps/details?id=app.dayscore', note: { en: '', bn: '' } } } });
+  }
   await redesignMoney(db, demoId);
   await redesignUtil(db, demoId);
   await redesignTours(db, demoId);

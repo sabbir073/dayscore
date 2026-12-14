@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../ui/kit.dart';
+import '../ui/popups.dart';
 
 /// Figma brand background: the general purple gradient used before sign-in (no faith is known yet).
 class BrandPage extends StatelessWidget {
@@ -266,6 +267,16 @@ class _SignInState extends ConsumerState<SignInScreen> {
   final email = TextEditingController(), pass = TextEditingController();
   bool busy = false, hide = true;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    // Figma P10: the server ended the session, so say why before asking to sign in.
+    if (sessionExpired) {
+      sessionExpired = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) signInAgainDialog(context); });
+    }
+  }
 
   Future<void> go() async {
     if (email.text.trim().isEmpty || pass.text.isEmpty) return setState(() => error = t('Enter your email and password.', 'ইমেইল ও পাসওয়ার্ড লিখুন।'));

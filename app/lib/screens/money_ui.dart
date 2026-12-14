@@ -304,7 +304,7 @@ class _TxState extends ConsumerState<TransactionsScreen> {
             for (final (i, l) in [t('All', 'সব'), t('Expense', 'খরচ'), t('Income', 'আয়')].indexed) Padding(padding: const EdgeInsets.only(right: 8), child: Pill(l, selected: filter == i, onTap: () => setState(() => filter = i))),
             Pill(monthName(month.month), icon: LucideIcons.chevronDown, onTap: pickMonth),
           ])),
-          if (list.isEmpty) Empty(t('Nothing here yet', 'এখানে এখনো কিছু নেই'), t('Your notes of spending and income show here.', 'আপনার আয়-ব্যয়ের হিসাব এখানে দেখা যাবে।'), icon: LucideIcons.wallet),
+          if (list.isEmpty) Empty(t('No transactions yet', 'এখনো কোনো লেনদেন নেই'), t('Note your first expense and start keeping track.', 'প্রথম খরচটা লিখে ফেলুন — হিসাব রাখা শুরু হোক।'), icon: LucideIcons.wallet, action: t('Note an expense', 'খরচ লিখুন'), onAction: () => context.push('/finance/add?type=EXPENSE')),
           for (final g in groups.entries) () {
             final net = g.value.fold<num>(0, (a, x) => a + (x['type'] == 'INCOME' ? num0(x['amount']) : x['type'] == 'EXPENSE' ? -num0(x['amount']) : 0));
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -611,7 +611,7 @@ class SavingsScreen extends ConsumerWidget {
               Tx(t('This month +${taka(s['savedThisMonth'] ?? 0)}', 'এ মাসে +${taka(s['savedThisMonth'] ?? 0)}'), (ty) => ty.caption, color: Colors.white),
             ])),
           ])),
-          if (goals.isEmpty) Empty(t('No goals yet', 'এখনো কোনো লক্ষ্য নেই'), t('A small goal makes saving easier.', 'ছোট একটি লক্ষ্য সঞ্চয়কে সহজ করে।'), icon: LucideIcons.piggyBank),
+          if (goals.isEmpty) Empty(t('No savings goal', 'কোনো সঞ্চয়ের লক্ষ্য নেই'), t('Eid, a tour or an emergency fund. Start with one goal.', 'ঈদ, ট্যুর বা জরুরি ফান্ড — একটা লক্ষ্য দিয়ে শুরু করুন।'), icon: LucideIcons.piggyBank),
           for (final (i, g) in goals.indexed) () {
             final c = colors[i % 3];
             final pct = (g['percent'] as num).clamp(0, 100);

@@ -11,7 +11,7 @@ import 'i18n.dart';
 const apiBase = String.fromEnvironment('API_URL', defaultValue: 'https://dayscore-api.gamesyap.com/v1');
 
 /// Sent with every request so the Control Center can target platforms and app versions.
-const appVersion = '1.3.0';
+const appVersion = '1.4.2';
 String get appPlatform => kIsWeb ? 'web' : defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
 
 /// Address of a picture served by the backend (photos and illustrations are not bundled, to keep the app small).

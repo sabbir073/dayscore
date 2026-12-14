@@ -1,5 +1,6 @@
 // Figma 65–76: todo, notes, reminders, life survey, settings, notification settings, language & theme,
 // privacy & data, notifications inbox, help, about.
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import 'community.dart' show ago;
 import 'life.dart' show today;
 import 'money_ui.dart' show IconDot;
 import 'privacy.dart' show syncAppleHealth;
+import '../ui/popups.dart';
 
 const _orange = Color(0xFFFF8A3D);
 const _teal = Color(0xFF2DB59D);
@@ -171,7 +173,7 @@ class _TodosState extends ConsumerState<TodosScreen> {
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
             for (final (i, l) in [t('Today', 'আজ'), t('Coming up', 'আসছে'), t('All', 'সব'), t('Done', 'শেষ')].indexed) Padding(padding: const EdgeInsets.only(right: 8), child: Pill(l, selected: tab == i, onTap: () => setState(() => tab = i))),
           ])),
-          if (list.isEmpty) Empty(t('Nothing here', 'এখানে কিছু নেই'), t('Add small one-off things below.', 'নিচে ছোট এককালীন কাজ যোগ করুন।'), icon: LucideIcons.listTodo),
+          if (list.isEmpty) Empty(t('All done!', 'সব কাজ শেষ!'), t('Today’s to-do list is empty. Take a little rest.', 'আজকের টুডু তালিকা খালি। একটু বিশ্রাম নিন।'), icon: LucideIcons.listTodo, mood: 'joy'),
           if (urgent.isNotEmpty) Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_cap(context, t('Urgent', 'জরুরি'), color: Ds.danger), gap8, for (final x in urgent) row(x)]),
           if (rest.isNotEmpty) Column(crossAxisAlignment: CrossAxisAlignment.start, children: [if (urgent.isNotEmpty) _cap(context, t('General', 'সাধারণ')), if (urgent.isNotEmpty) gap8, for (final x in rest) row(x)]),
         ]);
@@ -221,7 +223,7 @@ class _NotesState extends ConsumerState<NotesScreen> {
             CircleBtn(searching ? LucideIcons.x : LucideIcons.search, size: 40, onTap: () => setState(() { searching = !searching; if (!searching) q.clear(); })),
           ]),
           if (searching) Field(t('Search', 'খুঁজুন'), q, autofocus: true, hint: t('Search notes', 'নোট খুঁজুন'), onChanged: (_) => setState(() {})),
-          if (list.isEmpty) Empty(t('No notes yet', 'এখনো কোনো নোট নেই'), t('Thoughts, lists and small wins live here.', 'ভাবনা, তালিকা আর ছোট ছোট সাফল্য এখানে থাকে।'), icon: LucideIcons.stickyNote)
+          if (list.isEmpty) Empty(t('No notes', 'কোনো নোট নেই'), t('Ideas, recipes or anything on your mind. Write it down.', 'মাথায় আসা কথা, রেসিপি বা আইডিয়া — লিখে রাখুন।'), icon: LucideIcons.stickyNote, action: t('Write a note', 'নোট লিখুন'), onAction: () => context.push('/note'))
           else Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Column(children: left)), gap12, Expanded(child: Column(children: right))]),
         ]);
       });
@@ -487,7 +489,7 @@ class SettingsScreen extends ConsumerWidget {
         SetRow(t('About DayScore', 'DayScore সম্পর্কে'), LucideIcons.info, onTap: () => context.push('/about')),
       ]),
       Center(child: TextButton.icon(onPressed: () async {
-        if (await confirm(context, t('Sign out?', 'লগ আউট করবেন?'), t('Your data stays safe in your account.', 'আপনার তথ্য অ্যাকাউন্টে নিরাপদ থাকবে।'), t('Log out', 'লগ আউট'))) ref.read(authProvider.notifier).signOut();
+        if (await confirm(context, t('Log out?', 'লগআউট করবেন?'), t('All your data stays safe. You can sign in again with your phone number or email.', 'আপনার সব ডেটা নিরাপদ থেকে যাবে। ফোন নম্বর বা ইমেইল দিয়ে আবার ঢুকতে পারবেন।'), t('Log out', 'লগআউট'), danger: true, icon: LucideIcons.logOut)) ref.read(authProvider.notifier).signOut();
       }, icon: const Icon(LucideIcons.logOut, size: 18, color: _orange), label: Tx(t('Log out', 'লগ আউট'), (ty) => ty.button, color: _orange))),
     ]);
   }
@@ -511,7 +513,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
     final quiet = s['quiet'] != false;
     final maxDay = (s['nMaxPerDay'] as num?)?.toInt() ?? 10;
     return Screen(back: true, title: t('Notifications', 'নোটিফিকেশন'), children: [
-      _group([SetRow(t('All notifications', 'সব নোটিফিকেশন'), LucideIcons.bell, sub: t('Off means nothing comes', 'বন্ধ করলে কিছুই আসবে না'), sw: all, onSw: (v) => ref.setSetting('reminders', v))]),
+      _group([SetRow(t('All notifications', 'সব নোটিফিকেশন'), LucideIcons.bell, sub: t('Off means nothing comes', 'বন্ধ করলে কিছুই আসবে না'), sw: all, onSw: (v) async { ref.setSetting('reminders', v); if (v && !kIsWeb) await ensureNotifications(context); })]),
       _cap(context, t('By module', 'মডিউল অনুযায়ী')),
       _group([for (final x in items) SetRow(x.$3, x.$2, sw: all && (s[x.$1] ?? x.$4) == true, onSw: all ? (v) => ref.setSetting(x.$1, v) : null)]),
       _cap(context, t('Quiet time', 'নিরব সময়')),
@@ -662,7 +664,7 @@ class PrivacyDataScreen extends ConsumerWidget {
         SetRow(t('Personalised tips', 'পরামর্শ সাজাতে তথ্য ব্যবহার'), LucideIcons.heart, sw: s['personalise'] != false, onSw: (v) => ref.setSetting('personalise', v)),
       ]),
       Center(child: TextButton.icon(onPressed: () async {
-        if (!await confirm(context, t('Delete your account?', 'অ্যাকাউন্ট মুছবেন?'), t('You will be signed out now. Your account and all data are removed after 30 days; sign in before then to cancel.', 'এখনই সাইন আউট হবেন। ৩০ দিন পর অ্যাকাউন্ট ও সব তথ্য মুছে যাবে; বাতিল করতে তার আগে সাইন ইন করুন।'), t('Delete', 'মুছুন'), danger: true)) return;
+        if (!await confirm(context, t('Delete your account for good?', 'অ্যাকাউন্ট চিরতরে মুছবেন?'), t('Sign in again within 30 days to cancel. After that all data is deleted.', '৩০ দিনের মধ্যে আবার লগইন করলে মোছা বাতিল হবে। তারপর সব ডেটা মুছে যাবে।'), t('Delete account', 'অ্যাকাউন্ট মুছুন'), danger: true, icon: LucideIcons.triangleAlert)) return;
         if (!context.mounted) return;
         if (await attempt(context, () => ref.api.delete('/me'))) ref.read(authProvider.notifier).signOut();
       }, icon: const Icon(LucideIcons.trash2, size: 18, color: _orange), label: Tx(t('Delete account', 'অ্যাকাউন্ট মুছে ফেলুন'), (ty) => ty.button, color: _orange))),
@@ -698,7 +700,7 @@ class InboxScreen extends ConsumerWidget {
           return isNew ? Box(onTap: () => open(x), child: w) : Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: w);
         }
         return Screen(back: true, title: t('Notifications', 'নোটিফিকেশন'), actionIcon: LucideIcons.slidersHorizontal, onAction: () => context.push('/notification-settings'), children: [
-          if (list.isEmpty) Empty(t('All quiet', 'সব শান্ত'), t('Reminders and gentle nudges will show up here.', 'রিমাইন্ডার ও ছোট ছোট বার্তা এখানে দেখা যাবে।'), icon: LucideIcons.bell),
+          if (list.isEmpty) Empty(t('All caught up', 'সব পড়া হয়ে গেছে'), t('We will let you know here when something new comes.', 'নতুন কিছু এলে এখানে জানিয়ে দেব।'), icon: LucideIcons.bell),
           if (unread.isNotEmpty) Row(children: [
             Expanded(child: _cap(context, t('New', 'নতুন'))),
             InkWell(onTap: () async { await attempt(context, () => ref.api.post('/notifications/read', {})); ref.reload(['/notifications', '/home']); },
@@ -778,7 +780,7 @@ class _HelpState extends ConsumerState<HelpScreen> {
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
-  static const version = '1.4.2';
+  static const version = appVersion;
 
   void _doc(BuildContext context, String title, String body) => sheet(context, title: title, (c) => Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Tx(body, (ty) => ty.bodyM), gap16, Btn(t('Close', 'বন্ধ'), onTap: () => Navigator.pop(c)),

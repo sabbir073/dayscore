@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
 
 import 'kit.dart';
+import 'popups.dart';
 
 // Phase 3 M38 media: photo proof for a task, a 10-second voice praise, playback of private bytes, and a Bangla voice.
 
@@ -20,7 +21,7 @@ Future<String?> photoProof(BuildContext context, WidgetRef ref, String uploadPat
         Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)),
       ]));
   if (src == null) return null;
-  final f = await ImagePicker().pickImage(source: src, maxWidth: 1024, maxHeight: 1024, imageQuality: 60);
+  final f = await pickPhoto(context, src, size: 1024, quality: 60);
   if (f == null) return null;
   final bytes = await f.readAsBytes();
   final mime = f.mimeType ?? (f.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');

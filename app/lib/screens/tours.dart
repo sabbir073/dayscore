@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../ui/kit.dart';
 import 'finance.dart' show askText;
+import '../ui/popups.dart';
 
 /// Refreshes the tour lists (and one tour's pages when [id] is given).
 void reloadTours(WidgetRef ref, [String? id]) => ref.reload(['/tours/home', '/tours/memories/all', if (id != null) ...['/tours/$id', '/tours/$id/fund', '/tours/$id/split']]);
@@ -1249,7 +1250,7 @@ class _TourPaymentState extends ConsumerState<TourPaymentScreen> {
   }
 
   Future<void> _proof() async {
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1280, maxHeight: 1280, imageQuality: 70);
+    final f = await pickPhoto(context, ImageSource.gallery, size: 1280, quality: 70);
     if (f == null) return;
     final b = await f.readAsBytes();
     setState(() { proof = b; proofName = f.name; proofMime = f.mimeType ?? (f.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'); });
@@ -1485,7 +1486,7 @@ class TourAlbumScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => TourTheme(Builder(builder: (context) => Load('/tours/$id/photos', (rows) {
         final list = rows as List;
         Future<void> add() async {
-          final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 72);
+          final f = await pickPhoto(context, ImageSource.gallery, size: 1600, quality: 72);
           if (f == null) return;
           final b = await f.readAsBytes();
           if (!context.mounted) return;

@@ -2,6 +2,7 @@ import '../core/router.dart';
 import '../core/steps.dart';
 import '../ui/kit.dart';
 import 'smsimport.dart';
+import '../ui/popups.dart';
 
 /// Bottom tab bar on phones, side rail on tablets, with the offline notice on top.
 class AppShell extends ConsumerWidget {
@@ -15,6 +16,9 @@ class AppShell extends ConsumerWidget {
     final ds = context.ds;
     final steps = ref.read(stepCounterProvider);
     Future.microtask(steps.start);
+    // Figma P09: a newer version set by the admin (AppConfig 'app.version') asks once per launch.
+    final cfg = ref.watch(configProvider).value;
+    if (cfg != null) Future.microtask(() { if (context.mounted) checkAppUpdate(context, cfg); });
     // Owner 2026-12-14: the Figma tabs on the Figma bar (PRD Part C.1): Home, Plan, Companion, Report, Profile.
     final paths = ['/home', '/plan', '/companion', '/report', '/profile'];
     final active = tabFor(location);

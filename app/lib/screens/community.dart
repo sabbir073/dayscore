@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../ui/kit.dart';
 import '../ui/more.dart';
 import 'companion.dart' show companionName;
+import '../ui/popups.dart';
 
 const _teal = Color(0xFF2DB59D);
 const _orange = Color(0xFFFF8A3D);
@@ -90,7 +91,7 @@ class _CommunityState extends ConsumerState<CommunityScreen> {
         for (var p = 0; p < pages; p++) Load('/feed?tab=${tabs[tab]}&page=$p', bare: true, (r) {
           final items = (r['items'] as List).cast<Map>();
           if (p == 0 && items.isEmpty) {
-            return Empty(t('Nothing here yet', 'এখানে এখনো কিছু নেই'), tab == 1 ? t('Posts in your circles show up here.', 'আপনার গ্রুপের পোস্ট এখানে দেখা যাবে।') : t('Share a small win. Only your friends see it.', 'ছোট একটা সাফল্য শেয়ার করুন। শুধু বন্ধুরা দেখবে।'), icon: LucideIcons.users);
+            return Empty(t('The feed is still empty', 'ফিড এখনো ফাঁকা'), tab == 1 ? t('Posts in your circles show up here.', 'আপনার গ্রুপের পোস্ট এখানে দেখা যাবে।') : t('Add friends or a group and their posts come here.', 'বন্ধু বা গ্রুপ যোগ করলে তাদের পোস্ট এখানে আসবে।'), icon: LucideIcons.users);
           }
           return Column(children: [
             for (final x in items) Padding(padding: const EdgeInsets.only(bottom: 16), child: PostCard(x, onChanged: () => ref.invalidate(getProvider('/feed?tab=${tabs[tab]}&page=$p')))),
@@ -213,7 +214,7 @@ class _NewPostState extends ConsumerState<NewPostScreen> {
   String? mime;
 
   Future<void> _pick(ImageSource src) async {
-    final f = await ImagePicker().pickImage(source: src, maxWidth: 1280, maxHeight: 1280, imageQuality: 65);
+    final f = await pickPhoto(context, src, size: 1280, quality: 65);
     if (f == null) return;
     final b = await f.readAsBytes();
     setState(() { photo = b; mime = f.mimeType ?? (f.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'); });
@@ -358,7 +359,7 @@ class _FriendsState extends ConsumerState<FriendsScreen> {
             ])),
           ])),
           Tx(t('Everyone (${friends.length})', 'সবাই (${n(friends.length)})'), (ty) => ty.titleL),
-          if (friends.isEmpty) Empty(t('No friends yet', 'এখনো কোনো বন্ধু নেই'), t('Tap + to share your code. Good days are easier together.', '+ চেপে কোড শেয়ার করুন। একসাথে ভালো দিন গড়া সহজ।'), icon: LucideIcons.users)
+          if (friends.isEmpty) Empty(t('No friends yet', 'এখনো কোনো বন্ধু নেই'), t('Add friends and build good habits together.', 'বন্ধুদের যোগ করে একসাথে ভালো অভ্যাস গড়ুন।'), icon: LucideIcons.users)
           else Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)), child: Column(children: [
             for (final x in friends) InkWell(onTap: () => context.push('/chat/${x['id']}'), onLongPress: () async {
               if (await confirm(context, t('Remove friend?', 'বন্ধু সরাবেন?'), t('You can add them again with their code.', 'কোড দিয়ে আবার যোগ করা যাবে।'), t('Remove', 'সরান'), danger: true)) { await ref.api.delete('/friends/${x['id']}'); reload(); }
@@ -469,7 +470,7 @@ class ChatsScreen extends ConsumerWidget {
                   Tx(t('Ask anything, any time', 'যেকোনো সময় যেকোনো কিছু'), (ty) => ty.caption, color: ds.text2),
                 ])),
               ])))),
-          if (list.isEmpty) Empty(t('No chats yet', 'এখনো কোনো চ্যাট নেই'), t('Start one with a friend.', 'একজন বন্ধুর সাথে শুরু করুন।'), icon: LucideIcons.messageCircle)
+          if (list.isEmpty) Empty(t('No chats', 'কোনো চ্যাট নেই'), t('Message a friend to start. Your companion is always here too!', 'বন্ধুকে মেসেজ দিয়ে কথা শুরু করুন। সঙ্গী তো সবসময় আছেই!'), icon: LucideIcons.messageCircle)
           else Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)), child: Column(children: [
             for (final c in list) InkWell(onTap: () => context.push(c['kind'] == 'DM' ? '/chat/${c['id']}' : '/circles/${c['id']}').then((_) => ref.invalidate(getProvider('/chats'))),
                 child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [

@@ -708,7 +708,33 @@ class Load extends ConsumerWidget {
       return bare ? body : Scaffold(backgroundColor: context.ds.canvas, body: SafeArea(child: body));
     }
     final spin = Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: context.ds.accent)));
-    return bare ? Padding(padding: const EdgeInsets.all(32), child: spin) : Scaffold(backgroundColor: context.ds.canvas, body: spin);
+    return bare ? Padding(padding: const EdgeInsets.all(32), child: spin) : Scaffold(backgroundColor: context.ds.canvas, body: const SafeArea(child: Skeleton()));
+  }
+}
+
+/// Figma S03: soft placeholder blocks while a page loads (a big card, a label, four tiles, list rows), gently pulsing.
+class Skeleton extends StatefulWidget {
+  const Skeleton({super.key});
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    Widget b(double h, {double? w, double r = 16}) => Container(height: h, width: w, decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(r)));
+    return Semantics(label: t('Loading', 'লোড হচ্ছে'), child: FadeTransition(opacity: Tween(begin: .55, end: 1.0).animate(_c), child: ListView(
+      physics: const NeverScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 56, 16, 16), children: [
+        b(200, r: 28), gap24, Align(alignment: Alignment.centerLeft, child: b(22, w: 190, r: 8)), gap16,
+        Row(children: [for (var i = 0; i < 4; i++) ...[if (i > 0) gap12, Expanded(child: b(92, r: 20))]]), gap24,
+        Align(alignment: Alignment.centerLeft, child: b(22, w: 160, r: 8)), gap16,
+        for (var i = 0; i < 4; i++) ...[b(56, r: 16), gap16],
+      ],
+    )));
   }
 }
 

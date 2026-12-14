@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../ui/kit.dart';
 import '../ui/more.dart';
+import '../ui/popups.dart';
 
 // Medicine assistant v2 (Phase 3 M34): pills left and refill reminders, the prescription vault (photo plus the medicines
 // the user types), a doctor-visit log with questions to ask, and a caregiver view. The app never suggests a dose.
@@ -248,7 +249,7 @@ class _PrescriptionState extends ConsumerState<PrescriptionScreen> {
           Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)), gap8,
         ]));
     if (src == null) return;
-    final f = await ImagePicker().pickImage(source: src, maxWidth: 1600, maxHeight: 1600, imageQuality: 70);
+    final f = await pickPhoto(context, src, size: 1600, quality: 70);
     if (f == null) return;
     final b = await f.readAsBytes();
     setState(() { shown = b; photo = {'mime': f.mimeType ?? (f.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'), 'data': base64Encode(b)}; });

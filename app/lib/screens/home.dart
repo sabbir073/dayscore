@@ -196,7 +196,7 @@ class _Home extends ConsumerWidget {
 
     final tasks = all.isEmpty
         ? Column(children: [
-            Empty(t('A quiet day is fine too', 'শান্ত একটি দিনও ভালো'), t('Add one small thing you want to do today, or pick a ready routine.', 'আজ করতে চান এমন একটি ছোট কাজ যোগ করুন, অথবা তৈরি রুটিন বেছে নিন।')),
+            Empty(t('Today’s list is still empty', 'আজকের তালিকা এখনো খালি'), t('Pick tasks from a routine, or write your own.', 'রুটিন থেকে কাজ বেছে নিন, অথবা নিজের কাজ লিখুন।'), mood: 'wave'),
             Btn(t('Add a task', 'কাজ যোগ করুন'), onTap: () => context.push('/task/new')), gap8,
             Btn(t('Browse routines', 'রুটিন দেখুন'), kind: BtnKind.secondary, onTap: () => context.go('/programs')),
           ])
@@ -338,7 +338,8 @@ class ScoreScreen extends ConsumerWidget {
           ])),
           Group([
             RowTile(t('Streak freezes left', 'ফ্রিজ দিন বাকি'), icon: LucideIcons.shield, sub: t('A missed day uses one, so the streak does not break', 'খারাপ দিনে ধারা ভাঙবে না'),
-                trailText: '${n(hist['freezesLeft'] ?? 0)}/${n(hist['freezes'] ?? 2)}'),
+                trailText: hist['frozenToday'] == true ? t('Resting today', 'আজ বিশ্রাম') : '${n(hist['freezesLeft'] ?? 0)}/${n(hist['freezes'] ?? 2)}',
+                onTap: hist['frozenToday'] == true || num0(hist['freezesLeft']) <= 0 ? null : () => useFreeze(context, ref, num0(hist['freezesLeft']).toInt())),
             RowTile(t('How the score works', 'স্কোর কীভাবে হিসাব হয়'), icon: LucideIcons.circleQuestionMark, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Tx(t('Each task has points. Your score is the points you finished out of the points planned for today. Rested tasks are left out, so a rest never hurts. Each month you get streak freezes that save your streak on a missed day.',
                   'প্রতিটি কাজের পয়েন্ট আছে। আজকের পরিকল্পিত পয়েন্টের মধ্যে যতটা শেষ করেছেন সেটাই স্কোর। বিশ্রামে রাখা কাজ বাদ যায়, তাই বিশ্রাম নিলে ক্ষতি হয় না। প্রতি মাসে কিছু ফ্রিজ দিন পান, কোনো দিন বাদ গেলে সেটা ধারা বাঁচায়।'), (ty) => ty.bodyM),
@@ -560,7 +561,20 @@ class _CloseDayState extends ConsumerState<CloseDayScreen> {
                 final ok = h['closed'] == true || await attempt(context, () async { await ref.api.post('/days/$date/close', {}); });
                 if (!context.mounted) return;
                 setState(() => busy = false);
-                if (ok) { ref.reload(['/home', '/days']); context.pop(); }
+                if (!ok) return;
+                ref.reload(['/home', '/days']);
+                // Figma P05: a great day gets a celebration with a share button.
+                if (sc.score >= 70 && h['closed'] != true) {
+                  final share = await showDialog<bool>(context: context, builder: (c) => AppDialog(celebrate: true,
+                    title: t('Great! Today’s score ${sc.score}', 'দারুণ! আজকের স্কোর ${n(sc.score)}'),
+                    body: streak > 1 ? t('A $streak-day streak is going. Tomorrow will be even better.', 'টানা ${n(streak)} দিনের ধারা চলছে। কাল আরও ভালো হবে।') : t('Tomorrow will be even better.', 'কাল আরও ভালো হবে।'),
+                    actions: [Btn(t('Share', 'শেয়ার করুন'), onTap: () => Navigator.pop(c, true)), Btn(t('OK', 'ঠিক আছে'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false))]));
+                  if (!context.mounted) return;
+                  if (share == true) await shareCard(context, ref, 'SCORE', {'score': sc.score, 'streak': streak}, t('My DayScore today: ${sc.score}', 'আজ আমার DayScore: ${n(sc.score)}'));
+                  if (context.mounted) context.pop();
+                  return;
+                }
+                context.pop();
               })),
             ])),
           );
@@ -737,5 +751,22 @@ class _MoodState extends ConsumerState<MoodScreen> {
         Tx(msg, (ty) => ty.bodyM),
       ])),
     ]);
+  }
+}
+
+/// Figma P02: rest today with a streak freeze.
+Future<void> useFreeze(BuildContext context, WidgetRef ref, int left) async {
+  final ok = await showDialog<bool>(context: context, builder: (c) => AppDialog(
+    icon: LucideIcons.snowflake, title: t('Use a freeze day today?', 'আজ ফ্রিজ দিন ব্যবহার করবেন?'),
+    body: t('Your streak will not break. ${left - 1} freeze day${left - 1 == 1 ? '' : 's'} left this month.', 'আপনার ধারা ভাঙবে না। এই মাসে আর ${n(left - 1)}টি ফ্রিজ দিন বাকি থাকবে।'),
+    actions: [
+      Btn(t('Use a freeze', 'ফ্রিজ ব্যবহার করুন'), onTap: () => Navigator.pop(c, true)),
+      Btn(t('No, keep it', 'না, থাক'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false)),
+    ],
+  ));
+  if (ok != true || !context.mounted) return;
+  if (await attempt(context, () => ref.api.post('/streak/freeze'))) {
+    ref.reload(['/days', '/home']);
+    if (context.mounted) toast(context, t('Rest today. Your streak is safe.', 'আজ বিশ্রাম নিন। ধারা নিরাপদ আছে।'), kind: ToastKind.success);
   }
 }

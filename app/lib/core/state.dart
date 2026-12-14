@@ -86,7 +86,7 @@ class AuthCtl extends Notifier<Auth> {
 
   @override
   Auth build() {
-    ref.read(apiProvider).onSignedOut = () => state = const Auth(ready: true);
+    ref.read(apiProvider).onSignedOut = () { sessionExpired = true; state = const Auth(ready: true); };
     ref.read(apiProvider).onKidEnded = () async { await _api.leaveKid(); state = const Auth(ready: true); };
     return const Auth();
   }
@@ -267,6 +267,9 @@ final authProvider = NotifierProvider<AuthCtl, Auth>(AuthCtl.new);
 final getProvider = FutureProvider.autoDispose.family<dynamic, String>((ref, path) => ref.watch(apiProvider).get(path));
 
 /// Public app settings from the backend: texts, limits, feature flags, plans and pick lists.
+/// Set when the server ends the session; the sign-in page then shows Figma P10 once.
+bool sessionExpired = false;
+
 final configProvider = FutureProvider<Map<String, dynamic>>((ref) async => (await ref.watch(apiProvider).get('/config', auth: false) as Map).cast<String, dynamic>());
 
 extension RefX on WidgetRef {

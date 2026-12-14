@@ -11,6 +11,15 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
   final input = TextEditingController();
   final scroll = ScrollController();
   List<Map<String, dynamic>>? messages;
+  /// Figma P06: today's free messages are used up.
+  Future<void> _limit() async {
+    final go = await showDialog<bool>(context: context, builder: (c) => AppDialog(
+      icon: LucideIcons.lock, title: t('Today’s $limit questions are done', 'আজকের ${n(limit)}টি প্রশ্ন শেষ'),
+      body: t('Let’s talk again tomorrow! Premium gives 100 messages a day.', 'কাল আবার কথা হবে! প্রিমিয়ামে দিনে ১০০ বার কথা বলা যায়।'),
+      actions: [Btn(t('See Premium', 'প্রিমিয়াম দেখুন'), onTap: () => Navigator.pop(c, true)), Btn(t('Talk tomorrow', 'কাল কথা হবে'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false))]));
+    if (go == true && mounted) context.push('/subscription');
+  }
+
   int left = 0, limit = 10;
   bool sending = false;
   String? error;
@@ -37,7 +46,7 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
   Future<void> send([String? preset]) async {
     final text = (preset ?? input.text).trim();
     if (text.isEmpty || sending) return;
-    if (left <= 0) { context.push('/companion/limit'); return; }
+    if (left <= 0) { _limit(); return; }
     input.clear();
     final reply = <String, dynamic>{'role': 'assistant', 'content': ''};
     setState(() { sending = true; messages = [...?messages, {'role': 'user', 'content': text}, reply]; });
@@ -47,7 +56,7 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
         if (!mounted) return;
         if (ev['limitReached'] == true) {
           setState(() { messages = messages!.sublist(0, messages!.length - 2); left = 0; });
-          context.push('/companion/limit');
+          _limit();
           break;
         }
         if (ev['delta'] != null) setState(() => reply['content'] = '${reply['content']}${ev['delta']}');

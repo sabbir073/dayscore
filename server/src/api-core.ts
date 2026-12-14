@@ -187,6 +187,19 @@ export class CoreController {
     return out;
   }
 
+  /** Figma P02: rest today with a streak freeze, so the streak does not break. Uses one of this month's freezes. */
+  @Feature('core.history') @Post('streak/freeze') async useFreeze(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const st = await this.days.stats(uid, today);
+    if (st.frozenToday) return st;
+    if (st.freezesLeft <= 0) throw new BadRequestException('No freeze days left this month');
+    const prof = await this.db.profile.findUnique({ where: { userId: uid }, select: { settings: true } });
+    const settings = { ...((prof?.settings as Record<string, unknown>) ?? {}) };
+    const list = ((settings.freezeDays as string[]) ?? []).filter((d) => d >= addDays(today, -62));
+    settings.freezeDays = [...list, today];
+    await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, settings: settings as object }, update: { settings: settings as object } });
+    return this.days.stats(uid, today);
+  }
   @Feature('core.history') @Get('days') async history(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
     const { today } = await this.days.ctx(uid);
     const end = to ?? today;

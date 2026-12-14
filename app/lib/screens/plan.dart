@@ -452,7 +452,7 @@ class _MyPlansState extends ConsumerState<_MyPlansTab> {
             for (final (i, l) in [t('All (${mine.length})', 'সব (${n(mine.length)})'), t('Active (${act.length})', 'চলমান (${n(act.length)})'), t('Paused (${paused.length})', 'বিরতি (${n(paused.length)})')].indexed)
               Pill(l, selected: filter == i, onTap: () => setState(() => filter = i)),
           ]),
-          if (shown.isEmpty) Empty(t('No plans here yet', 'এখানে এখনো কোনো প্ল্যান নেই'), t('Start a program or build your own.', 'একটি প্রোগ্রাম শুরু করুন বা নিজের প্ল্যান বানান।')),
+          if (shown.isEmpty) Empty(t('No plan of your own yet', 'এখনো নিজের প্ল্যান নেই'), t('Build your own plan in two easy steps.', '২টা সহজ ধাপে নিজের প্ল্যান বানান।'), mood: 'wave'),
           for (final p in shown) PlanCard(
             title: lx(p['title']),
             status: p['enrollment']['status'] == 'ACTIVE' ? t('Active', 'চলমান') : t('Paused', 'বিরতি'),

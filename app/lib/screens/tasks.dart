@@ -4,6 +4,7 @@ import '../core/p4.dart' show scheduleTaskReminders;
 import '../ui/kit.dart';
 import 'home.dart';
 import 'onboarding.dart' show dayCodes, dayLabels;
+import '../ui/popups.dart';
 
 const taskCats = ['FAITH', 'FITNESS', 'FOOD', 'STUDY', 'FINANCE', 'FAMILY', 'MIND', 'WORK', 'SLEEP', 'CUSTOM'];
 
@@ -87,7 +88,9 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
   int weight = 4;
   bool remind = true;
   Set<String> days = {...dayCodes};
-  bool busy = false, loaded = false;
+  bool busy = false, loaded = false, saved = false;
+  String _start = '';
+  bool get _dirty => !saved && title.text.trim() != _start;
 
   @override
   void initState() {
@@ -98,7 +101,7 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
         final rows = await ref.api.get('/tasks?all=1') as List;
         final x = rows.firstWhere((r) => r['id'] == widget.id, orElse: () => null);
         if (x != null) {
-          title.text = lx(x['title']); cat = x['category']; time = x['time']; weight = x['weight']; part = _partOf(time);
+          title.text = lx(x['title']); _start = title.text; cat = x['category']; time = x['time']; weight = x['weight']; part = _partOf(time);
           mode = x['mode'] ?? 'TAP'; target = x['target'] ?? target; remind = x['remind'] != false;
           final m = RegExp(r'BYDAY=([A-Z,]+)').firstMatch(x['rrule'] ?? '');
           if (m != null) days = m[1]!.split(',').toSet();
@@ -120,7 +123,7 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
     final ok = await attempt(context, () async { widget.id == null ? await ref.api.post('/tasks', body) : await ref.api.patch('/tasks/${widget.id}', body); });
     if (!mounted) return;
     setState(() => busy = false);
-    if (ok) { ref.reload(['/home', '/tasks', '/tasks?all=1', if (widget.id != null) '/tasks/${widget.id}/stats']); unawaited(TaskReminders.sync(ref)); context.pop(); }
+    if (ok) { saved = true; ref.reload(['/home', '/tasks', '/tasks?all=1', if (widget.id != null) '/tasks/${widget.id}/stats']); unawaited(TaskReminders.sync(ref)); context.pop(); }
   }
 
   String _iconFor(String c) => switch (c) { 'FAITH' => 'moon', 'FITNESS' => 'dumbbell', 'FOOD' => 'utensils', 'STUDY' => 'book', 'FINANCE' => 'wallet', 'FAMILY' => 'users', 'MIND' => 'heart', 'WORK' => 'briefcase', 'SLEEP' => 'bed', _ => 'check' };
@@ -148,9 +151,13 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
     if (!loaded) return Scaffold(backgroundColor: ds.canvas, body: const Center(child: CircularProgressIndicator()));
     final parts = _partNames();
     Widget label(String s) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Tx(s, (ty) => ty.caption, color: ds.text2));
-    return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+    // Figma P08: leaving with a written but unsaved task asks first.
+    return PopScope(canPop: !_dirty, onPopInvokedWithResult: (did, _) async {
+      if (did) return;
+      if (await leaveWithoutSaving(context, save: () async { await save(); return false; }) && context.mounted) { saved = true; context.pop(); }
+    }, child: Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: SizedBox(height: 44, child: Row(children: [
-        CircleBtn(LucideIcons.x, size: 40, bg: ds.surface, label: t('Close', 'বন্ধ'), onTap: () => context.pop()),
+        CircleBtn(LucideIcons.x, size: 40, bg: ds.surface, label: t('Close', 'বন্ধ'), onTap: () => Navigator.maybePop(context)),
         Expanded(child: Tx(widget.id == null ? t('New task', 'নতুন কাজ') : t('Edit task', 'কাজ সম্পাদনা'), (ty) => ty.titleS, align: TextAlign.center)),
         const SizedBox(width: 40),
       ]))),
@@ -193,7 +200,7 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
         Chips([for (final c in taskCats) catName(c)], isOn: (i) => taskCats[i] == cat, onTap: (i) => setState(() => cat = taskCats[i])),
       ])),
       Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Btn(widget.id == null ? t('Add task', 'কাজ যোগ করুন') : t('Save changes', 'পরিবর্তন সেভ করুন'), busy: busy, onTap: save)),
-    ])));
+    ]))));
   }
 }
 

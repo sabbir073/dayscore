@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
 import '../ui/more.dart';
+import '../ui/popups.dart';
 
 // ---- Health profile (Phase 2 Part 7) -------------------------------------------------------------------------------
 
@@ -344,7 +345,7 @@ Future<void> foodPhoto(BuildContext context, WidgetRef ref) async {
         Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)), gap8,
       ]));
   if (src == null) return;
-  final f = await ImagePicker().pickImage(source: src, maxWidth: 1024, maxHeight: 1024, imageQuality: 65);
+  final f = await pickPhoto(context, src, size: 1024, quality: 65);
   if (f == null || !context.mounted) return;
   final bytes = await f.readAsBytes();
   Map? r;
