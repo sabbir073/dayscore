@@ -82,11 +82,29 @@ export class LifeController {
     if (!daily.length) daily = await of(['REFLECTION'], 'OTHER');
     const [guides, practice, religion] = await Promise.all([of(['PRAYER_GUIDE']), of(['READING', 'LESSON']), this.db.religion.findUnique({ where: { code } })]);
     const tasks = (await this.days.tasks(uid, today)).filter((t) => t.category === 'FAITH');
+    const read = await this.readState(uid, today);
     return {
+      read,
       religionCode: code, religion, layout: code === 'ISLAM' ? 'PRAYER_TIMES' : 'REFLECTION',
       prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: profile.city, lat: 23.8103, lng: 90.4125 },
       daily: daily.length ? daily[dayIdx % daily.length] : null, guides, practice, tasks,
     };
+  }
+  /** Figma F1D "Read done": a daily reading streak for today's message (kept per person, last 90 days). */
+  private async readState(uid: string, today: string) {
+    const row = await this.db.userBadgeContext.findUnique({ where: { userId_code: { userId: uid, code: 'FAITH_READ' } } });
+    const days = new Set<string>(((row?.context as any)?.days as string[]) ?? []);
+    let streak = 0;
+    for (let d = days.has(today) ? today : addDays(today, -1); days.has(d); d = addDays(d, -1)) streak++;
+    return { today: days.has(today), streak };
+  }
+  @Feature('faith.dailyVerse') @Post('faith/read') async faithRead(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const key = { userId_code: { userId: uid, code: 'FAITH_READ' } };
+    const row = await this.db.userBadgeContext.findUnique({ where: key });
+    const days = [...new Set([...(((row?.context as any)?.days as string[]) ?? []), today])].sort().slice(-90);
+    await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'FAITH_READ', context: { days } }, update: { context: { days } } });
+    return this.readState(uid, today);
   }
   @Feature('area.faith') @Get('faith/content') async faithContent(@Uid() uid: string, @Query('type') type?: string, @Query('category') category?: string) {
     const { profile } = await this.days.ctx(uid);

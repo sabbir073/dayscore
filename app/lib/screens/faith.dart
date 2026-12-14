@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:adhan_dart/adhan_dart.dart';
@@ -5,9 +6,11 @@ import 'package:adhan_dart/adhan_dart.dart';
 import '../core/p4.dart';
 import '../ui/kit.dart';
 import 'faith3.dart';
-import '../ui/more.dart' show ReviewNote;
+import '../ui/more.dart' show ReviewNote, shareCard;
 import 'faith2.dart' show RamadanCard;
 import 'home.dart' show logTask;
+import 'faith_home.dart' show FaithWords;
+import 'quran.dart' show QuranAudio;
 
 const _prayerKeys = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 List<String> prayerNames() => [t('Fajr', 'ফজর'), t('Dhuhr', 'যোহর'), t('Asr', 'আসর'), t('Maghrib', 'মাগরিব'), t('Isha', 'এশা')];
@@ -28,61 +31,198 @@ class FaithScreen extends ConsumerWidget {
   const FaithScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Load('/faith/today', (f) {
-        if (f['layout'] != 'PRAYER_TIMES') return ReflectionBody(f as Map, tab: true);
-        final ds = context.ds;
-        final cfg = f['prayer'] as Map;
-        final times = prayerTimes(cfg, ref.settings);
-        final names = prayerNames();
-        final now = DateTime.now();
-        var next = times.indexWhere((x) => x.isAfter(now));
-        final tomorrow = next < 0;
-        final nextTime = tomorrow ? prayerTimes(cfg, ref.settings, now.add(const Duration(days: 1))).first : times[next];
-        if (tomorrow) next = 0;
-        final mins = nextTime.difference(now).inMinutes;
-        final inText = mins >= 60 ? t('in ${mins ~/ 60} h ${mins % 60} min', '${n(mins ~/ 60)} ঘণ্টা ${n(mins % 60)} মিনিট পরে') : t('in $mins minutes', '${n(mins)} মিনিট পরে');
-        final tasks = f['tasks'] as List;
-        Map? taskFor(int i) => tasks.where((x) => (x['title']?['en'] ?? '').toString().toLowerCase().startsWith(_prayerKeys[i].toLowerCase())).firstOrNull;
-        final daily = f['daily'] as Map?;
-        final guides = f['guides'] as List;
-        return Screen(over: '${cfg['city']} · ${longDate(now)}', title: t('Faith', 'ধর্ম'), onRefresh: () => ref.refresh(getProvider('/faith/today').future), children: [
-          Box(color: ds.primary, pad: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('NEXT PRAYER', 'পরবর্তী নামাজ'), (ty) => ty.caption, color: Colors.white70), gap4,
-            Tx(names[next], (ty) => ty.display, color: Colors.white), gap4,
-            Tx('${clockOf(nextTime)} · $inText', (ty) => ty.bodyL, color: Colors.white),
+        final faith = ref.watch(lookProvider).faith;
+        if (faith == Faith.general && f['layout'] != 'PRAYER_TIMES') return ReflectionBody(f as Map, tab: true);
+        return FaithHub(f as Map);
+      });
+}
+
+/// Figma F1C-F4C (Prayer & Worship / Puja & Rituals / Vandana & Meditation): the arch hero with the next prayer or ritual and a
+/// live countdown, then "Today's routine" as a timeline, the counter button, and the faith tools below.
+class FaithHub extends ConsumerStatefulWidget {
+  const FaithHub(this.f, {super.key});
+  final Map f;
+  @override
+  ConsumerState<FaithHub> createState() => _FaithHubState();
+}
+
+class _Step {
+  _Step(this.at, this.title, this.sub, this.task);
+  final DateTime at;
+  final String title, sub;
+  final Map? task;
+  bool get done => task?['status'] == 'DONE';
+}
+
+class _FaithHubState extends ConsumerState<FaithHub> {
+  Timer? timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
+  }
+  @override
+  void dispose() { timer?.cancel(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.f;
+    final ds = context.ds;
+    final faith = ref.watch(lookProvider).faith == Faith.general ? Faith.islam : ref.watch(lookProvider).faith;
+    final pal = FaithPalette.of(faith);
+    final words = FaithWords.of(faith);
+    final inset = MediaQuery.paddingOf(context).top;
+    final now = DateTime.now();
+    final tasks = [for (final x in f['tasks'] as List) (x as Map)];
+    DateTime at(Map x) {
+      final p = (x['time'] ?? '23:59').toString().split(':');
+      return DateTime(now.year, now.month, now.day, int.tryParse(p[0]) ?? 23, int.tryParse(p.length > 1 ? p[1] : '0') ?? 59);
+    }
+
+    // The day's steps: the five prayers (worked out on the phone) for Muslims, plus every other faith task, by time.
+    final steps = <_Step>[];
+    final used = <Map>{};
+    DateTime? tomorrowFajr;
+    if (f['layout'] == 'PRAYER_TIMES') {
+      final times = prayerTimes(f['prayer'] as Map, ref.settings);
+      final names = prayerNames();
+      final rakat = [t('2 rakat fard', '২ রাকাত ফরজ'), t('4 rakat fard', '৪ রাকাত ফরজ'), t('4 rakat fard', '৪ রাকাত ফরজ'), t('3 rakat fard', '৩ রাকাত ফরজ'), t('4 rakat fard · witr', '৪ রাকাত ফরজ · বিতর')];
+      for (var i = 0; i < 5; i++) {
+        final task = tasks.where((x) => (x['title']?['en'] ?? '').toString().toLowerCase().startsWith(_prayerKeys[i].toLowerCase())).firstOrNull;
+        if (task != null) used.add(task);
+        steps.add(_Step(times[i], names[i], rakat[i], task));
+      }
+      if (times.every((x) => x.isBefore(now))) tomorrowFajr = prayerTimes(f['prayer'] as Map, ref.settings, now.add(const Duration(days: 1))).first;
+    }
+    for (final x in tasks) {
+      if (!used.contains(x)) steps.add(_Step(at(x), lx(x['title']), x['minutes'] != null ? t('${x['minutes']} min', '${n(x['minutes'])} মিনিট') : '', x));
+    }
+    steps.sort((a, b) => a.at.compareTo(b.at));
+    final doneN = steps.where((s) => s.done).length;
+    final nextIdx = steps.indexWhere((s) => !s.done && s.at.isAfter(now.subtract(const Duration(minutes: 30))));
+    final next = nextIdx < 0 ? null : steps[nextIdx];
+    final target = next?.at ?? tomorrowFajr;
+    final left = target?.difference(now);
+    String hms(Duration d) => '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+    final title = switch (faith) { Faith.sanatan => t('Puja & rituals', 'পূজা ও আচার'), Faith.buddhist => t('Vandana & meditation', 'বন্দনা ও ধ্যান'), Faith.christian => t('Prayer & worship', 'প্রার্থনা ও উপাসনা'), _ => t('Prayer & worship', 'নামাজ ও ইবাদত') };
+    Widget glass(IconData icon, VoidCallback onTap, String label) => Semantics(button: true, label: label, child: GestureDetector(onTap: onTap, child: Container(width: 40, height: 40,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .12), border: Border.all(color: Colors.white.withValues(alpha: .22))),
+        child: Icon(icon, size: 20, color: Colors.white))));
+    TextStyle disp(double size, FontWeight w, Color c) => TextStyle(fontFamily: kDisplayFont, fontFamilyFallback: const [kBodyFont], fontSize: size, fontWeight: w, color: c, height: 1.2);
+    TextStyle body(double size, FontWeight w, Color c) => TextStyle(fontFamily: kBodyFont, fontSize: size, fontWeight: w, color: c, height: 1.4);
+
+    final hero = SizedBox(height: inset + 336, child: Stack(clipBehavior: Clip.none, children: [
+      Positioned(left: 0, right: 0, top: 0, height: inset + 376, child: FaithBg(faith, alignment: Alignment.topCenter)),
+      Positioned(top: inset + 8, left: 16, right: 16, child: Row(children: [
+        glass(LucideIcons.chevronLeft, () => context.canPop() ? context.pop() : context.go('/home'), t('Back', 'ফিরে যান')),
+        Expanded(child: Text(title, textAlign: TextAlign.center, style: disp(17, FontWeight.w700, Colors.white))),
+        if (f['layout'] == 'PRAYER_TIMES') glass(LucideIcons.slidersHorizontal, () => context.push('/prayer-settings'), t('Prayer settings', 'নামাজের সেটিংস')) else const SizedBox(width: 40),
+      ])),
+      Positioned(top: inset + 68, left: 0, right: 0, child: Center(child: SizedBox(width: 208, height: 262, child: ArchWindow(faith: faith,
+        child: Container(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.primary.withValues(alpha: .9), pal.deep.withValues(alpha: .2)])),
+          padding: const EdgeInsets.only(top: 38),
+          child: Column(children: [
+            Icon(faithSymbol(faith), size: 30, color: pal.accent), const SizedBox(height: 14),
+            Text(next == null && tomorrowFajr == null ? t('ALL DONE TODAY', 'আজকের সব সম্পন্ন') : words.next, style: disp(12.5, FontWeight.w600, Colors.white.withValues(alpha: .8)).copyWith(letterSpacing: .75)),
+            Text(next?.title ?? (tomorrowFajr != null ? prayerNames()[0] : '✓'), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: disp(34, FontWeight.w800, Colors.white)),
+            if (target != null) Text(clockOf(target), style: disp(22, FontWeight.w700, pal.accent)),
+            const SizedBox(height: 6),
+            if (left != null && !left.isNegative) Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: Colors.white.withValues(alpha: .14), border: Border.all(color: Colors.white.withValues(alpha: .25))),
+                child: Text(t('${hms(left)} left', '${n(hms(left))} বাকি'), style: body(12, FontWeight.w500, Colors.white))),
+          ]),
+        ),
+      )))),
+      Positioned(right: 10, top: inset + 218, width: 104, height: 104, child: const IgnorePointer(child: Companion(mood: 'wave', size: 104, portrait: true))),
+    ]));
+
+    final sheet = Container(
+      decoration: BoxDecoration(color: ds.surface, borderRadius: const BorderRadius.vertical(top: Radius.circular(32)), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .12), blurRadius: 30, offset: const Offset(0, -10))]),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(t('Today’s routine', 'আজকের রুটিন'), style: disp(20, FontWeight.w700, ds.text))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(999)),
+              child: Text(t('$doneN/${steps.length} done', '${n(doneN)}/${n(steps.length)} সম্পন্ন'), style: disp(13, FontWeight.w600, ds.dark ? ds.text : pal.deep))),
+        ]),
+        const SizedBox(height: 10),
+        if (steps.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(t('No practice planned today. Add one from Plan.', 'আজ কোনো আচার ঠিক করা নেই। প্ল্যান থেকে যোগ করুন।'), style: body(14, FontWeight.w400, ds.text2))),
+        for (final (i, s) in steps.indexed) IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(width: 48, child: Center(child: Text(clockOf(s.at).replaceAll(RegExp(r'\s?(AM|PM|am|pm)$'), ''), textAlign: TextAlign.right, style: disp(12.5, FontWeight.w600, i == nextIdx ? ds.brand : ds.disabled)))),
+          const SizedBox(width: 12),
+          SizedBox(width: 26, child: Stack(alignment: Alignment.center, children: [
+            Column(children: [
+              Expanded(child: Container(width: 2, color: i == 0 ? Colors.transparent : (s.done || i <= nextIdx) && steps[i - 1].done ? ds.brand : ds.border)),
+              Expanded(child: Container(width: 2, color: i == steps.length - 1 ? Colors.transparent : s.done && (steps[i + 1].done || i + 1 == nextIdx) ? ds.brand : ds.border)),
+            ]),
+            if (s.done) Container(width: 26, height: 26, decoration: BoxDecoration(shape: BoxShape.circle, color: ds.brand), child: const Icon(LucideIcons.check, size: 14, color: Colors.white))
+            else if (i == nextIdx) Container(width: 26, height: 26, decoration: BoxDecoration(shape: BoxShape.circle, color: ds.surface, border: Border.all(color: pal.accent, width: 3), boxShadow: [BoxShadow(color: pal.accent.withValues(alpha: .35), blurRadius: 10)]),
+                child: Center(child: Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: pal.accent))))
+            else Container(width: 26, height: 26, decoration: BoxDecoration(shape: BoxShape.circle, color: ds.muted)),
           ])),
-          Box(pad: const EdgeInsets.all(8), child: Column(children: [
-            for (var i = 0; i < 5; i++) () {
-              final task = taskFor(i);
-              final done = task?['status'] == 'DONE';
-              final isNext = !tomorrow && i == next;
-              return Container(decoration: BoxDecoration(color: isNext ? ds.primarySoft : null, borderRadius: BorderRadius.circular(12)), child: InkWell(
-                borderRadius: BorderRadius.circular(12), onTap: task == null ? null : () async { await logTask(ref, task['id'], done ? 'PENDING' : 'DONE'); ref.reload(['/faith/today']); },
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), child: Row(children: [
-                  CheckDot(done), gap12,
-                  Expanded(child: Tx(names[i], (ty) => isNext ? ty.titleS : ty.bodyL)),
-                  Tx(clockOf(times[i]), (ty) => ty.label, color: isNext ? ds.brand : ds.text2),
+          const SizedBox(width: 12),
+          Expanded(child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: s.task == null ? null : () async { await logTask(ref, s.task!['id'], s.done ? 'PENDING' : 'DONE'); ref.reload(['/faith/today', '/home']); },
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 2), padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+              decoration: BoxDecoration(color: i == nextIdx ? ds.primarySoft : null, borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: disp(15, FontWeight.w600, s.done ? ds.disabled : ds.text)),
+                  if (s.sub.isNotEmpty) Text(s.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: body(12, FontWeight.w400, ds.disabled)),
                 ])),
-              ));
-            }(),
-          ])),
-          if (daily != null) Box(color: ds.muted, onTap: () => context.push('/verse'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('TODAY’S REMINDER', 'আজকের স্মরণ'), (ty) => ty.caption, color: ds.text2), gap8,
-            Tx(lx(daily['body']), (ty) => ty.bodyL), gap8,
+                if (s.done) Text(t('Done', 'সম্পন্ন'), style: body(12, FontWeight.w600, ds.brand))
+                else if (i == nextIdx && s.task != null) Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: ds.brand, borderRadius: BorderRadius.circular(999)),
+                    child: Text(t('Mark done', 'হয়েছে'), style: body(12, FontWeight.w600, Colors.white))),
+              ]),
+            ),
+          )),
+        ])),
+        const SizedBox(height: 14),
+        GestureDetector(onTap: () => context.push('/dhikr'), child: Container(height: 52, width: double.infinity,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), gradient: LinearGradient(colors: [pal.primary, pal.deep])),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(faithSymbol(faith), size: 20, color: pal.accent), const SizedBox(width: 10),
+            Text(t('Start ${words.tool.toLowerCase()}', '${words.tool} গণনা শুরু করুন'), style: disp(15.5, FontWeight.w700, Colors.white)),
+          ]))),
+      ]),
+    );
+
+    final daily = f['daily'] as Map?;
+    final guides = f['guides'] as List;
+    final islam = f['layout'] == 'PRAYER_TIMES';
+    final tools = [
+      if (islam) ...[(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'),
+        (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'),
+        (LucideIcons.scrollText, t('Hadith', 'হাদিস'), '/hadith'), (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas')],
+      (LucideIcons.circleDot, words.tool, '/dhikr'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'), (LucideIcons.lightbulb, t('Learn', 'শিখুন'), '/faith/learn'),
+      (LucideIcons.bookOpen, t('Today’s message', 'আজকের বাণী'), '/verse'),
+      if (islam && ref.routeShown('/hajj-umrah')) (LucideIcons.mapPin, t('Hajj & Umrah', 'হজ ও উমরাহ'), '/hajj-umrah'), if (islam && ref.routeShown('/qada')) (LucideIcons.history, t('Qada prayers', 'কাজা নামাজ'), '/qada'),
+      if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection'),
+    ];
+    return Scaffold(backgroundColor: ds.surface, body: RefreshIndicator(
+      onRefresh: () => ref.refresh(getProvider('/faith/today').future), edgeOffset: inset,
+      child: ListView(padding: EdgeInsets.zero, children: [
+        hero,
+        sheet,
+        Container(color: ds.surface, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (daily != null) Box(color: ds.primarySoft, onTap: () => context.push('/verse'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Tx(t('TODAY’S MESSAGE', 'আজকের বাণী'), (ty) => ty.caption, color: ds.brand), gap8,
+            Tx(lx(daily['body']), (ty) => ty.bodyL.copyWith(fontStyle: FontStyle.italic)), gap8,
             Tx(daily['reference'] ?? '', (ty) => ty.caption, color: ds.brand),
           ])),
-          const RamadanCard(),
-          if (ref.on('faith.qadaPrayer')) const QadaCard(),
+          gap16,
+          if (islam) ...[const RamadanCard(), if (ref.on('faith.qadaPrayer')) ...[gap16, const QadaCard()], gap16],
           Grid2([
-            for (final (i, x) in [(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'), (LucideIcons.circleDot, t('Dhikr counter', 'জিকির কাউন্টার'), '/dhikr'),
-              (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'),
-              (LucideIcons.scrollText, t('Hadith', 'হাদিস'), '/hadith'), (LucideIcons.lightbulb, t('Learn', 'শিখুন'), '/faith/learn'),
-              (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas'), (LucideIcons.bookOpen, t('Daily verse', 'আজকের আয়াত'), '/verse'),
-              if (ref.routeShown('/hajj-umrah')) (LucideIcons.mapPin, t('Hajj & Umrah', 'হজ ও উমরাহ'), '/hajj-umrah'), if (ref.routeShown('/qada')) (LucideIcons.history, t('Qada prayers', 'কাজা নামাজ'), '/qada'),
-              if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.settings, t('Prayer settings', 'নামাজের সেটিংস'), '/prayer-settings'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection')].indexed)
+            for (final (i, x) in tools.indexed)
               Box(pad: const EdgeInsets.all(12), radius: 16, onTap: () => context.push(x.$3), child: Row(children: [IconBadge(x.$1, size: 36, bg: tone(context, i).$1, fg: tone(context, i).$2), gap8, Expanded(child: Tx(x.$2, (ty) => ty.label, max: 2))])),
           ]),
-        ]);
-      });
+        ])),
+      ]),
+    ));
+  }
 }
 
 /// The Faith page for people of any belief (and for those who prefer not to say): a quiet thought and simple practices.
@@ -258,26 +398,136 @@ class PrayerSettingsScreen extends ConsumerWidget {
       });
 }
 
+/// Figma F1D-F4D "Today's message": the reading inside a large arch on the faith background, with the Arabic ayah and recitation
+/// for Muslims (Quran ayah of the day), a thought for today, bookmark, share and "Read done" with a reading streak.
 class VerseScreen extends ConsumerWidget {
   const VerseScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Load('/faith/today', (f) {
-        final ds = context.ds;
         final d = f['daily'] as Map?;
-        final set = ref.settings;
-        if (d == null) return Screen(back: true, title: t('Daily reading', 'আজকের পাঠ'), children: [Empty(t('Nothing for today', 'আজ কিছু নেই'), t('Please come back tomorrow.', 'আগামীকাল আবার দেখুন।'))]);
-        final both = d['body'] is Map ? d['body'] as Map : {'en': d['body'], 'bn': d['body']};
-        return Screen(back: true, title: f['layout'] == 'PRAYER_TIMES' ? t('Daily verse', 'আজকের আয়াত') : t('Daily reading', 'আজকের পাঠ'), children: [
-          const Img('quran', h: 150),
-          Box(child: Column(children: [
-            Tx('${both['en']}', (ty) => ty.titleM, align: TextAlign.center), gap12,
-            Tx('${both['bn']}', (ty) => ty.bodyL, color: ds.text2, align: TextAlign.center), gap12,
-            Tx(d['reference'] ?? '', (ty) => ty.caption, color: ds.brand),
+        final islam = f['layout'] == 'PRAYER_TIMES';
+        final quranOn = islam && ref.on('faith.quran.reader');
+        final q = quranOn ? ref.watch(getProvider('/quran/today')).value as Map? : null;
+        final ayah = q?['ayah'] as Map?;
+        if (d == null && ayah == null) return Screen(back: true, title: t('Today’s message', 'আজকের বাণী'), children: [Empty(t('Nothing for today', 'আজ কিছু নেই'), t('Please come back tomorrow.', 'আগামীকাল আবার দেখুন।'))]);
+        final faith = ref.watch(lookProvider).faith == Faith.general ? (islam ? Faith.islam : Faith.general) : ref.watch(lookProvider).faith;
+        final pal = FaithPalette.of(faith);
+        final now = DateTime.now();
+        final dayNo = now.difference(DateTime(now.year)).inDays + 1;
+
+        // Text: the Quran ayah of the day (Arabic + translation) for Muslims, else the reviewed daily reading.
+        String? arabic;
+        String body, reference;
+        if (ayah != null) {
+          final tr = (ayah['translations'] as List? ?? const []).cast<Map>();
+          body = (tr.where((x) => x['language'] == (Lang.bn ? 'bn' : 'en')).firstOrNull ?? tr.firstOrNull)?['text']?.toString() ?? '';
+          arabic = ayah['arabic']?.toString();
+          final surahs = ref.watch(getProvider('/quran/surahs')).value as List?;
+          final sMeta = surahs?.cast<Map>().where((x) => x['number'] == ayah['surah']).firstOrNull;
+          final sName = sMeta == null ? '' : lx(sMeta['name']);
+          reference = sName.isEmpty ? t('Quran ${ayah['surah']}:${ayah['ayah']}', 'কুরআন ${n(ayah['surah'])}:${n(ayah['ayah'])}') : t('Surah $sName · ayah ${ayah['ayah']}', 'সূরা $sName · আয়াত ${n(ayah['ayah'])}');
+        } else {
+          final both = d!['body'] is Map ? d['body'] as Map : {'en': d['body'], 'bn': d['body']};
+          body = lx(both);
+          reference = (d['reference'] ?? '').toString();
+        }
+        final thought = lx(q?['note']).isNotEmpty ? lx(q?['note']) : lx(d?['thought']);
+        final read = (f['read'] as Map?) ?? const {};
+        final cfg = quranOn && ref.on('faith.quran.audio') ? ref.watch(getProvider('/quran/config')).value as Map? : null;
+        final reciters = (cfg?['reciters'] as List?)?.cast<Map>() ?? const [];
+        final reciter = reciters.where((r) => r['isDefault'] == true).firstOrNull ?? reciters.firstOrNull;
+
+        TextStyle disp(double size, FontWeight w, Color c, {double h = 1.2}) => TextStyle(fontFamily: kDisplayFont, fontFamilyFallback: const [kBodyFont], fontSize: size, fontWeight: w, color: c, height: h);
+        TextStyle body2(double size, FontWeight w, Color c, {double h = 1.45}) => TextStyle(fontFamily: kBodyFont, fontSize: size, fontWeight: w, color: c, height: h);
+        Widget glass(IconData icon, VoidCallback onTap, String label, {double size = 40}) => Semantics(button: true, label: label, child: GestureDetector(onTap: onTap,
+            child: Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .12), border: Border.all(color: Colors.white.withValues(alpha: .22))),
+                child: Icon(icon, size: 20, color: Colors.white))));
+        final shareText = [?arabic, body, if (reference.isNotEmpty) '— $reference'].join('\n');
+        void share() => shareCard(context, ref, ayah != null ? 'AYAH' : 'VERSE', {'text': body, 'reference': reference, if (ayah != null) 'key': ayah['key']}, shareText);
+        final cream = Color.lerp(Colors.white, pal.soft, .45)!;
+
+        final arch = SizedBox(width: double.infinity, height: 520, child: Stack(clipBehavior: Clip.none, children: [
+          Positioned.fill(child: ArchWindow(faith: faith, fill: cream, child: Padding(padding: const EdgeInsets.fromLTRB(20, 64, 20, 24), child: SingleChildScrollView(child: Column(children: [
+            Container(width: 54, height: 54, decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.primary, pal.deep]),
+                boxShadow: [BoxShadow(color: pal.deep.withValues(alpha: .25), blurRadius: 14, offset: const Offset(0, 6))]), child: Icon(faithSymbol(faith), size: 28, color: pal.accent)),
+            const SizedBox(height: 14),
+            if (reference.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5), decoration: BoxDecoration(color: pal.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(999)),
+                child: Text(reference, textAlign: TextAlign.center, style: body2(12, FontWeight.w600, pal.primary))),
+            if (arabic != null) ...[const SizedBox(height: 14), Text(arabic, textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 30, height: 1.7, color: pal.deep))],
+            const SizedBox(height: 14),
+            Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 54, height: 1.2, color: pal.accent), const SizedBox(width: 10), Icon(faithSymbol(faith), size: 14, color: pal.accent), const SizedBox(width: 10), Container(width: 54, height: 1.2, color: pal.accent)]),
+            const SizedBox(height: 14),
+            Text(body, textAlign: TextAlign.center, style: body2(arabic == null ? 22 : 20, FontWeight.w500, Color.lerp(pal.deep, pal.primary, .3)!, h: 1.5)),
+            if (thought.isNotEmpty) ...[const SizedBox(height: 14), Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(color: pal.primary.withValues(alpha: .07), borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t('A THOUGHT FOR TODAY', 'আজকের ভাবনা'), style: disp(11.5, FontWeight.w600, pal.primary).copyWith(letterSpacing: .69)),
+                  const SizedBox(height: 2),
+                  Text(thought, style: body2(13, FontWeight.w400, const Color(0xFF3A3946))),
+                ]))],
+          ]))))),
+          Positioned(left: -10, bottom: -30, width: 118, height: 118, child: const IgnorePointer(child: Companion(mood: 'wave', size: 118, portrait: true))),
+        ]));
+
+        final audio = reciter == null || ayah == null ? null : ListenableBuilder(listenable: QuranAudio.I, builder: (context, _) {
+          final on = QuranAudio.I.playing && QuranAudio.I.current == (ayah['surah'] as int, ayah['ayah'] as int);
+          return Container(height: 56, padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: Colors.white.withValues(alpha: .1), border: Border.all(color: Colors.white.withValues(alpha: .2))),
+            child: Row(children: [
+              GestureDetector(onTap: () => on ? QuranAudio.I.stop() : QuranAudio.I.play(ref, [(ayah['surah'] as int, ayah['ayah'] as int)], 0, pattern: reciter['baseUrl']),
+                child: Container(width: 44, height: 44, decoration: BoxDecoration(shape: BoxShape.circle, color: pal.accent), child: Icon(on ? LucideIcons.square : LucideIcons.play, size: 18, color: pal.deep))),
+              const SizedBox(width: 12),
+              Expanded(child: LayoutBuilder(builder: (c, box) {
+                const hs = <double>[8, 14, 20, 12, 24, 18, 10, 22, 16, 26, 12, 18, 8, 20, 14, 24, 10, 16, 12, 8, 18, 22, 10, 14, 8, 12];
+                final count = (box.maxWidth / 6).floor().clamp(0, hs.length);
+                return Row(children: [for (var i = 0; i < count; i++) Padding(padding: const EdgeInsets.only(right: 3), child: Container(width: 3, height: hs[i], decoration: BoxDecoration(borderRadius: BorderRadius.circular(2), color: i < 9 || on ? pal.accent : Colors.white.withValues(alpha: .45))))]);
+              })),
+              Text(lx(reciter['name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: disp(12, FontWeight.w600, Colors.white.withValues(alpha: .8))),
+            ]));
+        });
+
+        final done = read['today'] == true;
+        return Scaffold(backgroundColor: pal.deep, body: Stack(children: [
+          Positioned.fill(child: FaithBg(faith, alignment: Alignment.topCenter)),
+          SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), children: [
+            Row(children: [
+              glass(LucideIcons.x, () => context.canPop() ? context.pop() : context.go('/home'), t('Close', 'বন্ধ')),
+              Expanded(child: Column(children: [
+                Text(t('Today’s message', 'আজকের বাণী'), style: disp(17, FontWeight.w700, Colors.white)),
+                Text(t('${dayName(now)} · day $dayNo', '${dayName(now)} · দিন ${n(dayNo)}'), style: body2(11.5, FontWeight.w400, Colors.white.withValues(alpha: .65))),
+              ])),
+              if (ref.on('growth.shareCards')) glass(LucideIcons.share2, share, t('Share', 'শেয়ার')) else const SizedBox(width: 40),
+            ]),
+            const SizedBox(height: 18),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: arch),
+            const SizedBox(height: 26),
+            ?audio,
+            if (audio != null) const SizedBox(height: 16),
+            Row(children: [
+              if (ayah != null && ref.on('faith.quran.bookmarks')) ...[glass(LucideIcons.bookmark, () async {
+                await attempt(context, () => ref.api.post('/quran/bookmarks', {'surah': ayah['surah'], 'ayah': ayah['ayah']}));
+                ref.reload(['/quran/bookmarks']);
+                if (context.mounted) toast(context, t('Bookmarked', 'বুকমার্ক করা হয়েছে'));
+              }, t('Bookmark', 'বুকমার্ক'), size: 52), const SizedBox(width: 10)],
+              if (ref.on('growth.shareCards')) ...[glass(LucideIcons.share2, share, t('Share', 'শেয়ার'), size: 52), const SizedBox(width: 10)],
+              Expanded(child: GestureDetector(onTap: done ? null : () async {
+                final ok = await attempt(context, () => ref.api.post('/faith/read'));
+                if (ok) ref.reload(['/faith/today']);
+              }, child: Container(height: 52, decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: done ? Colors.white.withValues(alpha: .16) : pal.accent),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(LucideIcons.check, size: 18, color: done ? Colors.white : pal.deep), const SizedBox(width: 8),
+                  Text(done ? t('Read today', 'আজ পড়া হয়েছে') : t('Read done', 'পড়া শেষ'), style: disp(16, FontWeight.w700, done ? Colors.white : pal.deep)),
+                ])))),
+            ]),
+            const SizedBox(height: 14),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(LucideIcons.flame, size: 14, color: pal.accent), const SizedBox(width: 6),
+              Text(t('Reading streak · ${read['streak'] ?? 0} days', 'পাঠের ধারা · ${n(read['streak'] ?? 0)} দিন'), style: body2(12.5, FontWeight.w500, Colors.white.withValues(alpha: .75))),
+            ]),
+            const SizedBox(height: 10),
+            Center(child: Text(t('Every text shows its source and is checked by a reviewer.', 'প্রতিটি লেখার সূত্র দেওয়া আছে এবং একজন পর্যালোচক তা যাচাই করেন।'), textAlign: TextAlign.center, style: body2(11, FontWeight.w400, Colors.white.withValues(alpha: .55)))),
           ])),
-          if (lx(d['thought']).isNotEmpty) NoteCard(t('A thought for today', 'আজকের ভাবনা'), lx(d['thought'])),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: RowTile(t('A verse every morning', 'প্রতিদিন সকালে একটি আয়াত'), icon: LucideIcons.bell, sub: clock(set['verseAt'] ?? '07:00'), trail: Sw(set['verseReminder'] == true, onChanged: (v) => ref.setSetting('verseReminder', v)))),
-          Tx(t('Every text shows its reference and is checked by a second reviewer.', 'প্রতিটি লেখার সূত্র দেওয়া আছে এবং দ্বিতীয় একজন পর্যালোচক তা যাচাই করেন।'), (ty) => ty.caption, color: ds.text2, align: TextAlign.center),
-        ]);
+        ]));
       });
 }
 

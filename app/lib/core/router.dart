@@ -151,7 +151,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/qibla', (_) => const QiblaScreen()),
           inner('/duas', (_) => const DuasScreen()),
           inner('/prayer-settings', (_) => const PrayerSettingsScreen()),
-          inner('/verse', (_) => const VerseScreen()),
           inner('/reflection', (_) => const ReflectionScreen()),
           inner('/guide/:id', (s) => GuideScreen(id: s.pathParameters['id']!)),
           // Me area
@@ -276,6 +275,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Full-screen pages (no tab bar): forms, wizards, timers.
       full('/companion/profile', (_) => const CompanionProfileScreen()),
       full('/modules', (_) => const ModulesScreen()),
+      full('/verse', (_) => const VerseScreen()),
       full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
       full('/survey', (_) => const SurveyScreen()),
