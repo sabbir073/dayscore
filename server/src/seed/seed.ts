@@ -4,6 +4,7 @@ import { phase3Quran, phase3Tafsir } from './seed-quran';
 import { phase4Content } from './seed-p4';
 import { redesignDemo } from './seed-redesign';
 import { seedOnboarding } from './seed-onboarding';
+import { seedHealth } from './seed-health';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { addDays, dow, l, toDate, todayStr } from '../common';
@@ -126,6 +127,7 @@ async function main() {
   await phase3Progression(db);
   await phase4Content(db);
   await seedOnboarding(db);
+  await seedHealth(db);
   await phase3Quran(db);
   await phase3Tafsir(db);
   await phase3Cycle(db);

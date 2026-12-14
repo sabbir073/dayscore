@@ -361,6 +361,11 @@ model Meal {
   kcal    Int?
   dishId  String?
   cost    Int?
+  /// M48: share of one serving (0.5 to 1.5) fitted to the person's energy target; hungry = the one-tap answer after the meal
+  portion Float    @default(1)
+  hungry  Boolean?
+  /// M48: what completes the plate beside the dish: [{foodId, grams}] (rice at lunch, roti at dinner, dal when there is no protein)
+  sides   Json     @default("[]")
 
   @@index([userId, date])
 }
@@ -1376,6 +1381,10 @@ model HealthProfile {
   eyes            Json?
   sick            Boolean   @default(false)
   sickSince       DateTime?
+  /// M48 F.2.7: a diet given by the person's doctor or dietitian (sealed); when set it replaces the AI chart
+  doctorDietEnc   String?
+  /// M48 F.1: foods the kidney doctor allowed although they are high in potassium
+  doctorAllows    String[]  @default([])
   consentAt       DateTime?
   updatedAt       DateTime  @updatedAt
 }
@@ -3316,6 +3325,76 @@ model TomorrowChange {
   changes    Json      @default("[]")
   acceptedAt DateTime?
   createdAt  DateTime  @default(now())
+
+  @@unique([userId, date])
+}
+
+// ---- M48 health companion: sick-day care guides and episodes, gym program and sessions -------------------------------
+
+model CareGuide {
+  id              String        @id
+  title           Json
+  icon            String        @default("thermometer")
+  order           Int           @default(0)
+  /// each of these is a list of {en,bn} lines; hospital signs are always shown first
+  hospital        Json          @default("[]")
+  homeCare        Json          @default("[]")
+  food            Json          @default("[]")
+  doctorWhen      Json          @default("[]")
+  /// the doctor-visit card appears on its own after this many days of the problem
+  doctorAfterDays Int           @default(3)
+  /// keep asking for this many days after the person feels better (dengue: the risky time follows the fever)
+  watchDays       Int           @default(0)
+  softDishes      String[]      @default([])
+  sources         Json          @default("[]")
+  status          ContentStatus @default(PUBLISHED)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  updatedAt       DateTime      @updatedAt
+}
+
+model SickEpisode {
+  id        String    @id @default(cuid())
+  userId    String
+  feel      String
+  since     DateTime  @db.Date
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  /// [{at, state: BETTER|SAME|WORSE, temp?}]
+  checkins  Json      @default("[]")
+
+  @@index([userId, endedAt])
+}
+
+model GymProgram {
+  userId     String   @id
+  /// HOME | GYM | BOTH
+  place      String   @default("HOME")
+  days       Int      @default(3)
+  weekdays   Int[]    @default([])
+  time       String?
+  travelMin  Int      @default(30)
+  experience String   @default("NEW")
+  goal       String   @default("FITNESS")
+  equipment  String[] @default([])
+  split      String   @default("FULL")
+  /// [{key, title{en,bn}, minutes, items:[{slug, sets, reps, restSec}]}]
+  plan       Json     @default("[]")
+  updatedAt  DateTime @updatedAt
+}
+
+model GymSession {
+  id         String    @id @default(cuid())
+  userId     String
+  date       DateTime  @db.Date
+  dayKey     String
+  title      Json
+  /// [{slug, name, muscle, sets:[{reps, kg, done}], targetReps, restSec, skipped?, reason?}]
+  items      Json
+  status     String    @default("OPEN")
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  summary    Json?
 
   @@unique([userId, date])
 }
