@@ -16,7 +16,7 @@ class MoneyMoreGrid extends StatelessWidget {
   const MoneyMoreGrid({super.key});
   @override
   Widget build(BuildContext context) => LinkGrid([
-        (LucideIcons.wallet, t('Accounts', 'অ্যাকাউন্ট'), '/finance/accounts'),
+        (LucideIcons.wallet, t('Wallets', 'ওয়ালেট'), '/finance/accounts'),
         (LucideIcons.messageSquareText, t('Add from SMS', 'SMS থেকে হিসাব'), '/finance/import'),
         (LucideIcons.handCoins, t('Lent and borrowed', 'ধার দেওয়া-নেওয়া'), '/finance/debts'),
         (LucideIcons.gift, t('Occasions', 'উপলক্ষ'), '/finance/occasions'),
@@ -25,55 +25,6 @@ class MoneyMoreGrid extends StatelessWidget {
         (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
         (LucideIcons.house, t('Family money', 'পরিবারের হিসাব'), '/family'),
       ]);
-}
-
-class AccountsScreen extends ConsumerWidget {
-  const AccountsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/finance/accounts', (a) {
-        final list = a['accounts'] as List;
-        return Screen(back: true, title: t('Accounts', 'অ্যাকাউন্ট'), sub: t('Cash, bKash/Nagad and bank in one place.', 'নগদ, বিকাশ/নগদ ও ব্যাংক এক জায়গায়।'), actionIcon: LucideIcons.download, onAction: () => exportCsv(context, ref), children: [
-          Box(color: context.ds.primary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('TOTAL BALANCE', 'মোট ব্যালেন্স'), (ty) => ty.caption, color: Colors.white70), gap4, Tx(taka(a['total']), (ty) => ty.display, color: Colors.white),
-          ])),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final (i, x) in list.indexed) RowTile(x['name'], icon: accountIcon(x['kind']), toneIndex: i, sub: accountKind(x['kind']), trailText: taka(x['balance']),
-                onTap: () async {
-                  if (await confirm(context, t('Archive ${x['name']}?', '${x['name']} আর্কাইভ করবেন?'), t('Old entries stay; the account is hidden.', 'পুরনো হিসাব থাকবে; অ্যাকাউন্টটি লুকানো হবে।'), t('Archive', 'আর্কাইভ'))) { await ref.api.post('/finance/accounts/${x['id']}/archive'); reloadMoney2(ref); }
-                }),
-          ])),
-          Btn(t('Move money between accounts', 'অ্যাকাউন্টের মধ্যে টাকা সরান'), kind: BtnKind.secondary, icon: LucideIcons.arrowLeftRight, onTap: list.length < 2 ? null : () => _transfer(context, ref, list)),
-        ], bottom: [Btn(t('Add account', 'অ্যাকাউন্ট যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () async {
-          var kind = 'MOBILE';
-          final name = TextEditingController(), open = TextEditingController();
-          final ok = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Tx(t('New account', 'নতুন অ্যাকাউন্ট'), (ty) => ty.titleM), gap12,
-                Chips([for (final k in ['CASH', 'MOBILE', 'BANK', 'CARD']) accountKind(k)], isOn: (i) => kind == ['CASH', 'MOBILE', 'BANK', 'CARD'][i], onTap: (i) => set(() => kind = ['CASH', 'MOBILE', 'BANK', 'CARD'][i])), gap12,
-                Field(t('Name', 'নাম'), name, hint: 'bKash'), gap8,
-                Field(t('Balance now (৳)', 'এখনকার ব্যালেন্স (৳)'), open, kb: TextInputType.number), gap16,
-                Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
-              ]))));
-          if (ok != true || name.text.trim().isEmpty || !context.mounted) return;
-          if (await attempt(context, () => ref.api.post('/finance/accounts', {'name': name.text.trim(), 'kind': kind, 'opening': num.tryParse(open.text) ?? 0}))) reloadMoney2(ref);
-        })]);
-      });
-
-  Future<void> _transfer(BuildContext context, WidgetRef ref, List list) async {
-    var from = list[0]['id'] as String, to = list[1]['id'] as String;
-    final amt = TextEditingController(), fee = TextEditingController();
-    final ok = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Tx(t('Transfer', 'ট্রান্সফার'), (ty) => ty.titleM), gap12,
-          Tx(t('From', 'থেকে'), (ty) => ty.label), gap8,
-          Chips([for (final x in list) x['name'] as String], isOn: (i) => list[i]['id'] == from, onTap: (i) => set(() => from = list[i]['id'])), gap12,
-          Tx(t('To', 'তে'), (ty) => ty.label), gap8,
-          Chips([for (final x in list) x['name'] as String], isOn: (i) => list[i]['id'] == to, onTap: (i) => set(() => to = list[i]['id'])), gap12,
-          Row(children: [Expanded(child: Field(t('Amount (৳)', 'পরিমাণ (৳)'), amt, kb: TextInputType.number, autofocus: true)), gap8, Expanded(child: Field(t('Fee (cash-out)', 'চার্জ (ক্যাশ-আউট)'), fee, kb: TextInputType.number))]), gap16,
-          Btn(t('Move money', 'টাকা সরান'), onTap: () => Navigator.pop(c, true)),
-        ]))));
-    if (ok != true || !context.mounted) return;
-    if (from == to) return toast(context, t('Pick two different accounts', 'দুটি ভিন্ন অ্যাকাউন্ট বাছুন'));
-    if (await attempt(context, () => ref.api.post('/finance/transfer', {'from': from, 'to': to, 'amount': num.tryParse(amt.text) ?? 0, 'fee': num.tryParse(fee.text) ?? 0}))) reloadMoney2(ref);
-  }
 }
 
 Future<void> exportCsv(BuildContext context, WidgetRef ref) async {

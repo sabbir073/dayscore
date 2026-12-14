@@ -1,5 +1,6 @@
 /** Redesign demo data (Figma 49–55): a few friend and circle posts, likes, comments and 1:1 messages for the demo user. Runs once. */
 export async function redesignDemo(db: any, demoId: string) {
+  await redesignMoney(db, demoId);
   if (await db.post.count({ where: { userId: demoId } })) return;
   const friends: string[] = (await db.friendship.findMany({ where: { userId: demoId, status: 'ACCEPTED' }, select: { friendId: true } })).map((f: any) => f.friendId);
   const circles: string[] = (await db.circleMember.findMany({ where: { userId: demoId, status: 'ACTIVE' }, select: { circleId: true } })).map((m: any) => m.circleId);
@@ -32,4 +33,20 @@ export async function redesignDemo(db: any, demoId: string) {
     ] });
   }
   if (friends[1]) await db.directMessage.createMany({ data: [{ fromId: friends[1], toId: demoId, body: 'ঠিক আছে, ধন্যবাদ!', createdAt: ago(20), readAt: ago(19) }] });
+}
+
+/** Figma 60/64: wallet numbers and notes, bill icons, one instalment. Runs once (skips if an EMI exists). */
+async function redesignMoney(db: any, userId: string) {
+  if (await db.bill.count({ where: { userId, kind: 'EMI' } })) return;
+  await db.account.updateMany({ where: { userId, kind: 'CASH' }, data: { note: 'হাতে' } });
+  await db.account.updateMany({ where: { userId, kind: 'MOBILE', name: 'bKash' }, data: { number: '01712345521' } });
+  await db.account.updateMany({ where: { userId, kind: 'BANK' }, data: { note: 'সঞ্চয়ী হিসাব' } });
+  await db.bill.updateMany({ where: { userId, title: 'Electricity' }, data: { icon: 'zap' } });
+  await db.bill.updateMany({ where: { userId, title: 'Internet' }, data: { icon: 'globe' } });
+  await db.bill.updateMany({ where: { userId, title: 'Mobile recharge' }, data: { icon: 'smartphone' } });
+  await db.bill.createMany({ data: [
+    { userId, title: 'Gas bill', amount: '1080', dueDay: 15, icon: 'flame' },
+    { userId, title: 'Phone instalment', amount: '2500', dueDay: 20, kind: 'EMI', icon: 'smartphone', installments: 12, paidCount: 4 },
+    { userId, title: 'House rent', amount: '12000', dueDay: 1, icon: 'house', paidMonth: new Date().toISOString().slice(0, 7) },
+  ] });
 }

@@ -10,6 +10,7 @@ import '../screens/faith2.dart';
 import '../screens/faith3.dart';
 import '../screens/privacy.dart';
 import '../screens/finance.dart';
+import '../screens/money_ui.dart';
 import '../screens/health.dart';
 import '../screens/home.dart';
 import '../screens/life.dart';
@@ -51,12 +52,12 @@ final _shell = GlobalKey<NavigatorState>();
 int tabFor(String loc) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
   if (p(['/plan', '/programs', '/fitness', '/workouts', '/exercise', '/exercises', '/food', '/diet', '/water', '/focus', '/meal-plan', '/study', '/sleep', '/routines', '/milestones',
-      '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine'])) { return 1; }
+      '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine', '/finance', '/money', '/bazar'])) { return 1; }
   if (p(['/companion', '/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book',
       '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/chat', '/community', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
   if (p(['/report', '/score', '/history', '/review', '/goals', '/insights', '/progress', '/achievements', '/health/log'])) { return 3; }
-  if (p(['/profile', '/me', '/finance', '/money', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/notes', '/todos', '/todo', '/notification-settings', '/soon',
-      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/family', '/kids', '/teen', '/health',
+  if (p(['/profile', '/me', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/notes', '/todos', '/todo', '/notification-settings', '/soon',
+      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/chores', '/reminders', '/family', '/kids', '/teen', '/health',
       '/share-cards', '/subscription'])) { return 4; }
   return 0;
 }
@@ -158,7 +159,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/reflection', (_) => const ReflectionScreen()),
           // Me area
           inner('/finance', (_) => const FinanceScreen()),
-          inner('/finance/transactions', (_) => const TransactionsScreen()),
+          inner('/finance/transactions', (s) => TransactionsScreen(type: q(s, 'type'))),
           inner('/finance/budget', (_) => const BudgetScreen()),
           inner('/finance/bills', (_) => const BillsScreen()),
           inner('/finance/savings', (_) => const SavingsScreen()),
@@ -268,7 +269,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/progress', (_) => const ProgressScreen()),
           inner('/search', (_) => const SearchScreen()),
           // Phase 2: money
-          inner('/finance/accounts', (_) => const AccountsScreen()),
+          inner('/finance/accounts', (_) => const WalletsScreen()),
           inner('/finance/debts', (_) => const DebtsScreen()),
           inner('/finance/occasions', (_) => const OccasionsScreen()),
           inner('/finance/recurring', (_) => const RecurringScreen()),
@@ -306,6 +307,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/community/new', (_) => const NewPostScreen()),
       full('/chat/:id', (s) => ConversationScreen(id: s.pathParameters['id']!)),
       full('/finance/bill', (s) => BillEditScreen(id: q(s, 'id'))),
+      full('/finance/add', (s) => AddMoneyScreen(type: q(s, 'type'))),
       full('/finance/budget-setup', (_) => const BudgetSetupScreen()),
       full('/finance/shopping', (_) => const ShoppingScreen()),
       full('/finance/market', (_) => const MarketScreen()),

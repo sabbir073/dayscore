@@ -16,7 +16,6 @@ String shortHours(num h) {
   return t('${m ~/ 60} h ${m % 60} m', '${n(m ~/ 60)} ঘ. ${n(m % 60)} মি.');
 }
 
-String _hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
 // ---- Figma 40: focus timer -----------------------------------------------------------------------------------------
 

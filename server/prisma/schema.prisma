@@ -549,6 +549,11 @@ model Bill {
   dueDay    Int
   paidMonth String?
   remind    Boolean @default(true)
+  /// BILL (repeats every month) or EMI (instalment with a fixed count).
+  kind         String  @default("BILL")
+  icon         String?
+  installments Int?
+  paidCount    Int     @default(0)
 
   @@index([userId])
 }
@@ -1405,6 +1410,9 @@ model Account {
   name      String
   kind      String   @default("CASH")
   opening   Decimal  @default(0) @db.Decimal(12, 2)
+  /// Last digits only (shown masked), e.g. 01712345521.
+  number    String?
+  note      String?
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
 

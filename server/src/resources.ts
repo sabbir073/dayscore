@@ -12,7 +12,7 @@ export const RESOURCES: Record<string, Res> = {
   goals: { model: 'goal', fields: ['scope', 'title', 'icon', 'target', 'progress', 'unit'], required: ['title', 'target'], order: { scope: 'asc' } },
   dates: { model: 'importantDate', fields: ['title', 'date', 'kind', 'greeting', 'repeatYearly'], dates: ['date'], required: ['title', 'date'], order: { date: 'asc' } },
   transactions: { model: 'transaction', fields: ['type', 'amount', 'categoryId', 'note', 'date', 'accountId', 'tags', 'occasionId'], dates: ['date'], required: ['type', 'amount', 'date'], order: { date: 'desc' }, rangeOn: 'date' },
-  bills: { model: 'bill', fields: ['title', 'amount', 'dueDay', 'paidMonth', 'remind'], required: ['title', 'amount', 'dueDay'], order: { dueDay: 'asc' } },
+  bills: { model: 'bill', fields: ['title', 'amount', 'dueDay', 'paidMonth', 'remind', 'kind', 'icon', 'installments', 'paidCount'], required: ['title', 'amount', 'dueDay'], order: { dueDay: 'asc' } },
   savings: { model: 'savingsGoal', fields: ['title', 'target', 'saved', 'deadline', 'preset', 'icon'], dates: ['deadline'], required: ['title', 'target'], order: { title: 'asc' } },
   shopping: { model: 'shoppingItem', fields: ['title', 'qty', 'group', 'price', 'done'], required: ['title'], order: { group: 'asc' } },
   meals: { model: 'meal', fields: ['date', 'slot', 'title', 'planned', 'kcal'], dates: ['date'], required: ['date', 'slot', 'title'], order: { date: 'asc' }, rangeOn: 'date' },

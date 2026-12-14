@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
 import { Uid, addDays, dstr, need, toDate } from './common';
 import { Feature } from './features';
 import { DayService } from './days';
@@ -21,12 +21,13 @@ export class MoneyController {
   @Feature('area.money') @Get('summary') async summary(@Uid() uid: string, @Query('month') month?: string) {
     const { today } = await this.days.ctx(uid);
     const m = month ?? monthOf(today);
-    const [tx, budget, bills, goals, cats] = await Promise.all([
+    const [tx, budget, bills, goals, cats, deposits] = await Promise.all([
       this.db.transaction.findMany({ where: { userId: uid, date: monthRange(m) }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] }),
       this.db.budget.findUnique({ where: { userId_month: { userId: uid, month: m } } }),
       this.db.bill.findMany({ where: { userId: uid }, orderBy: { dueDay: 'asc' } }),
       this.db.savingsGoal.findMany({ where: { userId: uid } }),
       this.db.finCategory.findMany({ where: { OR: [{ userId: null }, { userId: uid }] }, orderBy: { sortOrder: 'asc' } }),
+      this.db.savingsDeposit.findMany({ where: { userId: uid, date: monthRange(m) }, select: { amount: true } }),
     ]);
     let income = 0; let expense = 0;
     const byCat = new Map<string, number>();
@@ -48,6 +49,7 @@ export class MoneyController {
       bills: bills.map((b) => ({ ...b, userId: undefined, paid: b.paidMonth === m, dueInDays: b.dueDay - day })),
       goals: goals.map((g) => ({ ...g, userId: undefined, percent: Number(g.target) ? Math.round((Number(g.saved) / Number(g.target)) * 100) : 0 })),
       categories: cats,
+      savedThisMonth: this.taka(deposits.reduce((a, d) => a + this.poisha(d.amount), 0)),
     };
   }
 
@@ -60,7 +62,7 @@ export class MoneyController {
     return this.summary(uid, month);
   }
 
-  @Feature('money.reports') @Get('report') async report(@Uid() uid: string) {
+  @Feature('money.reports') @Get('report') async report(@Uid() uid: string, @Query('range') range?: string) {
     const { today } = await this.days.ctx(uid);
     const months: string[] = [];
     const [y, m] = today.split('-').map(Number);
@@ -76,6 +78,54 @@ export class MoneyController {
       const d = addDays(today, i - 6);
       return { date: d, amount: this.taka(week.filter((t) => dstr(t.date) === d).reduce((s, t) => s + this.poisha(t.amount), 0)) };
     });
-    return { months: rows, daily };
+    return { months: rows, daily, ...(await this.range(uid, today, range ?? 'month')) };
+  }
+
+  /** Spending by category for this week, month or year, against the one before it. */
+  private async range(uid: string, today: string, range: string) {
+    const [y, m] = today.split('-').map(Number);
+    let from: string; let prevFrom: string; let prevTo: string;
+    if (range === 'week') { from = addDays(today, -6); prevFrom = addDays(today, -13); prevTo = addDays(today, -7); }
+    else if (range === 'year') { from = `${y}-01-01`; prevFrom = `${y - 1}-01-01`; prevTo = `${y - 1}-${today.slice(5)}`; }
+    else {
+      from = `${today.slice(0, 7)}-01`;
+      const pm = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+      const last = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+      prevFrom = `${pm}-01`; prevTo = `${pm}-${String(Math.min(Number(today.slice(8, 10)), last)).padStart(2, '0')}`;
+    }
+    const tx = await this.db.transaction.findMany({ where: { userId: uid, type: 'EXPENSE', date: { gte: toDate(prevFrom), lte: toDate(today) } }, select: { amount: true, categoryId: true, date: true } });
+    const byCat = new Map<string, number>(); let total = 0; let prev = 0;
+    for (const t of tx) {
+      const d = dstr(t.date); const p = this.poisha(t.amount);
+      if (d >= from) { total += p; byCat.set(t.categoryId ?? '-', (byCat.get(t.categoryId ?? '-') ?? 0) + p); }
+      else if (d >= prevFrom && d <= prevTo) prev += p;
+    }
+    const year = range === 'year' ? Array.from({ length: m }, (_, i) => {
+      const mo = `${y}-${String(i + 1).padStart(2, '0')}`;
+      return { month: mo, expense: this.taka(tx.filter((t) => dstr(t.date).startsWith(mo)).reduce((s, t) => s + this.poisha(t.amount), 0)) };
+    }) : undefined;
+    return {
+      range, from, total: this.taka(total), prevTotal: this.taka(prev), year,
+      byCategory: [...byCat.entries()].map(([categoryId, p]) => ({ categoryId, amount: this.taka(p), percent: total ? Math.round((p / total) * 100) : 0 })).sort((a, b) => Number(b.amount) - Number(a.amount)),
+    };
+  }
+
+  /** Mark a bill paid for this month; an instalment also counts one more payment. */
+  @Feature('money.bills') @Post('bills/:id/pay') async payBill(@Uid() uid: string, @Param('id') id: string, @Body() b: { undo?: boolean; log?: boolean; accountId?: string }) {
+    const { today } = await this.days.ctx(uid);
+    const bill = await this.db.bill.findFirst({ where: { id, userId: uid } });
+    if (!bill) throw new NotFoundException('Bill not found');
+    const m = monthOf(today);
+    if (b?.undo) {
+      if (bill.paidMonth !== m) return { ...bill, userId: undefined };
+      const logged = await this.db.transaction.findFirst({ where: { userId: uid, type: 'EXPENSE', note: bill.title, amount: bill.amount, date: monthRange(m) }, orderBy: { createdAt: 'desc' } });
+      if (logged) await this.db.transaction.delete({ where: { id: logged.id } });
+      const back = await this.db.bill.update({ where: { id }, data: { paidMonth: null, paidCount: Math.max(0, bill.paidCount - (bill.kind === 'EMI' ? 1 : 0)) } });
+      return { ...back, userId: undefined };
+    }
+    if (bill.paidMonth === m) return { ...bill, userId: undefined };
+    const done = await this.db.bill.update({ where: { id }, data: { paidMonth: m, paidCount: bill.kind === 'EMI' ? bill.paidCount + 1 : bill.paidCount } });
+    if (b?.log) await this.db.transaction.create({ data: { userId: uid, type: 'EXPENSE', amount: bill.amount, categoryId: 'cat_rent', note: bill.title, date: toDate(today), accountId: b.accountId ?? null } });
+    return { ...done, userId: undefined };
   }
 }
