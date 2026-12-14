@@ -3,6 +3,7 @@ import { AuthUser, KidOk, Me, Uid, addDays, dstr, need, toDate } from './common'
 import { Videos } from './api-media';
 import { Feature } from './features';
 import { keepFitting, whoOf } from './eligibility';
+import { tickSource } from './plan-catalog';
 import { DayService } from './days';
 import { Db } from './db';
 import { P2, fill } from './p2';
@@ -175,6 +176,8 @@ export class GuidedController {
     const s = await this.db.activitySession.findFirst({ where: { id, userId: uid } });
     if (!s) throw new NotFoundException('Session not found');
     const r = await this.db.guidedRoutine.findUniqueOrThrow({ where: { id: s.routineId } });
+    // K.3: finishing a routine in the player ticks its plan item.
+    await tickSource(this.db, this.days, uid, `routine:${r.slug}`).catch(() => 0);
     const minutes = Math.max(1, Math.round(b.minutes ?? (Date.now() - s.startedAt.getTime()) / 60_000));
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
     const met = r.type === 'EXERCISE' ? 5 : r.type === 'STRETCH' ? 2.5 : null;

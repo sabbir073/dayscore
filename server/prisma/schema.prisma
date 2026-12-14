@@ -210,6 +210,10 @@ model UserTask {
   /// Part K.2: the anchor this task hangs on (CLOCK = a time the person picked); time is worked out from it
   anchor       String?
   offsetMin    Int       @default(0)
+  /// Part K.3: the plan-builder item this came from, the feature event that ticks it, and where tapping it opens
+  catalogId    String?
+  source       String?
+  link         String?
   title        Json
   category     Category
   timeOfDay    TimeOfDay @default(ANY)

@@ -68,7 +68,7 @@ export class DayService {
         const log = byTask.get(t.id);
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
-          id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: timeOf(t), weight: t.weight, icon: t.icon, anchor: t.anchor,
+          id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: timeOf(t), weight: t.weight, icon: t.icon, anchor: t.anchor, link: t.link,
           status: log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
           mode: t.mode, target: t.target, remind: t.remind, progress: countOf.get(t.id) ?? (log?.status === 'DONE' && t.target ? t.target : 0),
