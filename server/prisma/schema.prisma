@@ -456,6 +456,9 @@ model Note {
   userId    String
   title     String
   body      String   @default("")
+  /// PERSONAL | WORK | READING (Figma 66 filter pills); null = untagged.
+  tag       String?
+  pinned    Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
   @@index([userId])
@@ -467,6 +470,10 @@ model Todo {
   title         String
   done          Boolean   @default(false)
   dueDate       DateTime? @db.Date
+  /// "HH:mm" on the due day, optional.
+  dueTime       String?
+  /// URGENT | NORMAL (Figma 65 groups).
+  priority      String    @default("NORMAL")
   countsToScore Boolean   @default(false)
   createdAt     DateTime  @default(now())
 

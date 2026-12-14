@@ -11,6 +11,7 @@ import '../screens/faith3.dart';
 import '../screens/privacy.dart';
 import '../screens/finance.dart';
 import '../screens/money_ui.dart';
+import '../screens/utility_ui.dart';
 import '../screens/health.dart';
 import '../screens/home.dart';
 import '../screens/life.dart';
@@ -52,12 +53,12 @@ final _shell = GlobalKey<NavigatorState>();
 int tabFor(String loc) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
   if (p(['/plan', '/programs', '/fitness', '/workouts', '/exercise', '/exercises', '/food', '/diet', '/water', '/focus', '/meal-plan', '/study', '/sleep', '/routines', '/milestones',
-      '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine', '/finance', '/money', '/bazar'])) { return 1; }
+      '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine', '/finance', '/money', '/bazar', '/todos', '/todo', '/notes', '/reminders'])) { return 1; }
   if (p(['/companion', '/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book',
       '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/chat', '/community', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
   if (p(['/report', '/score', '/history', '/review', '/goals', '/insights', '/progress', '/achievements', '/health/log'])) { return 3; }
-  if (p(['/profile', '/me', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/notes', '/todos', '/todo', '/notification-settings', '/soon',
-      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/chores', '/reminders', '/family', '/kids', '/teen', '/health',
+  if (p(['/profile', '/me', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/privacy', '/notification-settings', '/soon',
+      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/chores', '/family', '/kids', '/teen', '/health',
       '/share-cards', '/subscription'])) { return 4; }
   return 0;
 }
@@ -166,6 +167,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/finance/reports', (_) => const ReportsScreen()),
           inner('/finance/report', (s) => ReportDetailScreen(month: q(s, 'month'))),
           inner('/settings', (_) => const SettingsScreen()),
+          inner('/settings/appearance', (_) => const AppearanceScreen()),
+          inner('/privacy', (_) => const PrivacyDataScreen()),
+          inner('/about', (_) => const AboutScreen()),
           inner('/notification-settings', (_) => const NotificationSettingsScreen()),
           inner('/achievements', (_) => const AchievementsScreen()),
           inner('/goals', (_) => const GoalsScreen()),
@@ -293,7 +297,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/tasks/manage', (_) => const ManageTasksScreen()),
       full('/task/:id', (s) => TaskDetailScreen(id: s.pathParameters['id']!)),
       full('/survey', (_) => const SurveyScreen()),
-      full('/note', (s) => NoteEditScreen(id: q(s, 'id'))),
+      full('/note', (s) => NoteEditScreen(id: q(s, 'id'), tag: q(s, 'tag'))),
       full('/program-wizard', (s) => ProgramWizardScreen(programId: q(s, 'id'))),
       full('/fitness/session', (_) => const TodaySessionScreen()),
       full('/activity/:slug', (s) => ActivityDetailScreen(slug: s.pathParameters['slug']!)),

@@ -1,6 +1,7 @@
 /** Redesign demo data (Figma 49–55): a few friend and circle posts, likes, comments and 1:1 messages for the demo user. Runs once. */
 export async function redesignDemo(db: any, demoId: string) {
   await redesignMoney(db, demoId);
+  await redesignUtil(db, demoId);
   if (await db.post.count({ where: { userId: demoId } })) return;
   const friends: string[] = (await db.friendship.findMany({ where: { userId: demoId, status: 'ACCEPTED' }, select: { friendId: true } })).map((f: any) => f.friendId);
   const circles: string[] = (await db.circleMember.findMany({ where: { userId: demoId, status: 'ACTIVE' }, select: { circleId: true } })).map((m: any) => m.circleId);
@@ -48,5 +49,20 @@ async function redesignMoney(db: any, userId: string) {
     { userId, title: 'Gas bill', amount: '1080', dueDay: 15, icon: 'flame' },
     { userId, title: 'Phone instalment', amount: '2500', dueDay: 20, kind: 'EMI', icon: 'smartphone', installments: 12, paidCount: 4 },
     { userId, title: 'House rent', amount: '12000', dueDay: 1, icon: 'house', paidMonth: new Date().toISOString().slice(0, 7) },
+  ] });
+}
+
+/** Figma 65/66: urgent todos with times and tagged notes. Runs once (skips if any note has a tag). */
+async function redesignUtil(db: any, userId: string) {
+  if (await db.note.count({ where: { userId, tag: { not: null } } })) return;
+  const notes = await db.note.findMany({ where: { userId }, orderBy: { updatedAt: 'desc' } });
+  const tags = ['PERSONAL', 'WORK', 'READING'];
+  for (const [i, n] of notes.entries()) await db.note.update({ where: { id: n.id }, data: { tag: tags[i % 3] } });
+  const today = new Date(); const d = (k: number) => new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + k));
+  await db.todo.createMany({ data: [
+    { userId, title: 'Pay the electricity bill', priority: 'URGENT', dueDate: d(0), dueTime: '18:00' },
+    { userId, title: 'Submit the office report', priority: 'URGENT', dueDate: d(0), dueTime: '17:00' },
+    { userId, title: 'Laptop servicing', dueDate: d(3) },
+    { userId, title: 'Order the book', dueDate: d(5) },
   ] });
 }

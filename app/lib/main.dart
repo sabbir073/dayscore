@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/a11y.dart';
+import 'core/applock.dart';
 import 'core/p4.dart';
 import 'core/router.dart';
 import 'core/state.dart';
@@ -75,9 +76,10 @@ class _DayScoreAppState extends ConsumerState<DayScoreApp> with WidgetsBindingOb
         final mq = MediaQuery.of(context);
         // Large text: at least 1.3x and up to 2x; reduced motion: the same switch the system setting uses.
         return MediaQuery(
-          data: mq.copyWith(disableAnimations: mq.disableAnimations || a.reducedMotion, highContrast: mq.highContrast || a.highContrast),
+          data: mq.copyWith(disableAnimations: mq.disableAnimations || a.reducedMotion, highContrast: mq.highContrast || a.highContrast,
+              textScaler: a.size == 1 ? mq.textScaler : TextScaler.linear(mq.textScaler.scale(1) * a.size)),
           child: MediaQuery.withClampedTextScaling(minScaleFactor: a.largeText ? 1.3 : 0, maxScaleFactor: a.largeText ? 2.0 : 1.3,
-              child: KeyedSubtree(key: ValueKey(s.locale), child: child!)),
+              child: AppLockGate(child: KeyedSubtree(key: ValueKey(s.locale), child: child!))),
         );
       },
     );

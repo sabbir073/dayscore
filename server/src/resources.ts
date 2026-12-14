@@ -7,8 +7,8 @@ type Res = { model: string; fields: string[]; dates?: string[]; required: string
 
 /** Simple user-owned lists. Every row belongs to one user and is only ever read or changed by that user. */
 export const RESOURCES: Record<string, Res> = {
-  notes: { model: 'note', fields: ['title', 'body'], required: ['title'], order: { updatedAt: 'desc' } },
-  todos: { model: 'todo', fields: ['title', 'done', 'dueDate', 'countsToScore'], dates: ['dueDate'], required: ['title'], order: { createdAt: 'desc' } },
+  notes: { model: 'note', fields: ['title', 'body', 'tag', 'pinned'], required: ['title'], order: { updatedAt: 'desc' } },
+  todos: { model: 'todo', fields: ['title', 'done', 'dueDate', 'dueTime', 'priority', 'countsToScore'], dates: ['dueDate'], required: ['title'], order: { createdAt: 'desc' } },
   goals: { model: 'goal', fields: ['scope', 'title', 'icon', 'target', 'progress', 'unit'], required: ['title', 'target'], order: { scope: 'asc' } },
   dates: { model: 'importantDate', fields: ['title', 'date', 'kind', 'greeting', 'repeatYearly'], dates: ['date'], required: ['title', 'date'], order: { date: 'asc' } },
   transactions: { model: 'transaction', fields: ['type', 'amount', 'categoryId', 'note', 'date', 'accountId', 'tags', 'occasionId'], dates: ['date'], required: ['type', 'amount', 'date'], order: { date: 'desc' }, rangeOn: 'date' },
@@ -18,7 +18,7 @@ export const RESOURCES: Record<string, Res> = {
   meals: { model: 'meal', fields: ['date', 'slot', 'title', 'planned', 'kcal'], dates: ['date'], required: ['date', 'slot', 'title'], order: { date: 'asc' }, rangeOn: 'date' },
   moods: { model: 'moodLog', fields: ['date', 'mood', 'note'], dates: ['date'], required: ['date', 'mood'], order: { createdAt: 'desc' }, rangeOn: 'date' },
   study: { model: 'studySession', fields: ['date', 'subject', 'minutes', 'kind'], dates: ['date'], required: ['date', 'subject', 'minutes'], order: { date: 'desc' }, rangeOn: 'date' },
-  reminders: { model: 'reminder', fields: ['area', 'kind', 'title', 'note', 'days', 'channel', 'active', 'refId'], required: ['title'], order: { createdAt: 'desc' } },
+  reminders: { model: 'reminder', fields: ['area', 'kind', 'title', 'note', 'times', 'days', 'channel', 'active', 'refId'], required: ['title'], order: { createdAt: 'desc' } },
   vitals: { model: 'vitalLog', fields: ['date', 'kind', 'value', 'value2'], dates: ['date'], required: ['date', 'kind', 'value'], order: { date: 'desc' }, rangeOn: 'date' },
   recurring: { model: 'recurringRule', fields: ['type', 'title', 'amount', 'categoryId', 'accountId', 'freq', 'day', 'nextDate', 'autoPost', 'active'], dates: ['nextDate'], required: ['title', 'amount', 'nextDate'], order: { nextDate: 'asc' } },
   workouts: { model: 'workoutLog', fields: ['date', 'title', 'minutes'], dates: ['date'], required: ['date', 'title', 'minutes'], order: { date: 'desc' }, rangeOn: 'date' },

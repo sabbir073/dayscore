@@ -570,35 +570,6 @@ class _CloseDayState extends ConsumerState<CloseDayScreen> {
 
 // ---- Inbox, review, lesson, survey ---------------------------------------------------------------------------------
 
-class InboxScreen extends ConsumerWidget {
-  const InboxScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/notifications', (rows) {
-        final list = rows as List;
-        final now = DateTime.now();
-        final groups = <String, List>{};
-        for (final x in list) {
-          final d = DateTime.parse(x['createdAt']).toLocal();
-          final diff = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
-          groups.putIfAbsent(diff <= 0 ? t('Today', 'আজ') : diff == 1 ? t('Yesterday', 'গতকাল') : t('Earlier', 'আগের'), () => []).add(x);
-        }
-        IconData icon(String? k) => switch (k) { 'REMINDER' => LucideIcons.bell, 'BILL' || 'BUDGET' => LucideIcons.wallet, 'STREAK' => LucideIcons.flame, 'COMPANION' => LucideIcons.sparkles, _ => LucideIcons.calendar };
-        return Screen(title: t('Inbox', 'ইনবক্স'), back: true, action: list.any((x) => x['readAt'] == null) ? t('Mark all read', 'সব পড়া হয়েছে') : null, onAction: () async {
-          await attempt(context, () => ref.api.post('/notifications/read', {}));
-          ref.reload(['/notifications', '/home']);
-        }, children: [
-          if (list.isEmpty) Empty(t('All quiet', 'সব শান্ত'), t('Reminders and gentle nudges will show up here.', 'রিমাইন্ডার ও ছোট ছোট বার্তা এখানে দেখা যাবে।'), icon: LucideIcons.bell),
-          for (final g in groups.entries) ...[
-            Sec(g.key),
-            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-              for (final (i, x) in g.value.indexed) RowTile(lx(x['title']), icon: icon(x['kind']), toneIndex: i, sub: lx(x['body']), trailText: clockOf(DateTime.parse(x['createdAt']).toLocal()),
-                  trailColor: x['readAt'] == null ? null : context.ds.text2, onTap: () async { await ref.api.post('/notifications/read', {'id': x['id']}); ref.reload(['/notifications', '/home']); }),
-            ])),
-          ],
-        ]);
-      });
-}
-
 class ReviewScreen extends ConsumerWidget {
   const ReviewScreen({super.key});
   @override
@@ -669,48 +640,6 @@ class _LessonState extends ConsumerState<LessonScreen> {
         ]);
       });
 }
-
-class SurveyScreen extends ConsumerStatefulWidget {
-  const SurveyScreen({super.key});
-  @override
-  ConsumerState<SurveyScreen> createState() => _SurveyState();
-}
-
-class _SurveyState extends ConsumerState<SurveyScreen> {
-  int pick = -1;
-  final text = TextEditingController();
-  bool busy = false;
-  @override
-  Widget build(BuildContext context) => Load('/survey/today', (s) {
-        final ds = context.ds;
-        final q = s['question'] as Map?;
-        if (q == null) {
-          return Screen(back: true, title: '', children: [StateView(icon: LucideIcons.partyPopper, title: t('Survey complete', 'জরিপ শেষ'), body: t('Thank you. Your plan now fits you better.', 'ধন্যবাদ। আপনার পরিকল্পনা এখন আরও মানানসই।'), action: t('Back to Home', 'হোমে ফিরুন'), onAction: () => context.pop())]);
-        }
-        final options = (q['options'] as List?) ?? const [];
-        final canSave = options.isEmpty ? text.text.trim().isNotEmpty : pick >= 0;
-        return Screen(back: true, title: '', bottom: [
-          Btn(t('Save answer', 'উত্তর সেভ করুন'), busy: busy, onTap: !canSave ? null : () async {
-            setState(() => busy = true);
-            final ok = await attempt(context, () async { await ref.api.post('/survey/${q['id']}', {'value': options.isEmpty ? text.text.trim() : lx(options[pick])}); });
-            if (!context.mounted) return;
-            setState(() { busy = false; pick = -1; text.clear(); });
-            if (ok) { ref.reload(['/survey/today', '/home']); toast(context, t('Saved. See you tomorrow.', 'সেভ হয়েছে। আগামীকাল দেখা হবে।')); context.pop(); }
-          }),
-          Btn(t('Skip for today', 'আজ বাদ দিন'), kind: BtnKind.text, onTap: () => context.pop()),
-        ], children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('LIFE SURVEY · DAY ${s['day']} OF ${s['total']}', 'জীবন জরিপ · দিন ${n(s['day'])} / ${n(s['total'])}'), (ty) => ty.caption, color: ds.brand), gap4,
-            Tx(lx(q['question']), (ty) => ty.titleL), gap8,
-            Tx(t('One or two short questions a day help us shape your plan. Skip any time.', 'প্রতিদিন এক-দুটি ছোট প্রশ্ন আপনার পরিকল্পনা সাজাতে সাহায্য করে। যেকোনো সময় বাদ দিতে পারেন।'), (ty) => ty.bodyM, color: ds.text2),
-          ]),
-          if (options.isEmpty) Field(t('Your answer', 'আপনার উত্তর'), text, lines: 3, onChanged: (_) => setState(() {})),
-          for (final (i, o) in options.indexed) Box(color: pick == i ? ds.primarySoft : ds.surface, border: pick == i ? ds.accent : ds.border, radius: 16, onTap: () => setState(() => pick = i),
-              child: Row(children: [Expanded(child: Tx(lx(o), (ty) => ty.titleS.copyWith(fontSize: 16))), if (pick == i) Icon(LucideIcons.check, size: 20, color: ds.brand)])),
-        ]);
-      });
-}
-
 
 /// Shown on Home after a few quiet days: one kind message at most once a day, with an offer of recovery mode.
 class ReengageCard extends ConsumerWidget {

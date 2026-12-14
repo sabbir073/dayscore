@@ -1,12 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
 import 'p4.dart' show showMyQr;
-import '../core/native.dart';
-import 'privacy.dart';
 import 'finance.dart' show askText;
 import 'life.dart' show today;
 
@@ -95,78 +92,6 @@ class ModulesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Screen(back: true, title: t('My modules', 'আমার মডিউল'), children: [
         Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, onTap: () => context.push(r.$3))]),
       ]);
-}
-
-class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final a = ref.watch(authProvider);
-    final s = ref.watch(settingsProvider);
-    // Interface languages: Bangla and English always; admin-managed ones (Hindi, Urdu, ...) when switched on.
-    final extra = ((ref.watch(getProvider('/i18n')).value as List?) ?? const []).cast<Map>();
-    final langs = <(String, String, bool)>[('bn', 'বাংলা', false), ('en', 'English', false),
-      for (final l in extra) if (ref.on('platform.languages') && (l['featureKey'] == null || ref.on('${l['featureKey']}'))) ('${l['code']}', '${l['nativeName']}', l['status'] != 'PUBLISHED')];
-    final modeName = switch (s.mode) { ThemeMode.light => t('Light', 'লাইট'), ThemeMode.dark => t('Dark', 'ডার্ক'), _ => t('Same as phone', 'ফোনের মতো') };
-    return Screen(back: true, title: t('Settings', 'সেটিংস'), children: [
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('Account', 'অ্যাকাউন্ট'), icon: LucideIcons.user, sub: '${a.user?['name'] ?? ''} · ${a.user?['email'] ?? ''}', chev: true, onTap: () => context.push('/profile/edit')),
-        RowTile(t('Notifications', 'নোটিফিকেশন'), icon: LucideIcons.bell, toneIndex: 2, sub: t('Prayer, tasks, bills', 'নামাজ, কাজ, বিল'), chev: true, onTap: () => context.push('/notification-settings')),
-        RowTile(t('Appearance', 'চেহারা'), icon: LucideIcons.sparkles, sub: modeName, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (m, label) in [(ThemeMode.system, t('Same as phone', 'ফোনের মতো')), (ThemeMode.light, t('Light', 'লাইট')), (ThemeMode.dark, t('Dark', 'ডার্ক'))])
-            RowTile(label, trail: RadioDot(s.mode == m), onTap: () { ref.read(settingsProvider.notifier).setMode(m); Navigator.pop(c); }),
-        ]))),
-        RowTile(t('Language', 'ভাষা'), icon: LucideIcons.languages, toneIndex: 3, sub: langs.firstWhere((l) => l.$1 == s.locale, orElse: () => (s.locale, s.locale, false)).$2, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (code, label, review) in langs) RowTile(label, sub: review ? t('Being reviewed. Some screens stay in English.', 'যাচাই চলছে। কিছু স্ক্রিন ইংরেজিতে থাকবে।') : null, trail: RadioDot(s.locale == code),
-              onTap: () { Navigator.pop(c); ref.read(settingsProvider.notifier).setLocale(code); ref.invalidate(getProvider); }),
-        ]))),
-        if (ref.on('platform.a11y')) RowTile(t('Easier to use', 'সহজে ব্যবহার'), icon: LucideIcons.accessibility, toneIndex: 1, sub: t('Large text, high contrast, voice', 'বড় লেখা, উচ্চ কনট্রাস্ট, ভয়েস'), chev: true, onTap: () => context.push('/me/accessibility')),
-        if (AppleHealth.supported && ref.on('platform.appleHealth')) RowTile(t('Apple Health', 'অ্যাপল হেলথ'), icon: LucideIcons.heartPulse, toneIndex: 2, sub: t('Read steps and sleep from the last week', 'গত সপ্তাহের হাঁটা ও ঘুম পড়ুন'), chev: true, onTap: () async {
-          final n = await syncAppleHealth(ref);
-          if (context.mounted) toast(context, n == 0 ? t('Nothing to read, or access is off in the Health app.', 'পড়ার কিছু নেই, বা হেলথ অ্যাপে অনুমতি বন্ধ।') : t('Updated from Apple Health.', 'অ্যাপল হেলথ থেকে হালনাগাদ হয়েছে।'));
-          ref.invalidate(getProvider);
-        }),
-      ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('Prayer settings', 'নামাজের সেটিংস'), icon: LucideIcons.moon, chev: true, onTap: () => context.push('/prayer-settings')),
-        RowTile(t('Subscription', 'সাবস্ক্রিপশন'), icon: LucideIcons.crown, toneIndex: 2, sub: a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান'), chev: true, onTap: () => context.push('/subscription')),
-        RowTile(t('Devices', 'ডিভাইস'), icon: LucideIcons.smartphone, toneIndex: 3, chev: true, onTap: () => context.push('/devices')),
-        RowTile(t('Privacy and data', 'গোপনীয়তা ও তথ্য'), icon: LucideIcons.shield, toneIndex: 1, chev: true, onTap: () => context.push(ref.on('platform.privacyCenter') ? '/me/privacy' : '/data')),
-        RowTile(t('Help and about', 'সাহায্য ও পরিচিতি'), icon: LucideIcons.circleQuestionMark, chev: true, onTap: () => context.push('/help')),
-      ])),
-      Btn(t('Sign out', 'সাইন আউট'), kind: BtnKind.secondary, onTap: () async {
-        if (await confirm(context, t('Sign out?', 'সাইন আউট করবেন?'), t('Your data stays safe in your account.', 'আপনার তথ্য অ্যাকাউন্টে নিরাপদ থাকবে।'), t('Sign out', 'সাইন আউট'))) ref.read(authProvider.notifier).signOut();
-      }),
-    ]);
-  }
-}
-
-class NotificationSettingsScreen extends ConsumerWidget {
-  const NotificationSettingsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.settings;
-    final items = [
-      ('nPrayer', LucideIcons.moon, t('Prayer times', 'নামাজের সময়'), t('5 reminders a day', 'দিনে ৫টি রিমাইন্ডার'), true), ('nTasks', LucideIcons.check, t('Task reminders', 'কাজের রিমাইন্ডার'), t('At the time you set', 'আপনার ঠিক করা সময়ে'), true),
-      ('nBills', LucideIcons.wallet, t('Bills due', 'বিলের সময়'), t('2 days before', '২ দিন আগে'), true), ('nCompanion', LucideIcons.sparkles, t('Companion messages', 'সঙ্গীর বার্তা'), t('One a day', 'দিনে একটি'), true),
-      ('nReview', LucideIcons.calendar, t('Weekly review', 'সাপ্তাহিক পর্যালোচনা'), t('Friday 8:00 PM', 'শুক্রবার রাত ৮টা'), false),
-    ];
-    return Screen(back: true, title: t('Notifications', 'নোটিফিকেশন'), children: [
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('All reminders', 'সব রিমাইন্ডার'), icon: LucideIcons.bellRing, sub: t('Turn everything on or off', 'সব চালু বা বন্ধ করুন'), trail: Sw(s['reminders'] != false, onChanged: (v) => ref.setSetting('reminders', v))),
-      ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        for (final (i, x) in items.indexed) RowTile(x.$3, icon: x.$2, toneIndex: i, sub: x.$4, dim: s['reminders'] == false, trail: Sw((s[x.$1] ?? x.$5) == true && s['reminders'] != false, onChanged: s['reminders'] == false ? null : (v) => ref.setSetting(x.$1, v))),
-      ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: RowTile(t('Quiet hours', 'নীরব সময়'), icon: LucideIcons.moon, toneIndex: 3, sub: '${clock(s['quietFrom'] ?? '22:30')} – ${clock(s['quietTo'] ?? '05:00')}', chev: true, onTap: () async {
-        final a = await pickTime(context, s['quietFrom'] ?? '22:30');
-        if (a == null || !context.mounted) return;
-        final b = await pickTime(context, s['quietTo'] ?? '05:00');
-        if (b != null) ref.read(authProvider.notifier).saveSettings({'quietFrom': a, 'quietTo': b});
-      })),
-      Tx(t('Your choices are saved to your account. Phone notifications switch on with the store release of the app.', 'আপনার পছন্দ অ্যাকাউন্টে সেভ থাকে। ফোনের নোটিফিকেশন অ্যাপের স্টোর রিলিজের সাথে চালু হবে।'), (ty) => ty.caption, color: context.ds.text2),
-    ]);
-  }
 }
 
 class AchievementsScreen extends ConsumerWidget {
@@ -294,27 +219,6 @@ class DataScreen extends ConsumerWidget {
         if (!context.mounted) return;
         if (await attempt(context, () => ref.api.delete('/me'))) ref.read(authProvider.notifier).signOut();
       }),
-    ]);
-  }
-}
-
-class HelpScreen extends ConsumerWidget {
-  const HelpScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = (ref.watch(configProvider).value?['app'] as Map?) ?? const {};
-    void info(String title, String body) => showDialog(context: context, builder: (c) => AlertDialog(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), title: Text(title), content: SingleChildScrollView(child: Text(body)),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Close', 'বন্ধ'), style: TextStyle(color: c.ds.brand)))]));
-    return Screen(back: true, title: t('Help and about', 'সাহায্য ও পরিচিতি'), children: [
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('How DayScore works', 'DayScore যেভাবে কাজ করে'), icon: LucideIcons.bookOpen, chev: true, onTap: () => info(t('How DayScore works', 'DayScore যেভাবে কাজ করে'),
-            t('1. Pick a few small tasks for your day.\n2. Tick them as you go. Each has points.\n3. Your day score is the points you finished out of the points planned.\n4. Rest a task when you need to. Rest never hurts your consistency.\n5. Close the day in the evening and see your week on Friday.', '১. দিনের জন্য কয়েকটি ছোট কাজ বেছে নিন।\n২. করার সাথে সাথে টিক দিন। প্রতিটির পয়েন্ট আছে।\n৩. পরিকল্পিত পয়েন্টের মধ্যে যতটা শেষ করেছেন সেটাই দিনের স্কোর।\n৪. দরকার হলে কাজ বিশ্রামে রাখুন। বিশ্রামে ধারাবাহিকতা নষ্ট হয় না।\n৫. সন্ধ্যায় দিন শেষ করুন, শুক্রবারে সপ্তাহ দেখুন।'))),
-        RowTile(t('Contact support', 'সাপোর্টে যোগাযোগ'), icon: LucideIcons.mail, toneIndex: 1, sub: '${app['supportEmail'] ?? ''}', chev: true, onTap: () => launchUrl(Uri.parse('mailto:${app['supportEmail'] ?? 'support@dayscore.app'}'))),
-        RowTile(t('Rate the app', 'অ্যাপটি রেট করুন'), icon: LucideIcons.star, toneIndex: 2, chev: true, onTap: () => toast(context, t('Rating opens once the app is in the store.', 'অ্যাপ স্টোরে এলে রেটিং চালু হবে।'))),
-        RowTile(t('Terms and privacy', 'শর্তাবলি ও গোপনীয়তা'), icon: LucideIcons.shield, toneIndex: 3, chev: true, onTap: () => info(t('Terms and privacy', 'শর্তাবলি ও গোপনীয়তা'),
-            t('Your data belongs to you. We store it to run your account, never sell it, and you can download or delete it at any time from Privacy and data. DayScore gives general wellbeing guidance and is not medical, legal or financial advice.', 'আপনার তথ্য আপনারই। অ্যাকাউন্ট চালানোর জন্য আমরা তা সংরক্ষণ করি, কখনো বিক্রি করি না, এবং “গোপনীয়তা ও তথ্য” থেকে যেকোনো সময় ডাউনলোড বা মুছে ফেলতে পারবেন। DayScore সাধারণ সুস্থতার পরামর্শ দেয়; এটি চিকিৎসা, আইনি বা আর্থিক পরামর্শ নয়।'))),
-      ])),
-      Center(child: Column(children: [const Logo(size: 40), gap8, Tx('${app['name'] ?? 'DayScore'} 1.0.0', (ty) => ty.caption, color: context.ds.text2)])),
     ]);
   }
 }

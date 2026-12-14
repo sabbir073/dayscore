@@ -223,7 +223,8 @@ export class LifeController {
     const settings = ((profile as { settings?: Record<string, unknown> } | null)?.settings ?? {}) as Record<string, unknown>;
     const buddy = String(settings.companionName ?? (lang === 'en' ? 'Mithu' : 'মিঠু'));
     const style = String(settings.companionTone ?? 'FRIEND');
-    const recent = (await this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 8 })).reverse();
+    // "Chat remembers" off (Figma 73): the model sees only the new message, not earlier ones.
+    const recent = settings.aiMemory === false ? [] : (await this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 8 })).reverse();
     const system = [
       `You are ${buddy}, the friendly companion inside the DayScore daily-life app. You talk with ${name}.`,
       `Reply in ${lang === 'en' ? 'English' : 'Bangla (Bengali script)'} in 1-3 short, warm sentences. Tone: ${style === 'COACH' ? 'a clear, encouraging coach' : style === 'ELDER' ? 'a caring elder sibling' : 'a close friend'}.`,

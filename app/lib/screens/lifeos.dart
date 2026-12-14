@@ -379,36 +379,6 @@ class _ChoresState extends ConsumerState<ChoresScreen> {
 
 // ---- Reminders (Part 20.12) ----------------------------------------------------------------------------------------
 
-class RemindersScreen extends ConsumerWidget {
-  const RemindersScreen({super.key});
-  static const days = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/r/reminders', (rows) {
-        final list = rows as List;
-        return Screen(back: true, title: t('Reminders', 'রিমাইন্ডার'), sub: t('Bills, medicine, filters, calls: anything that repeats.', 'বিল, ওষুধ, ফিল্টার, ফোন: যা বারবার আসে।'), children: [
-          for (final (i, x) in list.indexed) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: RowTile(x['title'], icon: LucideIcons.bellRing, toneIndex: i, dim: x['active'] != true,
-              sub: (x['days'] as List).isEmpty ? t('Every day', 'প্রতিদিন') : (x['days'] as List).join(' '),
-              trail: Row(mainAxisSize: MainAxisSize.min, children: [
-                Sw(x['active'] == true, onChanged: (v) async { await ref.api.patch('/r/reminders/${x['id']}', {'active': v}); ref.reload(['/r/reminders']); }), gap4,
-                CircleBtn(LucideIcons.trash2, size: 32, onTap: () async { await ref.api.delete('/r/reminders/${x['id']}'); ref.reload(['/r/reminders']); }),
-              ]))),
-          if (list.isEmpty) Empty(t('No reminders', 'কোনো রিমাইন্ডার নেই'), t('Add one for anything you tend to forget.', 'যা ভুলে যান তার জন্য একটি যোগ করুন।'), icon: LucideIcons.bell),
-        ], bottom: [Btn(t('Add reminder', 'রিমাইন্ডার যোগ'), icon: LucideIcons.plus, onTap: () async {
-          final title = TextEditingController();
-          final on = <String>{};
-          final ok = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Tx(t('New reminder', 'নতুন রিমাইন্ডার'), (ty) => ty.titleM), gap12,
-                Field(t('What?', 'কী?'), title, autofocus: true), gap12,
-                Tx(t('Which days? (none = every day)', 'কোন দিন? (কিছু না = প্রতিদিন)'), (ty) => ty.label), gap8,
-                Chips(days, isOn: (i) => on.contains(days[i]), onTap: (i) => set(() => on.contains(days[i]) ? on.remove(days[i]) : on.add(days[i]))), gap16,
-                Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
-              ]))));
-          if (ok != true || title.text.trim().isEmpty || !context.mounted) return;
-          if (await attempt(context, () => ref.api.post('/r/reminders', {'title': title.text.trim(), 'days': on.toList(), 'kind': 'CUSTOM', 'area': 'HOME', 'active': true}))) ref.reload(['/r/reminders']);
-        })]);
-      });
-}
-
 // ---- Progress and weekly review (Part 20.8-20.9) -------------------------------------------------------------------
 
 class ProgressScreen extends ConsumerWidget {
