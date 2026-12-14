@@ -54,7 +54,7 @@ export class DayService {
     const sick = !!(await this.db.healthProfile.findUnique({ where: { userId }, select: { sick: true } }))?.sick && date >= todayStr('Asia/Dhaka', new Date(Date.now() - 86_400_000));
     const frozen = (t: { category: string }) => sick && t.category === 'FITNESS';
     // K.2: the five prayers show at their real time for this date and place, never a fixed seed time.
-    const prof = await this.db.profile.findUnique({ where: { userId }, select: { timezone: true, settings: true } });
+    const prof = await this.db.profile.findUnique({ where: { userId }, select: { timezone: true, settings: true, wakeTime: true } });
     const ps = (prof?.settings ?? {}) as { prayerMethod?: string; madhab?: string; lat?: number; lng?: number };
     const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, lat: ps.lat, lng: ps.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
     const timeOf = (t: { anchor: string | null; time: string | null; templateId: string | null; title: unknown }) => {
@@ -62,6 +62,10 @@ export class DayService {
       const k = prayerKey(t);
       return k ? pt[k] : t.time;
     };
+    // Order by the person's own day (from wake time), after prayer times moved, so Asr never sits before Dhuhr.
+    const hm = (x: string | null | undefined) => (x && /^\d\d:\d\d/.test(x) ? Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)) : null);
+    const wake = hm(prof?.wakeTime) ?? 360;
+    const rel = (x: string | null) => { const m = hm(x); return m == null ? 9999 : (m - wake + 1440) % 1440; };
     return tasks
       .filter((t) => (ruleMatches(t.rrule, dstr(t.startDate), date) || (t.rrule === 'FREQ=DUE' && byTask.has(t.id))) && (!keyOff(t) || byTask.get(t.id)?.status === 'DONE'))
       .map((t) => {
@@ -69,11 +73,12 @@ export class DayService {
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: timeOf(t), weight: t.weight, icon: t.icon, anchor: t.anchor, link: t.link,
-          status: log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          status: (log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING')) as DayTask['status'], points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
           mode: t.mode, target: t.target, remind: t.remind, progress: countOf.get(t.id) ?? (log?.status === 'DONE' && t.target ? t.target : 0),
         };
-      });
+      })
+      .sort((a, b) => rel(a.time) - rel(b.time));
   }
 
   /** Rested and moved tasks leave the total, so a rest day never lowers the score. */

@@ -43,6 +43,7 @@ import '../screens/diet.dart';
 import '../screens/life2.dart';
 import '../screens/review.dart';
 import '../screens/community.dart';
+import '../screens/builder.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -311,6 +312,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/survey', (_) => const SurveyScreen()),
       full('/note', (s) => NoteEditScreen(id: q(s, 'id'), tag: q(s, 'tag'))),
       full('/program-wizard', (s) => ProgramWizardScreen(programId: q(s, 'id'))),
+      full('/plan/builder', (_) => const PlanBuilderScreen()),
       full('/fitness/session', (_) => const TodaySessionScreen()),
       full('/activity/:slug', (s) => ActivityDetailScreen(slug: s.pathParameters['slug']!)),
       full('/exercise/:slug', (s) => ExerciseScreen(slug: s.pathParameters['slug']!)),

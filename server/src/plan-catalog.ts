@@ -39,7 +39,7 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
     I('quran-page', 'FAITH', 'faith.quran', 'Read one page of the Quran', 'কুরআনের এক পাতা পড়া', 'book-open', 'FAITH', 'WAKE', 25, 6, { link: '/quran', source: 'quran' }),
   ] },
   { key: 'faith.quran.hifz', area: 'FAITH', catalog: (c) => c.religion !== 'ISLAM' ? [] : [
-    I('hifz', 'FAITH', 'faith.quran.hifz', 'Memorise and revise (hifz)', 'হিফজ: মুখস্থ ও রিভিশন', 'brain', 'FAITH', 'DINNER', 60, 6, { link: '/quran/hifz', source: 'hifz' }),
+    I('hifz', 'FAITH', 'faith.quran.hifz', 'Memorise and revise (hifz)', 'হিফজ: মুখস্থ ও রিভিশন', 'brain', 'FAITH', 'DINNER', 60, 6, { link: '/hifz', source: 'hifz' }),
   ] },
   { key: 'faith.adhkar', area: 'FAITH', catalog: (c) => c.religion !== 'ISLAM' ? [] : [
     I('adhkar-morning', 'FAITH', 'faith.adhkar', 'Morning remembrance', 'সকালের জিকির', 'sun', 'FAITH', 'WAKE', 15, 4, { link: '/dua-book' }),
@@ -60,9 +60,9 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
   ] },
   // ---- food
   { key: 'food', area: 'FOOD', catalog: () => [
-    I('breakfast', 'FOOD', 'food', 'Breakfast', 'সকালের নাশতা', 'coffee', 'FOOD', 'BREAKFAST', 0, 4, { link: '/nutrition', source: 'meal:BREAKFAST' }),
-    I('lunch', 'FOOD', 'food', 'Lunch', 'দুপুরের খাবার', 'utensils', 'FOOD', 'LUNCH', 0, 4, { link: '/nutrition', source: 'meal:LUNCH' }),
-    I('dinner', 'FOOD', 'food', 'Dinner', 'রাতের খাবার', 'soup', 'FOOD', 'DINNER', 0, 4, { link: '/nutrition', source: 'meal:DINNER' }),
+    I('breakfast', 'FOOD', 'food', 'Breakfast', 'সকালের নাশতা', 'coffee', 'FOOD', 'BREAKFAST', 0, 4, { link: '/diet', source: 'meal:BREAKFAST' }),
+    I('lunch', 'FOOD', 'food', 'Lunch', 'দুপুরের খাবার', 'utensils', 'FOOD', 'LUNCH', 0, 4, { link: '/diet', source: 'meal:LUNCH' }),
+    I('dinner', 'FOOD', 'food', 'Dinner', 'রাতের খাবার', 'soup', 'FOOD', 'DINNER', 0, 4, { link: '/diet', source: 'meal:DINNER' }),
   ] },
   { key: 'food.water', area: 'FOOD', catalog: () => [
     I('water-8', 'FOOD', 'food.water', '8 glasses of water', '৮ গ্লাস পানি', 'droplet', 'FOOD', 'WAKE', 0, 5, { link: '/water', source: 'water', mode: 'COUNT', target: 8 }),
@@ -74,7 +74,7 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
     return rows.map((m: any) => {
       const name = dec(m.nameEnc) || 'Medicine';
       const time = (rem.get(m.reminderId) as any)?.times?.[0] as string | undefined;
-      return I(`med:${m.id}`, 'HEALTH', 'health.medicines', `Take ${name}`, `${name} খাওয়া`, 'pill', 'CUSTOM', time ? 'CLOCK' : 'BREAKFAST', time ? 0 : 0, 8, { link: '/meds', source: `med:${m.id}`, ...(time ? { clock: time } : {}) } as any);
+      return I(`med:${m.id}`, 'HEALTH', 'health.medicines', `Take ${name}`, `${name} খাওয়া`, 'pill', 'CUSTOM', time ? 'CLOCK' : 'BREAKFAST', time ? 0 : 0, 8, { link: '/health/medicines', source: `med:${m.id}`, ...(time ? { clock: time } : {}) } as any);
     });
   } },
   { key: 'health.sickMode', area: 'HEALTH', catalog: async (c) => {
@@ -162,21 +162,24 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
   } },
   { key: 'tasks', area: 'HOME', catalog: async (c) => {
     const rows = await c.db.goal.findMany({ where: { userId: c.uid } });
-    return rows.filter((g: any) => g.progress < g.target).slice(0, 5).map((g: any) => I(`goal:${g.id}`, 'HOME', 'tasks', `Work on: ${g.title}`, `লক্ষ্যের কাজ: ${g.title}`, 'target', 'CUSTOM', 'LUNCH', 90, 4, { link: '/review/goals' }));
+    return rows.filter((g: any) => g.progress < g.target).slice(0, 5).map((g: any) => I(`goal:${g.id}`, 'HOME', 'tasks', `Work on: ${g.title}`, `লক্ষ্যের কাজ: ${g.title}`, 'target', 'CUSTOM', 'LUNCH', 90, 4, { link: '/goals' }));
   } },
 ];
 
 /** What to say when an area is empty, and where to fill it. */
+/** Onboarding templates that are the same thing as a catalog item. */
+const TEMPLATE_SAME: Record<string, string> = { tpl_walk: 'walk-20', tpl_breakfast: 'breakfast' };
+
 export const EMPTY_HINT: Record<Area, { text: L; link: string }> = {
   FAITH: { text: l('Choose your faith in settings to see its routines.', 'ধর্মের রুটিন দেখতে সেটিংসে ধর্ম বেছে নিন।'), link: '/settings' },
-  HEALTH: { text: l('Add a medicine or fill your health profile.', 'ওষুধ যোগ করুন বা স্বাস্থ্য প্রোফাইল পূরণ করুন।'), link: '/meds' },
+  HEALTH: { text: l('Add a medicine or fill your health profile.', 'ওষুধ যোগ করুন বা স্বাস্থ্য প্রোফাইল পূরণ করুন।'), link: '/health/medicines' },
   FITNESS: { text: l('Turn on fitness to see workouts.', 'ব্যায়াম দেখতে ফিটনেস চালু করুন।'), link: '/areas' },
   FOOD: { text: l('Turn on food to see meals and water.', 'খাবার ও পানি দেখতে খাবার চালু করুন।'), link: '/areas' },
   MONEY: { text: l('Add a bill to plan its payment.', 'বিল যোগ করলে তার দিন প্ল্যানে আসবে।'), link: '/finance/bills' },
   MIND: { text: l('Turn on mind to see check-ins.', 'চেক-ইন দেখতে মন চালু করুন।'), link: '/areas' },
   PEOPLE: { text: l('Add family or join a circle.', 'পরিবার যোগ করুন বা সার্কেলে যোগ দিন।'), link: '/people' },
   WORK: { text: l('Add a to-do or set your work times.', 'কাজ যোগ করুন বা কাজের সময় ঠিক করুন।'), link: '/settings/times' },
-  HOME: { text: l('Add a goal or plan a tour.', 'লক্ষ্য যোগ করুন বা ট্যুর প্ল্যান করুন।'), link: '/review/goals' },
+  HOME: { text: l('Add a goal or plan a tour.', 'লক্ষ্য যোগ করুন বা ট্যুর প্ল্যান করুন।'), link: '/goals' },
 };
 
 const BAND_AGE: Record<string, number> = { '13-17': 15, '18-29': 24, '30-44': 37, '45-64': 55, '65+': 70 };
@@ -228,10 +231,11 @@ export class PlanController {
   @Feature('tasks.routineBuilder') @Get('catalog') async catalog(@Uid() uid: string, @Query('q') q?: string) {
     const c = await this.ctx(uid);
     const a = anchorsOf((await this.db.profile.findUnique({ where: { userId: uid } })) ?? {});
-    const mine = await this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { source: true, catalogId: true, templateId: true } });
-    const added = new Set(mine.flatMap((t) => [t.catalogId, t.templateId ? `tpl:${t.templateId}` : null]).filter(Boolean) as string[]);
+    const mine = await this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { id: true, source: true, catalogId: true, templateId: true, title: true } });
     const items: CatalogItem[] = [];
     for (const p of PROVIDERS) if (c.on(p.key)) items.push(...(await p.catalog(c)).filter((i) => c.on(i.key)));
+    await this.adopt(mine, items);
+    const added = new Set(mine.flatMap((t) => [t.catalogId, t.templateId ? `tpl:${t.templateId}` : null]).filter(Boolean) as string[]);
     const s = q?.trim().toLowerCase();
     const shown = s ? items.filter((i) => `${i.title.en} ${i.title.bn}`.toLowerCase().includes(s)) : items;
     const prof = await this.db.profile.findUnique({ where: { userId: uid }, select: { timezone: true, settings: true } });
@@ -246,6 +250,21 @@ export class PlanController {
         return { area, count: list.length, items: list.map(view), empty: list.length ? null : EMPTY_HINT[area] };
       }),
     };
+  }
+
+  /**
+   * Plan items made before the catalog (onboarding templates, Life OS, programs) that are the same thing as a catalog
+   * item get its id, source and link once, so the builder shows them as added and the feature ticks them too.
+   */
+  private async adopt(mine: { id: string; source: string | null; catalogId: string | null; templateId: string | null; title: any }[], items: CatalogItem[]) {
+    const norm = (s?: string) => (s ?? '').trim().toLowerCase();
+    for (const t of mine) {
+      if (t.catalogId) continue;
+      const i = items.find((x) => (t.templateId && TEMPLATE_SAME[t.templateId] === x.id) || (norm(x.title.bn) && norm(x.title.bn) === norm(t.title?.bn)) || norm(x.title.en) === norm(t.title?.en));
+      if (!i || mine.some((m) => m.catalogId === i.id)) continue;
+      await this.db.userTask.update({ where: { id: t.id }, data: { catalogId: i.id, source: t.source ?? i.source ?? null, link: i.link ?? null } });
+      t.catalogId = i.id;
+    }
   }
 
   /** Adds one catalog item to the plan, placed on its anchor. */

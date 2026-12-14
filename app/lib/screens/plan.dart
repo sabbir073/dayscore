@@ -38,7 +38,7 @@ class _PlanTabState extends ConsumerState<PlanTabScreen> {
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: SizedBox(height: 44, child: Row(children: [
           const SizedBox(width: 44),
           Expanded(child: Tx(t('Programs', 'প্রোগ্রাম'), (ty) => ty.titleS, align: TextAlign.center)),
-          CircleBtn(LucideIcons.plus, bg: context.ds.surface, label: t('New plan', 'নতুন প্ল্যান'), onTap: () => context.push('/program-wizard')),
+          CircleBtn(LucideIcons.plus, bg: context.ds.surface, label: t('New plan', 'নতুন প্ল্যান'), onTap: () => context.push('/plan/builder')),
         ]))),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: PillTabs([for (final x in tabs) (x.$1, x.$2)], index: tab, onChanged: (i) => setState(() => tab = i))),
         Expanded(child: body),
@@ -446,7 +446,7 @@ class _MyPlansState extends ConsumerState<_MyPlansTab> {
           BrandHero(mood: 'wave', child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Build your own plan', 'নিজের প্ল্যান বানান'), (ty) => ty.h2, color: Colors.white), gap8,
             Tx(t('Pick a goal, a time and the moves you like. We arrange the rest.', 'লক্ষ্য, সময় আর পছন্দের ব্যায়াম বেছে নিন — বাকিটা আমরা সাজিয়ে দেব।'), (ty) => ty.bodyS, color: Colors.white), gap16,
-            _heroBtn(context, t('New plan', 'নতুন প্ল্যান'), () => context.push('/program-wizard')),
+            _heroBtn(context, t('New plan', 'নতুন প্ল্যান'), () => context.push('/plan/builder')),
           ])),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (i, l) in [t('All (${mine.length})', 'সব (${n(mine.length)})'), t('Active (${act.length})', 'চলমান (${n(act.length)})'), t('Paused (${paused.length})', 'বিরতি (${n(paused.length)})')].indexed)

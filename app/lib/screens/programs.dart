@@ -43,7 +43,7 @@ class _ProgramsState extends ConsumerState<ProgramsScreen> {
           ], cols: wide ? 4 : 2),
           Sec(t('Popular', 'জনপ্রিয়')),
           Grid2([for (final p in list) PhotoCard(p['imageKey'], lx(p['title']), t('${p['durationDays']} days · Free', '${n(p['durationDays'])} দিন · ফ্রি'), onTap: () => context.push('/programs/${p['id']}'))], cols: wide ? 3 : 2),
-          Btn(t('Build my own plan', 'নিজের পরিকল্পনা তৈরি করুন'), kind: BtnKind.soft, icon: LucideIcons.sparkles, onTap: () => context.push('/program-wizard')),
+          Btn(t('Build my own plan', 'নিজের পরিকল্পনা তৈরি করুন'), kind: BtnKind.soft, icon: LucideIcons.sparkles, onTap: () => context.push('/plan/builder')),
         ]);
       });
 }
