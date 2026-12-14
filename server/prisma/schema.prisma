@@ -1368,6 +1368,9 @@ model HealthProfile {
   activity        String    @default("LIGHT")
   goal            String    @default("WELLNESS")
   edFlag          Boolean   @default(false)
+  /// M46: waist in cm and glasses (eyes: {glasses, right:{sph,cyl,axis}, left:{...}, lastTest})
+  waistCm         Float?
+  eyes            Json?
   sick            Boolean   @default(false)
   sickSince       DateTime?
   consentAt       DateTime?
@@ -3252,4 +3255,50 @@ model TourPhoto {
   createdAt DateTime @default(now())
 
   @@index([tourId])
+}
+
+// ---- M46: onboarding questions from admin, answers, life analysis ----------------------------------------------------
+
+/// One onboarding screen question. type: TEXT | SINGLE | MULTI | DATE | NUMBER | TIME | TIMES | CHILDREN | CONDITIONS |
+/// MEDICINES | BODY | EYES | STORY | CONSENT. showIf is a small expression over earlier answers (see onboarding-expr.ts).
+model OnboardingQuestion {
+  key       String   @id
+  chapter   String
+  order     Int
+  type      String
+  text      Json
+  line      Json?
+  help      Json?
+  options   Json     @default("[]")
+  showIf    String?
+  required  Boolean  @default(false)
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@index([chapter, order])
+}
+
+model OnboardingAnswer {
+  userId    String
+  key       String
+  value     Json
+  skipped   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, key])
+}
+
+/// B.3: rules first, then the AI explanation that may only restate rule outputs.
+model LifeAnalysis {
+  id         String   @id @default(cuid())
+  userId     String
+  inputsHash String
+  rules      Json
+  summary    Json
+  plan       Json     @default("[]")
+  version    Int      @default(1)
+  approvedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

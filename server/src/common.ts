@@ -96,3 +96,12 @@ export function need(body: Record<string, unknown> | undefined, ...fields: strin
     if (v === undefined || v === null || v === '') throw new BadRequestException(`${f} is required`);
   }
 }
+
+/** Whole years from a YYYY-MM-DD birth date to today (null when not a valid date). */
+export function ageOf(dob: string, at = new Date()): number | null {
+  if (!DATE_RE.test(dob)) return null;
+  const [y, m, d] = dob.split('-').map(Number);
+  let a = at.getUTCFullYear() - y;
+  if (at.getUTCMonth() + 1 < m || (at.getUTCMonth() + 1 === m && at.getUTCDate() < d)) a--;
+  return a >= 0 && a < 130 ? a : null;
+}

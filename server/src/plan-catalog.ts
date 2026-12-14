@@ -89,7 +89,8 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
   ] },
   { key: 'health.conditionRules', area: 'HEALTH', catalog: (c) => [
     ...(c.who.conditions?.some((x) => /HYPERTENSION|BP/.test(x)) ? [I('bp-check', 'HEALTH', 'health.conditionRules', 'Check blood pressure', 'রক্তচাপ মাপা', 'heart-pulse', 'CUSTOM', 'WAKE', 30, 5, { link: '/health', source: 'vital:BP' })] : []),
-    ...(c.who.conditions?.some((x) => /DIABET/.test(x)) ? [I('sugar-check', 'HEALTH', 'health.conditionRules', 'Check blood sugar', 'সুগার মাপা', 'droplets', 'CUSTOM', 'BREAKFAST', -15, 5, { link: '/health', source: 'vital:SUGAR' })] : []),
+    ...(c.who.conditions?.some((x) => /DIABET/.test(x)) ? [I('sugar-check', 'HEALTH', 'health.conditionRules', 'Check blood sugar', 'সুগার মাপা', 'droplets', 'CUSTOM', 'BREAKFAST', -15, 5, { link: '/health', source: 'vital:SUGAR' }),
+      I('walk-after-meal', 'HEALTH', 'health.conditionRules', '10-minute walk after lunch', 'দুপুরের খাবারের পর ১০ মিনিট হাঁটা', 'footprints', 'FITNESS', 'LUNCH', 30, 4, { link: '/fitness', source: 'steps' })] : []),
   ] },
   // ---- mind and sleep
   { key: 'mind.mood', area: 'MIND', catalog: () => [
@@ -116,6 +117,7 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
   { key: 'work', area: 'WORK', catalog: (c) => ['STUDENT', 'HOMEMAKER'].includes(c.profession ?? '') ? [] : [
     I('top3', 'WORK', 'work', 'Plan the top 3 tasks of the day', 'দিনের সেরা ৩টি কাজ ঠিক করুন', 'list-checks', 'WORK', 'WORK_START', 0, 5, { link: '/todos' }),
     I('deep-work', 'WORK', 'work', 'Deep work block, 90 minutes', '৯০ মিনিট মনোযোগী কাজ', 'briefcase', 'WORK', 'WORK_START', 60, 6, { link: '/focus', source: 'focus' }),
+    I('eye-rest', 'WORK', 'work', 'Eye rest: every 20 minutes look 20 feet away for 20 seconds', 'চোখের বিশ্রাম: ২০ মিনিট পরপর ২০ ফুট দূরে ২০ সেকেন্ড তাকান', 'eye', 'HEALTH', 'WORK_START', 120, 3, { rrule: 'FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH' }),
   ] },
   { key: 'work.todos', area: 'WORK', catalog: async (c) => {
     const n = await c.db.todo.count({ where: { userId: c.uid, done: false } }).catch(() => 0);
@@ -215,7 +217,7 @@ export function suggest(items: CatalogItem[], c: { who: Who; bmi?: number | null
 export class PlanController {
   constructor(private db: Db, private days: DayService, private features: Features) {}
 
-  private async ctx(uid: string): Promise<Ctx & { bmi: number | null; gym: boolean }> {
+  async ctx(uid: string): Promise<Ctx & { bmi: number | null; gym: boolean }> {
     const [{ profile, today }, who, map, hp] = await Promise.all([
       this.days.ctx(uid), whoOf(this.db, uid), this.features.resolve(uid),
       this.db.healthProfile.findUnique({ where: { userId: uid }, select: { heightCm: true, weightKg: true, activity: true } }).catch(() => null),
@@ -225,6 +227,14 @@ export class PlanController {
       uid, who, today, db: this.db, religion: profile.religionCode, profession: profile.professionCode, bmi,
       gym: (profile.settings as any)?.gym === true || hp?.activity === 'GYM', on: (key: string) => (map[key] ?? map[`area.${key}`] ?? 'ON') === 'ON',
     };
+  }
+
+  /** Every catalog item this person may add (used by the life analysis, M46). */
+  async itemsFor(uid: string) {
+    const c = await this.ctx(uid);
+    const items: CatalogItem[] = [];
+    for (const p of PROVIDERS) if (c.on(p.key)) items.push(...(await p.catalog(c)).filter((i) => c.on(i.key)));
+    return items;
   }
 
   /** Every eligible provider's items, grouped by the nine areas, with AI picks on top (K.3). */
