@@ -17,6 +17,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../screens/faith.dart' show prayerTimes;
+import '../screens/tasks.dart' show TaskReminders;
 import 'api.dart';
 import 'i18n.dart';
 import 'state.dart';
@@ -45,6 +46,7 @@ class Boot {
     unawaited(_widgetClicks());
     unawaited(applyReferrer(api, ref.read(prefsProvider)));
     unawaited(PrayerAlerts.schedule(ref).catchError((_) {}));
+    unawaited(TaskReminders.sync(ref));
   }
 
   /// The app came back to the front.
@@ -125,6 +127,7 @@ class PrayerAlerts {
         const AndroidNotificationChannel('prayer_adhan_fajr', 'Prayer: short adhan', importance: Importance.high, sound: RawResourceAndroidNotificationSound('adhan_fajr'), audioAttributesUsage: AudioAttributesUsage.alarm),
         const AndroidNotificationChannel('prayer_chime', 'Prayer: soft chime', importance: Importance.high),
         const AndroidNotificationChannel('prayer_vibrate', 'Prayer: vibrate only', importance: Importance.high, playSound: false),
+        const AndroidNotificationChannel('task_reminders', 'Task reminders', importance: Importance.high),
         const AndroidNotificationChannel('prayer_silent', 'Prayer: silent', importance: Importance.low, playSound: false, enableVibration: false),
       ]) { await a.createNotificationChannel(c); }
     }
@@ -149,7 +152,7 @@ class PrayerAlerts {
     final settings = (ref.read(authProvider).user?['profile']?['settings'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
     final off = ((settings['prayerRemindersOff'] as List?) ?? const []).map((e) => '$e'.toLowerCase()).toSet();
     await _init();
-    await _notes.cancelAll();
+    for (var i = 101; i <= 135; i++) { await _notes.cancel(id: i); }
     final a = _notes.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     final exact = a == null || (await a.canScheduleExactNotifications()) == true;
     final cfg = faith['prayer'] as Map;
@@ -180,6 +183,44 @@ class PrayerAlerts {
           payload: alerts['adhanAnswer'] == false ? '/faith' : '/play/azan-answer',
         );
       }
+    }
+  }
+}
+
+/// Task reminders, 15 minutes before each timed task, for today and tomorrow. Ids 1000-1199 belong to tasks.
+Future<void> scheduleTaskReminders(List<({String id, String title, String time, String rrule, String start})> tasks) async {
+  if (!_mobile) return;
+  await PrayerAlerts._init();
+  for (var i = 1000; i < 1200; i++) { await _notes.cancel(id: i); }
+  final a = _notes.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  final exact = a == null || (await a.canScheduleExactNotifications()) == true;
+  const codes = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  final now = DateTime.now();
+  var id = 1000;
+  for (var d = 0; d < 2 && id < 1200; d++) {
+    final day = DateTime(now.year, now.month, now.day).add(Duration(days: d));
+    for (final x in tasks) {
+      if (id >= 1200) break;
+      final hm = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(x.time);
+      if (hm == null) continue;
+      final start = DateTime.tryParse(x.start);
+      if (start != null && day.isBefore(DateTime(start.year, start.month, start.day))) continue;
+      if (x.rrule.startsWith('FREQ=ONCE') && start != null && !(start.year == day.year && start.month == day.month && start.day == day.day)) continue;
+      final by = RegExp(r'BYDAY=([A-Z,]+)').firstMatch(x.rrule);
+      if (by != null && !by.group(1)!.split(',').contains(codes[day.weekday - 1])) continue;
+      final at = day.add(Duration(hours: int.parse(hm.group(1)!), minutes: int.parse(hm.group(2)!))).subtract(const Duration(minutes: 15));
+      if (at.isBefore(now)) continue;
+      await _notes.zonedSchedule(
+        id: id++, scheduledDate: tz.TZDateTime.from(at, tz.local),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails('task_reminders', 'Task reminders', importance: Importance.high, priority: Priority.high, category: AndroidNotificationCategory.reminder),
+          iOS: DarwinNotificationDetails(presentSound: true),
+        ),
+        androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+        title: x.title,
+        body: t('Starts in 15 minutes', '১৫ মিনিট পরে শুরু'),
+        payload: '/task/${x.id}',
+      );
     }
   }
 }

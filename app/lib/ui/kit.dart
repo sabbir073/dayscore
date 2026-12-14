@@ -569,6 +569,7 @@ class TaskCard extends StatelessWidget {
           Tx(lx(task['title']), (ty) => ty.titleS, color: rested ? ds.disabled : null),
           if (note != null) Tx(note, (ty) => ty.caption, color: ds.text2),
         ]))),
+        if (task['mode'] == 'COUNT' && task['target'] != null && !done) ...[gap8, Tx(t('${task['progress'] ?? 0}/${task['target']}', '${n(task['progress'] ?? 0)}/${n(task['target'])}'), (ty) => ty.caption, color: ds.primary)],
         if (time.isNotEmpty) ...[gap8, Tx(time, (ty) => ty.caption, color: ds.text2)],
       ]),
     );

@@ -106,8 +106,13 @@ class _Home extends ConsumerWidget {
       return Padding(padding: const EdgeInsets.only(bottom: 16), child: Column(children: [
         Row(children: [Expanded(child: Tx(label, (ty) => ty.caption, color: ds.text2)), Tx(t('$dn of ${list.length}', '${n(dn)}/${n(list.length)}'), (ty) => ty.caption, color: ds.disabled)]),
         for (final x in list) Padding(padding: const EdgeInsets.only(top: 10), child: TaskCard(x, waiting: waiting.containsKey(x['id']),
-            onWhy: () => showWhy(context, ref, x),
-            onToggle: () {
+            onWhy: () => context.push('/task/${x['id']}'),
+            onToggle: () async {
+              if (x['mode'] == 'COUNT' && x['status'] != 'DONE') {
+                await ref.api.send('POST', '/tasks/${x['id']}/progress', {'add': 1, 'date': h['date']}, true);
+                ref.reload(['/home']);
+                return;
+              }
               final done = x['status'] != 'DONE';
               logTask(ref, x['id'], done ? 'DONE' : 'PENDING', date: h['date']);
               final rest = left + (done ? -1 : 1);

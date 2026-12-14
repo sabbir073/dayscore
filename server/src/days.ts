@@ -35,10 +35,12 @@ export class DayService {
 
   /** The task list of one calendar day, with each task's status. */
   async tasks(userId: string, date: string): Promise<DayTask[]> {
-    const [tasks, logs] = await Promise.all([
+    const [tasks, logs, counts] = await Promise.all([
       this.db.userTask.findMany({ where: { userId, active: true }, orderBy: [{ time: 'asc' }, { createdAt: 'asc' }] }),
       this.db.taskLog.findMany({ where: { userId, date: toDate(date) } }),
+      this.db.taskProgress.findMany({ where: { userId, date: toDate(date) } }),
     ]);
+    const countOf = new Map(counts.map((c) => [c.userTaskId, c.count]));
     const byTask = new Map(logs.map((x) => [x.userTaskId, x]));
     // Tasks of a feature admin turned off leave the day (and its possible points), so nobody loses score or streak.
     const off = await this.features.offSet(userId);
@@ -59,6 +61,7 @@ export class DayService {
           id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: t.time, weight: t.weight, icon: t.icon,
           status: log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING'), points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
+          mode: t.mode, target: t.target, remind: t.remind, progress: countOf.get(t.id) ?? (log?.status === 'DONE' && t.target ? t.target : 0),
         };
       });
   }

@@ -216,6 +216,11 @@ model UserTask {
   adjusted     Json?
   startDate    DateTime  @default(now()) @db.Date
   active       Boolean   @default(true)
+  /// Redesign (Figma 14-15): how it is done (TAP, TIMER minutes, COUNT target), a phone reminder, and paused (switched off in Manage tasks).
+  mode         String    @default("TAP")
+  target       Int?
+  remind       Boolean   @default(true)
+  paused       Boolean   @default(false)
   createdAt    DateTime  @default(now())
   logs         TaskLog[]
 
@@ -3024,4 +3029,15 @@ model EmailCode {
   createdAt DateTime @default(now())
 
   @@index([email, purpose, createdAt])
+}
+
+/// Redesign (Figma 14): COUNT tasks' running count for a day (the TaskLog is written once the target is reached).
+model TaskProgress {
+  userTaskId String
+  date       DateTime @db.Date
+  userId     String
+  count      Int      @default(0)
+
+  @@id([userTaskId, date])
+  @@index([userId, date])
 }

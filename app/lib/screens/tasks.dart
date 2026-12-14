@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../core/p4.dart' show scheduleTaskReminders;
 import '../ui/kit.dart';
 import 'home.dart';
 import 'onboarding.dart' show dayCodes, dayLabels;
@@ -47,12 +50,28 @@ Future<void> showTaskActions(BuildContext context, WidgetRef ref, Map task, Stri
       ]);
     });
 
-String _todOf(String? hm) {
+/// Parts of the day in the Figma "Add task" chips, with the default time each one starts at.
+const _parts = [('DAWN', 'MORNING', '05:00'), ('MORNING', 'MORNING', '08:00'), ('NOON', 'MIDDAY', '13:00'), ('AFTERNOON', 'AFTERNOON', '16:00'), ('EVENING', 'EVENING', '18:30'), ('NIGHT', 'NIGHT', '21:00')];
+List<String> _partNames() => [t('Dawn', 'ভোর'), t('Morning', 'সকাল'), t('Noon', 'দুপুর'), t('Afternoon', 'বিকেল'), t('Evening', 'সন্ধ্যা'), t('Night', 'রাত')];
+int _partOf(String? hm) {
   final h = int.tryParse((hm ?? '').split(':').first);
-  if (h == null) return 'ANY';
-  return h < 11 ? 'MORNING' : h < 14 ? 'MIDDAY' : h < 17 ? 'AFTERNOON' : h < 20 ? 'EVENING' : 'NIGHT';
+  if (h == null) return 1;
+  return h < 7 ? 0 : h < 12 ? 1 : h < 15 ? 2 : h < 18 ? 3 : h < 20 ? 4 : 5;
 }
 
+String repeatText(String? rrule) {
+  final r = rrule ?? 'FREQ=DAILY';
+  if (r == 'FREQ=DAILY') return t('Every day', 'প্রতিদিন');
+  if (r.startsWith('FREQ=ONCE')) return t('Once', 'একবার');
+  final m = RegExp(r'BYDAY=([A-Z,]+)').firstMatch(r);
+  if (m == null) return t('Every day', 'প্রতিদিন');
+  final labels = dayLabels();
+  return dayCodes.indexed.where((e) => m[1]!.split(',').contains(e.$2)).map((e) => labels[e.$1]).join(', ');
+}
+
+String weightText(num w) => w >= 5 ? t('$w (main task)', '${n(w)} (মূল কাজ)') : t('$w', n(w));
+
+/// Figma 14 "New task": name, how it is done (one tap, timer, count), part of day, then time, repeat, weight and reminder.
 class TaskEditScreen extends ConsumerStatefulWidget {
   const TaskEditScreen({super.key, this.id});
   final String? id;
@@ -62,9 +81,11 @@ class TaskEditScreen extends ConsumerStatefulWidget {
 
 class _TaskEditState extends ConsumerState<TaskEditScreen> {
   final title = TextEditingController();
-  String cat = 'CUSTOM';
+  String cat = 'CUSTOM', mode = 'TAP';
+  int target = 10, part = 1;
   String? time;
-  int weight = 5;
+  int weight = 4;
+  bool remind = true;
   Set<String> days = {...dayCodes};
   bool busy = false, loaded = false;
 
@@ -74,10 +95,11 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
     if (widget.id == null) { loaded = true; return; }
     Future.microtask(() async {
       try {
-        final rows = await ref.api.get('/tasks') as List;
+        final rows = await ref.api.get('/tasks?all=1') as List;
         final x = rows.firstWhere((r) => r['id'] == widget.id, orElse: () => null);
         if (x != null) {
-          title.text = lx(x['title']); cat = x['category']; time = x['time']; weight = x['weight'];
+          title.text = lx(x['title']); cat = x['category']; time = x['time']; weight = x['weight']; part = _partOf(time);
+          mode = x['mode'] ?? 'TAP'; target = x['target'] ?? target; remind = x['remind'] != false;
           final m = RegExp(r'BYDAY=([A-Z,]+)').firstMatch(x['rrule'] ?? '');
           if (m != null) days = m[1]!.split(',').toSet();
         }
@@ -89,43 +111,262 @@ class _TaskEditState extends ConsumerState<TaskEditScreen> {
   Future<void> save() async {
     if (title.text.trim().isEmpty) return toast(context, t('Give the task a name.', 'কাজটির একটি নাম দিন।'));
     setState(() => busy = true);
+    final at = time ?? _parts[part].$3;
     final body = {
-      'title': title.text.trim(), 'category': cat, 'time': time, 'timeOfDay': _todOf(time), 'weight': weight, 'icon': _iconFor(cat),
+      'title': title.text.trim(), 'category': cat, 'time': at, 'timeOfDay': _parts[part].$2, 'weight': weight, 'icon': _iconFor(cat),
+      'mode': mode, 'target': target, 'remind': remind,
       'rrule': days.length == 7 || days.isEmpty ? 'FREQ=DAILY' : 'FREQ=WEEKLY;BYDAY=${dayCodes.where(days.contains).join(',')}',
     };
     final ok = await attempt(context, () async { widget.id == null ? await ref.api.post('/tasks', body) : await ref.api.patch('/tasks/${widget.id}', body); });
     if (!mounted) return;
     setState(() => busy = false);
-    if (ok) { ref.reload(['/home', '/tasks']); context.pop(); }
+    if (ok) { ref.reload(['/home', '/tasks', '/tasks?all=1', if (widget.id != null) '/tasks/${widget.id}/stats']); unawaited(TaskReminders.sync(ref)); context.pop(); }
   }
 
   String _iconFor(String c) => switch (c) { 'FAITH' => 'moon', 'FITNESS' => 'dumbbell', 'FOOD' => 'utensils', 'STUDY' => 'book', 'FINANCE' => 'wallet', 'FAMILY' => 'users', 'MIND' => 'heart', 'WORK' => 'briefcase', 'SLEEP' => 'bed', _ => 'check' };
 
+  Future<void> pickRepeat() async {
+    final labels = dayLabels();
+    await sheet(context, (c) => StatefulBuilder(builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Tx(t('Repeat on', 'যেদিন হবে'), (ty) => ty.titleM), gap12,
+      Chips(labels, isOn: (i) => days.contains(dayCodes[i]), onTap: (i) { set(() => days.contains(dayCodes[i]) ? days.remove(dayCodes[i]) : days.add(dayCodes[i])); setState(() {}); }),
+      gap16, Btn(t('Done', 'ঠিক আছে'), onTap: () => Navigator.pop(c)),
+    ])));
+  }
+
+  Future<void> pickWeight() async {
+    await sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Tx(t('Importance (weight)', 'গুরুত্ব (ওজন)'), (ty) => ty.titleM), gap4,
+      Tx(t('Heavier tasks count for more of your day score.', 'বেশি ওজনের কাজ দিনের স্কোরে বেশি গোনা হয়।'), (ty) => ty.bodyS), gap12,
+      Wrap(spacing: 8, runSpacing: 8, children: [for (var w = 1; w <= 10; w++) Pill(n(w), selected: w == weight, onTap: () { setState(() => weight = w); Navigator.pop(c); })]),
+    ]));
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (!loaded) return Scaffold(backgroundColor: context.ds.canvas, body: const Center(child: CircularProgressIndicator()));
     final ds = context.ds;
-    final labels = dayLabels();
-    final repeat = days.length == 7 ? t('Every day', 'প্রতিদিন') : dayCodes.indexed.where((e) => days.contains(e.$2)).map((e) => labels[e.$1]).join(', ');
-    return Screen(back: true, title: widget.id == null ? t('New task', 'নতুন কাজ') : t('Edit task', 'কাজ সম্পাদনা'), action: t('Save', 'সেভ'), onAction: save,
-        bottom: [Btn(widget.id == null ? t('Add task', 'কাজ যোগ করুন') : t('Save changes', 'পরিবর্তন সেভ করুন'), busy: busy, onTap: save)], children: [
-      Field(t('Task', 'কাজ'), title, hint: t('Read 10 pages', '১০ পৃষ্ঠা পড়া'), autofocus: widget.id == null),
-      Sec(t('Area', 'ক্ষেত্র')),
-      Chips([for (final c in taskCats) catName(c)], isOn: (i) => taskCats[i] == cat, onTap: (i) => setState(() => cat = taskCats[i])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('Reminder', 'রিমাইন্ডার'), icon: LucideIcons.bell, sub: t('Time of day for this task', 'এই কাজের সময়'), trailText: time == null ? t('Any time', 'যেকোনো সময়') : clock(time), onTap: () async {
-          final v = await pickTime(context, time);
-          if (v != null) setState(() => time = v);
-        }),
-        RowTile(t('Repeat', 'পুনরাবৃত্তি'), icon: LucideIcons.flame, toneIndex: 2, sub: t('Builds a streak', 'ধারাবাহিকতা তৈরি করে'), trailText: repeat),
-        Padding(padding: const EdgeInsets.only(left: 52, bottom: 8), child: Chips(labels, isOn: (i) => days.contains(dayCodes[i]), onTap: (i) => setState(() => days.contains(dayCodes[i]) ? days.remove(dayCodes[i]) : days.add(dayCodes[i])))),
-        RowTile(t('Points', 'পয়েন্ট'), icon: LucideIcons.sparkles, toneIndex: 1, sub: t('Added to your day score', 'আপনার দিনের স্কোরে যোগ হয়'), trail: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(onPressed: weight > 1 ? () => setState(() => weight--) : null, icon: Icon(LucideIcons.minus, size: 18, color: ds.icon)),
-          Tx('+${n(weight)}', (ty) => ty.label, color: ds.brand),
-          IconButton(onPressed: weight < 10 ? () => setState(() => weight++) : null, icon: Icon(LucideIcons.plus, size: 18, color: ds.icon)),
+    if (!loaded) return Scaffold(backgroundColor: ds.canvas, body: const Center(child: CircularProgressIndicator()));
+    final parts = _partNames();
+    Widget label(String s) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Tx(s, (ty) => ty.caption, color: ds.text2));
+    return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: SizedBox(height: 44, child: Row(children: [
+        CircleBtn(LucideIcons.x, size: 40, bg: ds.surface, label: t('Close', 'বন্ধ'), onTap: () => context.pop()),
+        Expanded(child: Tx(widget.id == null ? t('New task', 'নতুন কাজ') : t('Edit task', 'কাজ সম্পাদনা'), (ty) => ty.titleS, align: TextAlign.center)),
+        const SizedBox(width: 40),
+      ]))),
+      Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 16), children: [
+        label(t('Task name', 'কাজের নাম')),
+        TextField(controller: title, autofocus: widget.id == null, style: context.ty.bodyM,
+            decoration: InputDecoration(hintText: t('Read 30 minutes', 'বই পড়া ৩০ মিনিট'), filled: true, fillColor: ds.surface, contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(27), borderSide: BorderSide(color: ds.border)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(27), borderSide: BorderSide(color: ds.border)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(27), borderSide: BorderSide(color: ds.primary, width: 1.5)))),
+        gap16,
+        label(t('How it is done', 'কীভাবে শেষ হবে')),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Pill(t('One tap', 'এক ট্যাপ'), selected: mode == 'TAP', onTap: () => setState(() => mode = 'TAP')),
+          Pill(t('Timer', 'টাইমার'), selected: mode == 'TIMER', onTap: () => setState(() { mode = 'TIMER'; target = target > 120 ? 10 : target; })),
+          Pill(t('Count (e.g. 8 glasses)', 'গণনা (যেমন ৮ গ্লাস)'), selected: mode == 'COUNT', onTap: () => setState(() { mode = 'COUNT'; target = target > 50 ? 8 : target; })),
+        ]),
+        if (mode != 'TAP') Padding(padding: const EdgeInsets.only(top: 12), child: Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: RowTile(
+          mode == 'TIMER' ? t('Minutes', 'মিনিট') : t('Target count', 'লক্ষ্য সংখ্যা'), icon: mode == 'TIMER' ? LucideIcons.timer : LucideIcons.hash,
+          trail: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(onPressed: target > 1 ? () => setState(() => target -= mode == 'TIMER' && target > 5 ? 5 : 1) : null, icon: Icon(LucideIcons.minus, size: 18, color: ds.icon)),
+            Tx(n(target), (ty) => ty.label, color: ds.brand),
+            IconButton(onPressed: () => setState(() => target += mode == 'TIMER' && target >= 5 ? 5 : 1), icon: Icon(LucideIcons.plus, size: 18, color: ds.icon)),
+          ]),
+        ))),
+        gap16,
+        label(t('Part of the day', 'দিনের কোন সময়')),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (var i = 0; i < parts.length; i++) Pill(parts[i], selected: part == i, onTap: () => setState(() { part = i; time = null; }))]),
+        gap16,
+        Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Column(children: [
+          RowTile(t('Set time', 'নির্দিষ্ট সময়'), icon: LucideIcons.clock, trailText: clock(time ?? _parts[part].$3), chev: true, onTap: () async {
+            final v = await pickTime(context, time ?? _parts[part].$3);
+            if (v != null) setState(() { time = v; part = _partOf(v); });
+          }),
+          RowTile(t('Repeat', 'পুনরাবৃত্তি'), icon: LucideIcons.repeat, trailText: days.length == 7 || days.isEmpty ? t('Every day', 'প্রতিদিন') : repeatText('FREQ=WEEKLY;BYDAY=${dayCodes.where(days.contains).join(',')}'), chev: true, onTap: pickRepeat),
+          RowTile(t('Importance (weight)', 'গুরুত্ব (ওজন)'), icon: LucideIcons.star, trailText: n(weight), chev: true, onTap: pickWeight),
+          RowTile(t('Reminder', 'রিমাইন্ডার'), icon: LucideIcons.bell, trail: Sw(remind, onChanged: (v) => setState(() => remind = v))),
         ])),
+        gap16,
+        label(t('Area', 'ক্ষেত্র')),
+        Chips([for (final c in taskCats) catName(c)], isOn: (i) => taskCats[i] == cat, onTap: (i) => setState(() => cat = taskCats[i])),
       ])),
-    ]);
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Btn(widget.id == null ? t('Add task', 'কাজ যোগ করুন') : t('Save changes', 'পরিবর্তন সেভ করুন'), busy: busy, onTap: save)),
+    ])));
+  }
+}
+
+/// Figma 13 "Task detail": the task card, the last 7 days, reminder / repeat / weight, then Done (or the timer / counter) and Skip today.
+class TaskDetailScreen extends ConsumerStatefulWidget {
+  const TaskDetailScreen({super.key, required this.id});
+  final String id;
+  @override
+  ConsumerState<TaskDetailScreen> createState() => _TaskDetailState();
+}
+
+class _TaskDetailState extends ConsumerState<TaskDetailScreen> {
+  Timer? timer;
+  int left = 0;
+  bool running = false;
+
+  @override
+  void dispose() { timer?.cancel(); super.dispose(); }
+
+  void reload() => ref.reload(['/tasks/${widget.id}/stats', '/home', '/faith/today']);
+
+  void startTimer(int minutes, String date) {
+    setState(() { running = true; left = left > 0 ? left : minutes * 60; });
+    timer?.cancel();
+    timer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (!mounted) return;
+      if (left <= 1) {
+        timer?.cancel();
+        setState(() { running = false; left = 0; });
+        await logTask(ref, widget.id, 'DONE', date: date);
+        reload();
+        if (mounted) toast(context, t('Time is up. Marked done.', 'সময় শেষ। সম্পন্ন হিসেবে চিহ্নিত হয়েছে।'));
+        return;
+      }
+      setState(() => left--);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Load('/tasks/${widget.id}/stats', (s) {
+        final ds = context.ds;
+        final task = s['task'] as Map;
+        final week = s['week'] as List;
+        final today = (s['today'] as Map?) ?? const {};
+        final date = (s['date'] ?? ymd(DateTime.now())).toString();
+        final done = today['status'] == 'DONE';
+        final mode = (task['mode'] ?? 'TAP').toString();
+        final target = (task['target'] ?? 1) as int;
+        final progress = (today['progress'] ?? 0) as int;
+        final doneDays = week.where((d) => d['status'] == 'DONE').length;
+        final planned = week.where((d) => d['status'] != null).length;
+        final time = clock(task['time']);
+        final remindAt = task['time'] == null ? null : () {
+          final p = (task['time'] as String).split(':');
+          final d = DateTime(2000, 1, 1, int.parse(p[0]), int.parse(p[1])).subtract(const Duration(minutes: 15));
+          return clockOf(d);
+        }();
+        final dayNames = [for (final d in week) dayShort(parseDay(d['date'])!)];
+        String mmss(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
+        final primary = done
+            ? Btn(t('Done today · undo', 'আজ হয়ে গেছে · ফেরান'), kind: BtnKind.secondary, icon: LucideIcons.undo2, onTap: () async { await logTask(ref, widget.id, 'PENDING', date: date); reload(); })
+            : mode == 'TIMER'
+                ? Btn(running ? t('Pause · ${mmss(left)}', 'থামান · ${n(mmss(left))}') : left > 0 ? t('Resume · ${mmss(left)}', 'আবার শুরু · ${n(mmss(left))}') : t('Start ${target}-minute timer', '${n(target)} মিনিটের টাইমার শুরু'),
+                    icon: running ? LucideIcons.pause : LucideIcons.play, onTap: () { if (running) { timer?.cancel(); setState(() => running = false); } else { startTimer(target, date); } })
+                : mode == 'COUNT'
+                    ? Btn(t('+1 · $progress of $target', '+১ · ${n(target)}-এর ${n(progress)}'), icon: LucideIcons.plus, onTap: () async {
+                        await attempt(context, () => ref.api.post('/tasks/${widget.id}/progress', {'add': 1, 'date': date}));
+                        reload();
+                      })
+                    : Btn(t('Done', 'হয়ে গেছে'), onTap: () async { await logTask(ref, widget.id, 'DONE', date: date); reload(); if (context.mounted) context.pop(); });
+
+        return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Row(children: [
+            CircleBtn(LucideIcons.chevronLeft, size: 40, bg: ds.surface, onTap: () => context.pop()),
+            const Spacer(),
+            CircleBtn(LucideIcons.ellipsis, size: 40, bg: ds.surface, label: t('More', 'আরও'), onTap: () => showTaskActions(context, ref, {...task, 'status': today['status'] ?? 'PENDING'}, date)),
+          ])),
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), children: [
+            Container(padding: const EdgeInsets.fromLTRB(20, 20, 20, 20), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(28), boxShadow: ds.cardShadow), child: Column(children: [
+              Container(width: 64, height: 64, decoration: BoxDecoration(shape: BoxShape.circle, color: ds.primarySoft), child: Icon(ic(task['icon']), size: 28, color: ds.brand)),
+              gap12,
+              Tx(lx(task['title']), (ty) => ty.titleL, align: TextAlign.center),
+              gap12,
+              Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+                if (time.isNotEmpty) SoftPill(time, icon: LucideIcons.clock, bg: ds.muted, fg: ds.text2),
+                SoftPill(catName(task['category'])),
+                SoftPill(t('Weight ${task['weight']}${(task['weight'] as num) >= 5 ? ' · main' : ''}', 'ওজন ${n(task['weight'])}${(task['weight'] as num) >= 5 ? ' · মূল' : ''}'), icon: LucideIcons.star, bg: ds.accentSoft, fg: ds.accentStrong),
+                if (mode == 'COUNT') SoftPill(t('$progress/$target today', 'আজ ${n(progress)}/${n(target)}'), icon: LucideIcons.hash, bg: ds.infoSoft, fg: Ds.info),
+                if (mode == 'TIMER') SoftPill(t('$target min', '${n(target)} মিনিট'), icon: LucideIcons.timer, bg: ds.infoSoft, fg: Ds.info),
+              ]),
+            ])),
+            gap24,
+            Row(children: [
+              Expanded(child: Tx(t('Last 7 days', 'শেষ ৭ দিন'), (ty) => ty.h2)),
+              Tx('${n(doneDays)}/${n(planned)}', (ty) => ty.bodyS, color: ds.text2),
+            ]),
+            gap12,
+            Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 14), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final (i, d) in week.indexed) Column(children: [
+                Container(width: 34, height: 34, decoration: BoxDecoration(shape: BoxShape.circle, color: d['status'] == 'DONE' ? ds.primary : d['status'] == 'RESTED' ? ds.primarySoft : ds.track),
+                    child: d['status'] == 'DONE' ? const Icon(LucideIcons.check, size: 18, color: Colors.white) : null),
+                gap4,
+                Tx(dayNames[i], (ty) => ty.caption, color: ds.text2),
+              ]),
+            ])),
+            gap16,
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Column(children: [
+              RowTile(t('Reminder', 'রিমাইন্ডার'), icon: LucideIcons.bell, sub: remindAt == null ? t('Set a time to get a reminder', 'রিমাইন্ডারের জন্য সময় দিন') : t('15 minutes before · $remindAt', '১৫ মিনিট আগে · $remindAt'),
+                  trail: Sw(task['remind'] != false, onChanged: (v) async {
+                    await attempt(context, () => ref.api.patch('/tasks/${widget.id}', {'remind': v}));
+                    reload();
+                    unawaited(TaskReminders.sync(ref));
+                  })),
+              RowTile(t('Repeat', 'পুনরাবৃত্তি'), icon: LucideIcons.repeat, trailText: repeatText(task['rrule']), chev: true, onTap: () => context.push('/task/new?id=${widget.id}')),
+              RowTile(t('Score weight', 'স্কোরে ওজন'), icon: LucideIcons.star, trailText: weightText(task['weight'] as num), chev: true, onTap: () => context.push('/task/new?id=${widget.id}')),
+            ])),
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Column(children: [
+            primary,
+            if (!done) ...[gap8, Btn(t('Skip today', 'আজ বাদ দিন'), kind: BtnKind.secondary, onTap: () async {
+              timer?.cancel();
+              await logTask(ref, widget.id, 'RESTED', date: date);
+              reload();
+              if (context.mounted) context.pop();
+            })],
+          ])),
+        ])));
+      });
+}
+
+/// Figma 15 "My task list": every task by part of the day, each with an on/off switch (off = paused, not deleted).
+class ManageTasksScreen extends ConsumerWidget {
+  const ManageTasksScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load('/tasks?all=1', (rows) {
+        final ds = context.ds;
+        final list = [for (final x in rows as List) (x as Map)];
+        final parts = _partNames();
+        final groups = <int, List<Map>>{};
+        for (final x in list) { groups.putIfAbsent(x['time'] == null ? 1 : _partOf(x['time']), () => []).add(x); }
+        return Screen(back: true, title: t('My task list', 'আমার কাজের তালিকা'), actionIcon: LucideIcons.plus, onAction: () => context.push('/task/new'), children: [
+          Box(color: ds.primarySoft, shadow: false, pad: const EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(LucideIcons.info, size: 20, color: ds.brand), gap12,
+            Expanded(child: Tx(t('This list was made from your faith, work and goals. Switch tasks on or off, or change their time.', 'তালিকাটি আপনার ধর্ম, পেশা ও লক্ষ্য দেখে সাজানো। চালু/বন্ধ করুন, সময় বদলান।'), (ty) => ty.bodyS, color: ds.text)),
+          ])),
+          if (list.isEmpty) Empty(t('No tasks yet', 'এখনো কোনো কাজ নেই'), t('Add the first one with +.', '+ চেপে প্রথম কাজটি যোগ করুন।')),
+          for (final g in groups.keys.toList()..sort()) Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Tx(parts[g], (ty) => ty.titleS, color: ds.text2), gap8,
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Column(children: [
+              for (final x in groups[g]!) RowTile(lx(x['title']), icon: ic(x['icon']),
+                  sub: [if (x['time'] != null) clock(x['time']) else t('All day', 'সারাদিন'), t('weight ${x['weight']}', 'ওজন ${n(x['weight'])}')].join(' · '),
+                  onTap: () => context.push('/task/${x['id']}'),
+                  trail: Sw(x['paused'] != true, onChanged: (v) async {
+                    await attempt(context, () => ref.api.patch('/tasks/${x['id']}', {'paused': !v}));
+                    ref.reload(['/tasks?all=1', '/tasks', '/home']);
+                    unawaited(TaskReminders.sync(ref));
+                  })),
+            ])),
+          ]),
+        ]);
+      });
+}
+
+/// Phone reminders for timed tasks (15 minutes before), for today and tomorrow; rescheduled when tasks change or the app opens.
+class TaskReminders {
+  static Future<void> sync(WidgetRef ref) async {
+    try {
+      final rows = await ref.api.get('/tasks') as List;
+      await scheduleTaskReminders([
+        for (final x in rows) if (x['remind'] != false && x['time'] != null) (id: '${x['id']}', title: lx(x['title']), time: '${x['time']}', rrule: '${x['rrule'] ?? 'FREQ=DAILY'}', start: '${x['startDate'] ?? ''}'),
+      ]);
+    } catch (_) {}
   }
 }
 

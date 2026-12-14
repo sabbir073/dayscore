@@ -91,8 +91,9 @@ export class CoreController {
 
   // ---- Tasks and days -------------------------------------------------------------------------------------------
 
-  @Feature('core.today') @Get('tasks') tasks(@Uid() uid: string) {
-    return this.db.userTask.findMany({ where: { userId: uid, active: true }, orderBy: { time: 'asc' } });
+  /** The person's tasks; `all=1` also lists paused ones (Manage tasks, Figma 15). */
+  @Feature('core.today') @Get('tasks') tasks(@Uid() uid: string, @Query('all') all?: string) {
+    return this.db.userTask.findMany({ where: { userId: uid, OR: [{ active: true }, ...(all ? [{ paused: true }] : [])] }, orderBy: [{ time: 'asc' }, { createdAt: 'asc' }] });
   }
   @Feature('tasks.library') @Get('tasks/templates') templates() {
     return this.db.taskTemplate.findMany({ where: { isPublished: true }, orderBy: { sortOrder: 'asc' } });
@@ -117,8 +118,9 @@ export class CoreController {
       else if (d.status === 'PENDING' && d.date !== today) run = 0;
     }
     const last30 = days.slice(-30).filter((d) => d.status === 'DONE' || d.status === 'PENDING');
+    const prog = await this.db.taskProgress.findUnique({ where: { userTaskId_date: { userTaskId: id, date: toDate(today) } } });
     return {
-      task, streak: run, best,
+      task, streak: run, best, date: today, today: { status: days[days.length - 1]?.status ?? null, progress: prog?.count ?? 0 },
       monthPercent: last30.length ? Math.round((last30.filter((d) => d.status === 'DONE').length / last30.length) * 100) : 0,
       week: days.slice(-7),
     };
@@ -131,21 +133,44 @@ export class CoreController {
       data: {
         userId: uid, title, category: b.category ?? 'CUSTOM', timeOfDay: b.timeOfDay ?? 'ANY', time: b.time ?? null,
         weight: Math.min(10, Math.max(1, Number(b.weight ?? 5))), icon: b.icon ?? 'check', rrule: b.rrule ?? 'FREQ=DAILY',
-        startDate: toDate(b.startDate ?? today),
+        startDate: toDate(b.startDate ?? today), ...CoreController.modeOf(b), remind: b.remind !== false,
       },
     });
     await this.days.recompute(uid, today);
     return row;
   }
   @Feature('core.today') @Patch('tasks/:id') async patchTask(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
-    const d = pick(b, ['title', 'category', 'timeOfDay', 'time', 'weight', 'icon', 'rrule', 'active']);
+    const d: Record<string, any> = pick(b, ['title', 'category', 'timeOfDay', 'time', 'weight', 'icon', 'rrule', 'active', 'remind']);
     if (typeof d.title === 'string') d.title = { en: d.title, bn: d.title };
+    if (b.mode !== undefined) Object.assign(d, CoreController.modeOf(b));
+    // Pausing switches a task off without removing it; it comes back unchanged when switched on.
+    if (b.paused !== undefined) Object.assign(d, { paused: !!b.paused, active: !b.paused });
     const r = await this.db.userTask.updateMany({ where: { id, userId: uid }, data: d });
     if (!r.count) throw new NotFoundException('Task not found');
     return this.db.userTask.findUnique({ where: { id } });
   }
+  static modeOf(b: Record<string, any>) {
+    const mode = ['TAP', 'TIMER', 'COUNT'].includes(b.mode) ? b.mode : 'TAP';
+    const target = mode === 'TAP' ? null : Math.min(mode === 'TIMER' ? 600 : 100, Math.max(1, Math.round(Number(b.target) || (mode === 'TIMER' ? 10 : 8))));
+    return { mode, target };
+  }
+  /** COUNT tasks (Figma 14, "8 glasses"): add to today's count; it is marked done when the target is reached. */
+  @Feature('core.today') @Post('tasks/:id/progress') async progress(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
+    const { today } = await this.days.ctx(uid);
+    const date = DATE_RE.test(b?.date ?? '') && b.date <= today ? b.date : today;
+    const task = await this.db.userTask.findFirst({ where: { id, userId: uid } });
+    if (!task) throw new NotFoundException('Task not found');
+    const key = { userTaskId_date: { userTaskId: id, date: toDate(date) } };
+    const old = await this.db.taskProgress.findUnique({ where: key });
+    const target = task.target ?? 1;
+    const progress = Math.max(0, Math.min(target, (old?.count ?? 0) + Math.round(Number(b?.add ?? 1))));
+    await this.db.taskProgress.upsert({ where: key, create: { userId: uid, userTaskId: id, date: toDate(date), count: progress }, update: { count: progress } });
+    const done = (await this.db.taskLog.findUnique({ where: key }))?.status === 'DONE';
+    const out = progress >= target ? (done ? null : await this.days.log(uid, id, date, 'DONE')) : done ? await this.days.log(uid, id, date, 'PENDING') : null;
+    return { ...(out ?? {}), progress, target };
+  }
   @Feature('core.today') @Delete('tasks/:id') async removeTask(@Uid() uid: string, @Param('id') id: string) {
-    await this.db.userTask.updateMany({ where: { id, userId: uid }, data: { active: false } });
+    await this.db.userTask.updateMany({ where: { id, userId: uid }, data: { active: false, paused: false } });
     return { ok: true };
   }
   /** Tick, rest, move or undo a task. Safe to send again: the phone replays these after being offline. */
