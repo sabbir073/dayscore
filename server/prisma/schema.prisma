@@ -59,6 +59,7 @@ enum LogStatus {
   DONE
   RESTED
   MOVED
+  DONE_LATE
 }
 
 enum TxType {
@@ -250,6 +251,8 @@ model TaskLog {
   status     LogStatus @default(DONE)
   points     Int       @default(0)
   doneAt     DateTime  @default(now())
+  /// M47 E.4: why it was skipped (NO_TIME, SICK, FORGOT, NOT_FELT, OTHER) or where it came from (ROOM, NOTIFICATION)
+  reason     String?
 
   @@unique([userTaskId, date])
   @@index([userId, date])
@@ -3301,4 +3304,18 @@ model LifeAnalysis {
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// M47 Part E.5: what the night check-in changed for one day (accepted changes are applied when that day is built).
+model TomorrowChange {
+  id         String    @id @default(cuid())
+  userId     String
+  date       DateTime  @db.Date
+  chips      Json      @default("[]")
+  text       String?
+  changes    Json      @default("[]")
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, date])
 }

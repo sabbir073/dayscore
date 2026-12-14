@@ -49,6 +49,11 @@ const ROWS: Row[] = [
   ['core.settings', 'Settings', 'সেটিংস', 'Profile and app settings.', { core: true }],
   ['core.settings.darkMode', 'Dark theme', 'ডার্ক থিম', 'Dark colours.', { legacy: 'dark_mode' }],
   ['core.settings.tabletLayout', 'Tablet layout', 'ট্যাবলেট লেআউট', 'Two pane layout on tablets.', { legacy: 'tablet_layout' }],
+  ['loop', 'Daily loop', 'দিনের চক্র', 'Live cards, reminders, motivation room, night plan and level offers (M47).', { on: true }],
+  ['loop.now', 'Now and next', 'এখন যা করার', 'Live cards with countdowns on Home, the coming strip, and phone reminders with done / snooze / skip (M47).', { on: true }],
+  ['loop.room', 'Motivation room', 'উৎসাহের ঘর', 'Items whose time passed: do it now, move it, or skip with a reason (M47).', { on: true }],
+  ['loop.night', 'Plan for tomorrow', 'কালকের প্ল্যান', 'Night check-in chips that change tomorrow\'s plan (M47).', { on: true }],
+  ['loop.levels', 'Level up offers', 'ধাপ বাড়ানোর প্রস্তাব', 'After 14 good days an area offers the next step; after a hard week an easier one (M47).', { on: true }],
   ['core.data', 'Data export and delete', 'ডেটা ডাউনলোড ও মুছে ফেলা', 'Download my data, delete account.', { core: true }],
   // Onboarding extras
   ['onboarding.survey', 'Life survey (14 days)', 'জীবন জরিপ (১৪ দিন)', 'One question a day for two weeks.'],

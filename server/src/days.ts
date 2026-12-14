@@ -1,3 +1,4 @@
+import { Change, LOOP_DEFAULTS, mergeCfg, pointsFor, restsFor } from './loop';
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Cycle } from './cycle-service';
 import { pausable } from './cycle-engine';
@@ -8,7 +9,7 @@ import { CATEGORY_KEY, Features } from './features';
 
 export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
-  status: 'PENDING' | 'DONE' | 'RESTED' | 'MOVED' | 'PAUSED'; points: number; enrollmentId: string | null;
+  status: 'PENDING' | 'DONE' | 'DONE_LATE' | 'RESTED' | 'MOVED' | 'PAUSED'; points: number; enrollmentId: string | null;
   areaId?: string | null; circleId?: string | null; routineId?: string | null; hifzId?: string | null; adjusted?: unknown; hidden?: boolean;
 };
 
@@ -53,6 +54,10 @@ export class DayService {
     // 4.15: while the person is sick, exercise tasks freeze (shown as paused, out of the score), so being ill never costs points.
     const sick = !!(await this.db.healthProfile.findUnique({ where: { userId }, select: { sick: true } }))?.sick && date >= todayStr('Asia/Dhaka', new Date(Date.now() - 86_400_000));
     const frozen = (t: { category: string }) => sick && t.category === 'FITNESS';
+    // M47 E.5: an accepted night check-in rests some items on that day (off day, travel, fasting, sick); never missed.
+    const night = await this.db.tomorrowChange.findUnique({ where: { userId_date: { userId, date: toDate(date) } } });
+    const rests = night?.acceptedAt ? restsFor(night.changes as Change[]) : new Set<string>();
+    const nightRest = (t: { category: string; source: string | null }) => rests.has(t.category) || (!!t.source && rests.has(t.source.toUpperCase()));
     // K.2: the five prayers show at their real time for this date and place, never a fixed seed time.
     const prof = await this.db.profile.findUnique({ where: { userId }, select: { timezone: true, settings: true, wakeTime: true } });
     const ps = (prof?.settings ?? {}) as { prayerMethod?: string; madhab?: string; lat?: number; lng?: number };
@@ -72,8 +77,8 @@ export class DayService {
         const log = byTask.get(t.id);
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
-          id: t.id, title: t.title, category: t.category, timeOfDay: t.timeOfDay, time: timeOf(t), weight: t.weight, icon: t.icon, anchor: t.anchor, link: t.link,
-          status: (log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : 'PENDING')) as DayTask['status'], points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          id: t.id, title: t.title, category: t.category, catalogId: t.catalogId, source: t.source, templateId: t.templateId, timeOfDay: t.timeOfDay, time: timeOf(t), weight: t.weight, icon: t.icon, anchor: t.anchor, link: t.link,
+          status: (log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : nightRest(t) ? 'RESTED' : 'PENDING')) as DayTask['status'], points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
           mode: t.mode, target: t.target, remind: t.remind, progress: countOf.get(t.id) ?? (log?.status === 'DONE' && t.target ? t.target : 0),
         };
@@ -82,27 +87,34 @@ export class DayService {
   }
 
   /** Rested and moved tasks leave the total, so a rest day never lowers the score. */
-  static score(tasks: Pick<DayTask, 'status' | 'weight'>[]) {
-    const counted = tasks.filter((t) => t.status === 'DONE' || t.status === 'PENDING');
+  static score(tasks: Pick<DayTask, 'status' | 'weight'>[], lateShare = LOOP_DEFAULTS.lateShare) {
+    const counted = tasks.filter((t) => t.status === 'DONE' || t.status === 'DONE_LATE' || t.status === 'PENDING');
     const total = counted.reduce((s, t) => s + t.weight, 0);
-    const got = counted.filter((t) => t.status === 'DONE').reduce((s, t) => s + t.weight, 0);
-    return { score: total === 0 ? 0 : Math.round((got / total) * 100), done: counted.filter((t) => t.status === 'DONE').length, total: counted.length };
+    // M47 E.2d: done after the deadline earns the admin share of its weight (50% by default).
+    const got = counted.reduce((s, t) => s + (t.status === 'DONE' ? t.weight : t.status === 'DONE_LATE' ? t.weight * lateShare : 0), 0);
+    return { score: total === 0 ? 0 : Math.round((got / total) * 100), done: counted.filter((t) => t.status === 'DONE' || t.status === 'DONE_LATE').length, total: counted.length };
+  }
+
+  /** The admin's late share (AppConfig 'loop.defaults'.lateShare). */
+  async lateShare() {
+    const row = await this.db.appConfig.findUnique({ where: { key: 'loop.defaults' } });
+    return mergeCfg(row?.value).lateShare;
   }
 
   async recompute(userId: string, date: string) {
-    const s = DayService.score(await this.tasks(userId, date));
+    const s = DayService.score(await this.tasks(userId, date), await this.lateShare());
     const key = { userId_date: { userId, date: toDate(date) } };
     const row = await this.db.daySummary.upsert({ where: key, create: { userId, date: toDate(date), ...s }, update: s });
     return row;
   }
 
-  async log(userId: string, taskId: string, date: string, status: 'DONE' | 'RESTED' | 'MOVED' | 'PENDING') {
+  async log(userId: string, taskId: string, date: string, status: 'DONE' | 'DONE_LATE' | 'RESTED' | 'MOVED' | 'PENDING', reason?: string | null) {
     const task = await this.db.userTask.findFirst({ where: { id: taskId, userId } });
     if (!task) throw new NotFoundException('Task not found');
     const key = { userTaskId_date: { userTaskId: taskId, date: toDate(date) } };
     if (status === 'PENDING') await this.db.taskLog.deleteMany({ where: { userTaskId: taskId, date: toDate(date) } });
     else {
-      const data = { status, points: status === 'DONE' ? task.weight : 0, doneAt: new Date() };
+      const data = { status, points: pointsFor(status, task.weight, await this.lateShare()), doneAt: new Date(), reason: reason ?? null };
       await this.db.taskLog.upsert({ where: key, create: { userId, userTaskId: taskId, date: toDate(date), ...data }, update: data });
     }
     const summary = await this.recompute(userId, date);

@@ -1,0 +1,248 @@
+/**
+ * Master Prompt Part E (M47): the daily loop. Today's items with their windows and live state ("এখন যা করার", "আসছে",
+ * "আজ সময়মতো হয়নি"), the 48-hour reminder plan the phone schedules locally, done / late / skip / move, the motivation
+ * room, the night check-in that changes tomorrow, and level-up offers. Rules live in loop.ts.
+ */
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { Ai } from './ai';
+import { addDays, dstr, L, toDate, Uid } from './common';
+import { Db } from './db';
+import { DayService } from './days';
+import { Feature } from './features';
+import { prayerTimes, prayerKey, tzOffset } from './prayer-times';
+import { timeOfDay } from './anchors';
+import { bnNum, Change, changesFor, clock, hm, kindOf, levelOffer, LoopCfg, mergeCfg, remindersFor, roomHint, stateOf, windowOf } from './loop';
+
+const REASONS = ['NO_TIME', 'SICK', 'FORGOT', 'NOT_FELT', 'OTHER'];
+const AREA_OF: Record<string, string> = { FAITH: 'FAITH', FITNESS: 'FITNESS', FOOD: 'FOOD', SLEEP: 'HEALTH', PHONE: 'MIND', FINANCE: 'MONEY', MIND: 'MIND', FAMILY: 'PEOPLE', WORK: 'WORK', STUDY: 'WORK', CUSTOM: 'HOME' };
+
+const WHY: Record<string, L> = {
+  PRAYER: { en: 'Prayer time', bn: 'নামাজের সময়' }, MEDICINE: { en: 'Your medicine', bn: 'আপনার ওষুধ' }, MEAL: { en: 'Eat on time', bn: 'সময়মতো খাবার' },
+  WATER: { en: 'A glass of water', bn: 'এক গ্লাস পানি' }, EXERCISE: { en: 'Move your body', bn: 'শরীরটা একটু নাড়ান' }, OTHER: { en: 'From your plan', bn: 'আপনার প্ল্যান থেকে' },
+};
+
+@Controller('loop')
+export class LoopController {
+  constructor(private db: Db, private days: DayService, private ai: Ai) {}
+
+  private async cfg(): Promise<LoopCfg> {
+    return mergeCfg((await this.db.appConfig.findUnique({ where: { key: 'loop.defaults' } }))?.value);
+  }
+
+  private nowMin(tz: string) {
+    const s = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    return hm(s.replace('24:', '00:'))!;
+  }
+
+  /** One day's items with window, tier, state and a reason line. */
+  private async dayItems(uid: string, date: string, now: number | null, past: boolean, lang: 'bn' | 'en') {
+    const cfg = await this.cfg();
+    const [tasks, prof, meds] = await Promise.all([
+      this.days.tasks(uid, date),
+      this.db.profile.findUnique({ where: { userId: uid } }),
+      this.db.onboardingAnswer.findUnique({ where: { userId_key: { userId: uid, key: 'medicines' } } }),
+    ]);
+    const s = (prof?.settings ?? {}) as any;
+    const pt = prayerTimes(date, { method: s.prayerMethod, madhab: s.madhab, lat: s.lat, lng: s.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
+    const food = new Map(((meds?.value ?? []) as any[]).map((m) => [`med:${m.id}`, m.food ?? null]));
+    const meals = { b: prof?.breakfastTime ?? null, l: prof?.lunchTime ?? null, d: prof?.dinnerTime ?? null };
+    const off = new Set(((s.prayerRemindersOff ?? []) as string[]).map((x) => String(x).toLowerCase()));
+    return { cfg, pt, meals, prof, items: tasks.filter((t) => !t.hidden).map((t: any) => {
+      const prayer = t.anchor === 'PRAYER' || prayerKey(t) ? prayerKey(t) : null;
+      const it = { ...t, prayer, food: food.get(t.catalogId) ?? null };
+      const w = windowOf(it, cfg, pt, meals);
+      const kind = kindOf(it);
+      return {
+        id: t.id, title: t.title, icon: t.icon, category: t.category, link: t.link ?? null, weight: t.weight, time: t.time, mode: t.mode, target: t.target, progress: t.progress,
+        status: t.status, kind, prayer, catalogId: t.catalogId ?? null, source: t.source ?? null, tier: w?.tier ?? 3, windowStart: w?.start ?? null, deadline: w?.deadline ?? null,
+        state: stateOf(t.status, w, now ?? 0, past), why: WHY[kind][lang], food: it.food, prayerOff: !!prayer && off.has(prayer), label: (t.title as L)?.[lang] ?? (t.title as L)?.en ?? '',
+      };
+    }) };
+  }
+
+  /** Home (E.2d/E.3): open cards by deadline, the next three coming, what was not done on time, and the full day. */
+  @Feature('loop.now') @Get('today') async today(@Uid() uid: string) {
+    const { today, user, profile } = await this.days.ctx(uid);
+    const lang = user.locale === 'en' ? 'en' : 'bn';
+    const now = this.nowMin(profile.timezone);
+    const { items } = await this.dayItems(uid, today, now, false, lang);
+    const open = items.filter((i) => i.state === 'OPEN').sort((a, b) => hm(a.deadline)! - hm(b.deadline)!);
+    const coming = items.filter((i) => i.state === 'COMING').sort((a, b) => hm(a.windowStart)! - hm(b.windowStart)!);
+    const missed = items.filter((i) => i.state === 'MISSED').sort((a, b) => hm(a.deadline)! - hm(b.deadline)!);
+    const timed = items.filter((i) => i.time).sort((a, b) => hm(a.time)! - hm(b.time)!);
+    return {
+      date: today, now: clock(now), open, coming: coming.slice(0, 3), missed, items,
+      summary: { count: items.length, first: timed.find((i) => i.state !== 'DONE') ?? null, left: items.filter((i) => ['OPEN', 'COMING', 'ANYTIME', 'MISSED'].includes(i.state)).length },
+    };
+  }
+
+  /** E.2b: the next `hours` (default 48) of reminders for the phone to schedule locally; ids are stable. */
+  @Feature('loop.now') @Get('reminders') async reminders(@Uid() uid: string, @Query('hours') hours?: string) {
+    const { today, user, profile } = await this.days.ctx(uid);
+    const lang = user.locale === 'en' ? 'en' : 'bn';
+    const s = (profile.settings ?? {}) as any;
+    const now = this.nowMin(profile.timezone);
+    const span = Math.max(1, Math.min(3, Math.ceil(Number(hours ?? 48) / 24)));
+    const out: unknown[] = [];
+    for (let d = 0; d < span; d++) {
+      const date = addDays(today, d);
+      const { cfg, pt, meals, items } = await this.dayItems(uid, date, d === 0 ? now : null, false, lang);
+      const budget = Math.max(3, Math.min(20, Number(s.notifyBudget ?? cfg.budget)));
+      const quiet = s.quietFrom && s.quietTo ? { from: s.quietFrom, to: s.quietTo } : null;
+      const list = items.filter((i) => !i.prayerOff);
+      out.push(...remindersFor({ date, items: list as any, now: d === 0 ? now : null, pt, meals, quiet, prayersOn: s.prayerReminders !== false, lang, name: user.name ?? '' }, { ...cfg, budget }));
+      // E.2d point 0: one morning summary at wake time (a nudge).
+      const wake = profile.wakeTime ?? '06:00';
+      const first = items.filter((i) => i.time && i.state !== 'DONE').sort((a, b) => hm(a.time)! - hm(b.time)!)[0];
+      if (items.length && (d > 0 || hm(wake)! > now)) out.push({
+        key: 'summary', nid: 9000 + d, date, at: wake, deadline: null, tier: 3, kind: 'SUMMARY', items: [], critical: false,
+        title: lang === 'bn' ? `আজ আপনার ${bnNum(items.length)}টা কাজ` : `${items.length} things today`,
+        body: first ? (lang === 'bn' ? `প্রথমটা ${bnNum(first.time!)}-এ ${first.label}` : `First: ${first.label} at ${first.time}`) : '',
+      });
+    }
+    await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...s, remindersFetchedAt: new Date().toISOString() } } });
+    return { tz: profile.timezone, generatedAt: new Date().toISOString(), reminders: out };
+  }
+
+  /** The phone reports when it last scheduled locally (E.2b point 4). */
+  @Feature('loop.now') @Post('synced') async synced(@Uid() uid: string, @Body() b: { at?: string }) {
+    const p = await this.db.profile.findUniqueOrThrow({ where: { userId: uid } });
+    await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...((p.settings ?? {}) as object), localScheduleSyncedAt: b?.at ?? new Date().toISOString() } } });
+    return { ok: true };
+  }
+
+  /** Done from a card, the notification or the room. `late` (or a tick after the deadline from the room) earns the late share. */
+  @Feature('core.today') @Post('done/:id') async done(@Uid() uid: string, @Param('id') id: string, @Body() b: { date?: string; late?: boolean; source?: string }) {
+    const { today } = await this.days.ctx(uid);
+    const date = b?.date ?? today;
+    return this.days.log(uid, id, date, b?.late ? 'DONE_LATE' : 'DONE', b?.source ?? null);
+  }
+
+  /** "আজ না" / "বাদ দিই" with a reason chip. Rested items leave the score's total, so nobody loses points. */
+  @Feature('core.today') @Post('skip/:id') async skip(@Uid() uid: string, @Param('id') id: string, @Body() b: { date?: string; reason?: string }) {
+    const { today } = await this.days.ctx(uid);
+    const reason = REASONS.includes(String(b?.reason)) ? String(b.reason) : 'OTHER';
+    return this.days.log(uid, id, b?.date ?? today, 'RESTED', reason);
+  }
+
+  /** "পরে করি": a one-off copy at the new time (today or tomorrow); the original rests today. */
+  @Feature('core.today') @Post('move/:id') async move(@Uid() uid: string, @Param('id') id: string, @Body() b: { to?: string; day?: 'today' | 'tomorrow'; date?: string }) {
+    const { today } = await this.days.ctx(uid);
+    if (!b?.to || hm(b.to) == null) throw new BadRequestException('New time is HH:MM');
+    const t = await this.db.userTask.findFirst({ where: { id, userId: uid } });
+    if (!t) throw new NotFoundException('Task not found');
+    const from = b.date ?? today;
+    const date = b.day === 'tomorrow' ? addDays(from, 1) : from;
+    const out = await this.days.log(uid, id, from, 'MOVED', 'ROOM');
+    const copy = await this.db.userTask.create({ data: {
+      userId: uid, title: t.title as object, category: t.category, weight: t.weight, icon: t.icon, link: t.link, source: t.source, catalogId: null,
+      time: b.to, anchor: 'CLOCK', offsetMin: 0, timeOfDay: timeOfDay(b.to) as any, rrule: 'FREQ=ONCE', startDate: toDate(date), areaId: t.areaId, mode: t.mode, target: t.target,
+    } });
+    await this.days.recompute(uid, date);
+    return { ...out, moved: { id: copy.id, date, time: b.to } };
+  }
+
+  /** E.4 the motivation room: today's items whose time passed, by area, with a hint from the week's skip reasons. */
+  @Feature('loop.room') @Get('room') async room(@Uid() uid: string) {
+    const { today, user, profile } = await this.days.ctx(uid);
+    const lang = user.locale === 'en' ? 'en' : 'bn';
+    const { items } = await this.dayItems(uid, today, this.nowMin(profile.timezone), false, lang);
+    const missed = items.filter((i) => i.state === 'MISSED').sort((a, b) => hm(b.deadline)! - hm(a.deadline)!);
+    const week = await this.db.taskLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(today, -6)) }, status: 'RESTED', reason: { not: null } }, select: { reason: true } });
+    const groups = new Map<string, typeof missed>();
+    for (const m of missed) { const a = AREA_OF[m.category] ?? 'HOME'; groups.set(a, [...(groups.get(a) ?? []), m]); }
+    const st = await this.days.stats(uid, today);
+    return {
+      date: today, count: missed.length, hint: roomHint(week.map((w) => w.reason!), lang),
+      areas: [...groups.entries()].map(([area, list]) => ({ area, items: list.map((m) => ({ ...m, medicineNote: m.kind === 'MEDICINE' })) })),
+      line: lang === 'bn' ? (missed.length ? 'সব কাজ সময়মতো হয় না, এটা স্বাভাবিক। একটা দিয়ে শুরু করি?' : 'আজ সব সময়মতো হয়েছে। দারুণ!') : (missed.length ? 'Not everything happens on time, and that is normal. Shall we start with one?' : 'Everything was on time today. Great!'),
+      recovery: (st as any).recovery ?? null,
+    };
+  }
+
+  /** E.5 night check-in: chips and free text become tomorrow's changes, shown for one tap to accept. */
+  @Feature('loop.night') @Post('tomorrow') async tomorrow(@Uid() uid: string, @Body() b: { chips?: string[]; text?: string }) {
+    const { today } = await this.days.ctx(uid);
+    const date = addDays(today, 1);
+    const chips = (Array.isArray(b?.chips) ? b.chips : []).map(String).slice(0, 8);
+    const text = String(b?.text ?? '').trim().slice(0, 500);
+    let extra: { time: string | null; title: string | null }[] = [];
+    if (text) {
+      const out = await this.ai.ask<{ items: { title: string; time: string | null }[] }>({
+        system: 'Read a short note (Bangla or English) about tomorrow and list the extra things to do, each with a short title in the note\'s language and its clock time as 24-hour HH:MM or null. Do not invent anything not in the note.',
+        text, maxTokens: 300,
+        schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, time: { type: ['string', 'null'] } }, required: ['title', 'time'], additionalProperties: false } } }, required: ['items'], additionalProperties: false },
+      });
+      extra = out?.items?.slice(0, 5) ?? [{ title: text.slice(0, 60), time: (text.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/) ?? [])[0]?.replace('.', ':') ?? null }];
+    }
+    const changes = changesFor(chips, extra);
+    const row = await this.db.tomorrowChange.upsert({
+      where: { userId_date: { userId: uid, date: toDate(date) } },
+      create: { userId: uid, date: toDate(date), chips, text: text || null, changes: changes as any },
+      update: { chips, text: text || null, changes: changes as any, acceptedAt: null },
+    });
+    return this.preview(uid, row.id, date, changes);
+  }
+
+  private async preview(uid: string, id: string, date: string, changes: Change[]) {
+    const { restsFor } = await import('./loop.js');
+    const rests = restsFor(changes);
+    const tasks = await this.days.tasks(uid, date);
+    const rest = tasks.filter((t: any) => t.status === 'PENDING' && (rests.has(t.category) || (t.source && rests.has(String(t.source).toUpperCase()))));
+    return { id, date, changes, resting: rest.map((t) => ({ id: t.id, title: t.title, time: t.time })), adding: changes.filter((c) => c.title).map((c) => ({ title: c.title, time: c.time ?? null })) };
+  }
+
+  @Feature('loop.night') @Post('tomorrow/accept') async accept(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const date = addDays(today, 1);
+    const row = await this.db.tomorrowChange.findUnique({ where: { userId_date: { userId: uid, date: toDate(date) } } });
+    if (!row) throw new NotFoundException('Nothing to accept');
+    if (!row.acceptedAt) {
+      for (const c of row.changes as Change[]) if (c.title && ['ADD', 'DOCTOR', 'EXAM', 'GUESTS', 'FAST'].includes(c.type)) {
+        const time = c.time ?? null;
+        await this.db.userTask.create({ data: { userId: uid, title: c.title as object, category: c.type === 'FAST' ? 'FAITH' : 'CUSTOM', weight: 4, icon: c.type === 'DOCTOR' ? 'stethoscope' : 'calendar',
+          time, anchor: time ? 'CLOCK' : null, timeOfDay: time ? (timeOfDay(time) as any) : 'ANY', rrule: 'FREQ=ONCE', startDate: toDate(date), source: 'night' } });
+      }
+      await this.db.tomorrowChange.update({ where: { id: row.id }, data: { acceptedAt: new Date() } });
+    }
+    return { ok: true, date };
+  }
+
+  @Feature('loop.night') @Get('tomorrow') async pending(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const date = addDays(today, 1);
+    const row = await this.db.tomorrowChange.findUnique({ where: { userId_date: { userId: uid, date: toDate(date) } } });
+    return row ? { ...(await this.preview(uid, row.id, date, row.changes as Change[])), accepted: !!row.acceptedAt } : null;
+  }
+
+  /** E.6: per area, the last 14 days' done share and an offer to step up (>= 80%) or ease off (< 50% over 7 days). */
+  @Feature('loop.levels') @Get('levels') async levels(@Uid() uid: string) {
+    const { today } = await this.days.ctx(uid);
+    const from = addDays(today, -14);
+    const [tasks, logs] = await Promise.all([
+      this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { id: true, category: true, rrule: true, startDate: true } }),
+      this.db.taskLog.findMany({ where: { userId: uid, date: { gte: toDate(from), lt: toDate(today) } }, select: { userTaskId: true, status: true, date: true } }),
+    ]);
+    const { ruleMatches } = await import('./common.js');
+    const area = new Map(tasks.map((t) => [t.id, AREA_OF[t.category] ?? 'HOME']));
+    const plan = new Map<string, { planned: number; done: number; days: Set<string>; planned7: number; done7: number }>();
+    for (let i = 1; i <= 14; i++) {
+      const d = addDays(today, -i);
+      for (const t of tasks) if (ruleMatches(t.rrule, dstr(t.startDate), d)) {
+        const a = area.get(t.id)!;
+        const p = plan.get(a) ?? { planned: 0, done: 0, days: new Set<string>(), planned7: 0, done7: 0 };
+        p.planned++; p.days.add(d); if (i <= 7) p.planned7++;
+        plan.set(a, p);
+      }
+    }
+    for (const g of logs) if (g.status === 'DONE' || g.status === 'DONE_LATE') {
+      const a = area.get(g.userTaskId); const p = a ? plan.get(a) : null; if (!p) continue;
+      p.done++; if (dstr(g.date) >= addDays(today, -7)) p.done7++;
+    }
+    return [...plan.entries()].map(([a, p]) => {
+      const up = levelOffer(p.planned ? p.done / p.planned : 0, p.days.size) === 'UP';
+      const down = p.planned7 > 0 && levelOffer(p.done7 / p.planned7, 7) === 'DOWN';
+      return { area: a, rate: p.planned ? Math.round((p.done / p.planned) * 100) : 0, days: p.days.size, offer: up ? 'UP' : down ? 'DOWN' : null };
+    });
+  }
+}
