@@ -10,6 +10,7 @@ import 'state.dart';
 class FeaturesCtl extends Notifier<Map<String, String>> {
   Timer? _timer;
   AppLifecycleListener? _life;
+  Object? _version;
 
   @override
   Map<String, String> build() {
@@ -26,6 +27,10 @@ class FeaturesCtl extends Notifier<Map<String, String>> {
     try {
       final r = await ref.read(apiProvider).get('/features', auth: ref.read(authProvider).signedIn);
       final m = ((r as Map)['features'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
+      // M54 (L.2): a setting changed in admin moves the version; the app then reads its settings again (within the 60 s poll).
+      final v = r['version'];
+      if (_version != null && v != _version) ref.invalidate(configProvider);
+      _version = v;
       if (!_same(m)) state = m;
     } catch (_) {/* keep the last map; the next poll tries again */}
   }

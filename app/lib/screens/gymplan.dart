@@ -1,4 +1,5 @@
 // M48 (Master Part F.6): gym setup, the program, and the session with one tick box per set.
+import '../ui/popup_host.dart';
 import 'dart:async';
 import '../ui/kit.dart';
 
@@ -189,7 +190,7 @@ class _GymSessionState extends ConsumerState<GymSessionScreen> {
     await attempt(context, () async => r = await ref.api.post('/gym/session/${session!['id']}/$what', body));
     if (!mounted) return;
     setState(() { busy = false; if (r is Map) { session = r; if (what != 'finish') open = open.clamp(0, items.length - 1); } });
-    if (r is Map && what == 'finish') { timer?.cancel(); setState(() => rest = 0); ref.reload(['/tasks/today', '/home', '/loop/today', '/gym/logs']); }
+    if (r is Map && what == 'finish') { popupEvent('gym_done'); timer?.cancel(); setState(() => rest = 0); ref.reload(['/tasks/today', '/home', '/loop/today', '/gym/logs']); }
   }
 
   void _edit(Map it, int index) {

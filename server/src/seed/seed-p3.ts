@@ -21,6 +21,7 @@ import { pilgrimageChecklist, pilgrimageDuas, pilgrimageRites, pilgrimageSources
  * Keys that need outside accounts (Play Billing, App Store, gateways, drug interactions, iOS, Apple Health) are not listed: they stay OFF until keys exist.
  */
 export const BUILT: string[] = [
+  'popups',
   'area.platform', 'area.progression', 'growth.experiments',
   // M37 guided player v3 and progression journey
   'programs.player.demoAnimation', 'programs.player.repCounter', 'programs.player.autoRest', 'programs.player.autoNext', 'programs.player.voiceCount',

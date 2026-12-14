@@ -3429,3 +3429,95 @@ model GymSession {
 
   @@unique([userId, date])
 }
+
+/// M54 (Master Part L.1): popups built in admin. type SINGLE | TOUR | TIP; status DRAFT | SCHEDULED | LIVE | PAUSED | ENDED.
+model Popup {
+  id          String          @id @default(cuid())
+  name        String
+  type        String          @default("SINGLE")
+  pages       String[]        @default([])
+  priority    Int             @default(5)
+  status      String          @default("DRAFT")
+  startAt     DateTime?
+  endAt       DateTime?
+  /// {kind: ONCE | DAILY | EVERY_N_DAYS | MAX_TOTAL, n}
+  frequency   Json            @default("{\"kind\":\"ONCE\"}")
+  /// {variants: [{key, percent}], winner}
+  abTest      Json?
+  /// {outsideCloses, theme}
+  look        Json?
+  version     Int             @default(1)
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  steps       PopupStep[]
+  audience    PopupAudience?
+  triggers    PopupTrigger[]
+
+  @@index([status])
+}
+
+model PopupStep {
+  id           String  @id @default(cuid())
+  popupId      String
+  popup        Popup   @relation(fields: [popupId], references: [id], onDelete: Cascade)
+  variant      String  @default("A")
+  order        Int     @default(0)
+  /// MODAL | SHEET | BANNER | FULL | TIP
+  kind         String  @default("MODAL")
+  uiKey        String?
+  /// {title: {bn, en}, body: {bn, en}}
+  content      Json
+  /// a Media Library key, an https image, or "pose:<name>" for a companion pose
+  mediaAssetId String?
+  /// up to two: [{label: {bn, en}, action: CLOSE | NEXT | PAGE | LINK | DONE_ITEM | POPUP, value, primary}]
+  buttons      Json    @default("[]")
+  style        Json?
+
+  @@index([popupId, variant, order])
+}
+
+model PopupAudience {
+  popupId String @id
+  popup   Popup  @relation(fields: [popupId], references: [id], onDelete: Cascade)
+  /// eligibility audience (K.4) plus segments: newDays, plan, minVersion, maxVersion, platform, lang, used, notUsed, ageBands, place, testers
+  rules   Json   @default("{}")
+}
+
+model PopupTrigger {
+  id      String @id @default(cuid())
+  popupId String
+  popup   Popup  @relation(fields: [popupId], references: [id], onDelete: Cascade)
+  /// OPEN | DELAY | NTH_VISIT | EVENT | TIME
+  kind    String @default("OPEN")
+  params  Json   @default("{}")
+
+  @@index([popupId])
+}
+
+model PopupEvent {
+  id      String   @id @default(cuid())
+  userId  String
+  popupId String
+  variant String   @default("A")
+  step    Int      @default(0)
+  /// SHOWN | NEXT | BACK | BUTTON | CLOSED | SKIP | DONE
+  action  String
+  meta    String?
+  at      DateTime @default(now())
+
+  @@index([popupId, at])
+  @@index([userId, popupId])
+}
+
+/// Every saved state of a popup, for roll-back.
+model PopupVersion {
+  id       String   @id @default(cuid())
+  popupId  String
+  version  Int
+  snapshot Json
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([popupId, version])
+}

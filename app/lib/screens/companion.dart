@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import '../ui/kit.dart';
 import 'finance.dart' show askText;
 import 'care.dart';
@@ -97,7 +98,7 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
       Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: SizedBox(height: 44, child: Row(children: [
         if (ref.routeShown('/faith')) CircleBtn(LucideIcons.moonStar, bg: ds.surface, label: t('Faith', 'ধর্ম'), onTap: () => context.push('/faith')) else const SizedBox(width: 44),
         Expanded(child: Tx(t('Companion', 'সঙ্গী'), (ty) => ty.titleS, align: TextAlign.center)),
-        CircleBtn(LucideIcons.ellipsis, bg: ds.surface, label: t('More', 'আরও'), onTap: () => _more(context)),
+        UiKey('companion.menu', child: CircleBtn(LucideIcons.ellipsis, bg: ds.surface, label: t('More', 'আরও'), onTap: () => _more(context))),
       ]))),
       Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => context.push('/companion/profile'), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         Container(width: 52, height: 52, clipBehavior: Clip.antiAlias, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: const Companion(mood: 'wave', size: 52, portrait: true)), gap12,
@@ -128,8 +129,8 @@ class _CompanionState extends ConsumerState<CompanionScreen> {
         Expanded(child: Container(
           height: 52, padding: const EdgeInsets.fromLTRB(20, 0, 8, 0), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(26)),
           child: Row(children: [
-            Expanded(child: TextField(controller: input, style: ty.bodyM, minLines: 1, maxLines: 3, cursorColor: ds.primary, textInputAction: TextInputAction.send, onSubmitted: (_) => send(),
-                decoration: InputDecoration(border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, filled: true, fillColor: Colors.transparent, contentPadding: EdgeInsets.zero, hintText: t('Write something…', 'কিছু লিখুন…'), hintStyle: ty.bodyM.c(ds.disabled)))),
+            Expanded(child: UiKey('companion.input', child: TextField(controller: input, style: ty.bodyM, minLines: 1, maxLines: 3, cursorColor: ds.primary, textInputAction: TextInputAction.send, onSubmitted: (_) => send(),
+                decoration: InputDecoration(border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, filled: true, fillColor: Colors.transparent, contentPadding: EdgeInsets.zero, hintText: t('Write something…', 'কিছু লিখুন…'), hintStyle: ty.bodyM.c(ds.disabled))))),
             Icon(LucideIcons.mic, size: 20, color: ds.text2), gap8,
           ]),
         )), gap8,

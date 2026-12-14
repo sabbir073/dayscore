@@ -1,5 +1,6 @@
 // M49 (Master Part F.4): medicines with a photo. Photo -> printed words read on the phone -> matched to the registered
 // medicine list -> the person confirms one -> picks times. The app never proposes a dose.
+import '../ui/popup_host.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
@@ -86,7 +87,7 @@ class MedicineListScreen extends ConsumerWidget {
         return Screen(back: true, title: t('Medicines', 'ওষুধ'), onRefresh: () async => ref.reload(_medPaths), bottom: [
           if (photo) Btn(t('Take a photo of the medicine', 'ওষুধের ছবি তুলুন'), icon: LucideIcons.camera, onTap: () => context.push('/health/medicines/add?mode=photo')),
           if (photo) gap8,
-          Btn(t('Type the name', 'নাম লিখে যোগ করুন'), kind: photo ? BtnKind.secondary : BtnKind.primary, icon: LucideIcons.keyboard, onTap: () => context.push('/health/medicines/add?mode=type')),
+          UiKey('meds.add', child: Btn(t('Type the name', 'নাম লিখে যোগ করুন'), kind: photo ? BtnKind.secondary : BtnKind.primary, icon: LucideIcons.keyboard, onTap: () => context.push('/health/medicines/add?mode=type'))),
         ], children: [
           if (a?['percent'] != null) Box(color: ds.primarySoft, shadow: false, child: Row(children: [
             SizedBox(width: 56, height: 56, child: Stack(alignment: Alignment.center, children: [
@@ -253,6 +254,7 @@ class _MedicineAddState extends ConsumerState<MedicineAddScreen> {
     if (!mounted) return;
     setState(() => busy = false);
     if (!ok || r == null) return;
+    popupEvent('med_added');
     ref.reload(_medPaths);
     toast(context, t('Saved. I will remind you at these times.', 'সেভ হয়েছে। এই সময়গুলোতে মনে করিয়ে দেব।'), kind: ToastKind.success);
     context.pushReplacement('/health/medicines/${r!['id']}');

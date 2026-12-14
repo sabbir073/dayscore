@@ -1,4 +1,5 @@
 // Figma 56–64: money home, add with keypad, transactions, budget, bills & EMI, shopping list, savings, report, wallets.
+import '../ui/popup_host.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -106,7 +107,7 @@ class FinanceScreen extends ConsumerWidget {
         return Screen(onRefresh: () => ref.refresh(getProvider(_fin).future), top: Row(children: [
           Expanded(child: Tx(t('Money', 'টাকা'), (ty) => ty.display)),
           CircleBtn(LucideIcons.calendar, size: 40, label: t('Report', 'রিপোর্ট'), onTap: () => context.push('/finance/reports')), gap8,
-          CircleBtn(LucideIcons.plus, size: 40, onTap: () => context.push('/finance/add')),
+          UiKey('finance.add', child: CircleBtn(LucideIcons.plus, size: 40, onTap: () => context.push('/finance/add'))),
         ]), children: [
           Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(gradient: brandGradient(ds), borderRadius: BorderRadius.circular(24)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Left this month', 'এই মাসে বাকি'), (ty) => ty.bodyS, color: Colors.white70), gap4,

@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -80,7 +81,7 @@ class MeScreen extends ConsumerWidget {
         if (ref.routeShown('/goals')) RowTile(t('Goals', 'লক্ষ্য'), icon: LucideIcons.target, chev: true, onTap: () => context.push('/goals')),
         if (ref.routeShown('/friends')) RowTile(t('Friends', 'বন্ধুরা'), icon: LucideIcons.users, chev: true, onTap: () => context.push('/friends')),
         RowTile(t('Premium', 'প্রিমিয়াম'), icon: LucideIcons.star, trailText: a.premium ? t('Active', 'চালু') : t('Free plan', 'ফ্রি প্ল্যান'), trailColor: ds.text2, chev: true, onTap: () => context.push(a.premium ? '/subscription' : '/premium')),
-        RowTile(t('Settings', 'সেটিংস'), icon: LucideIcons.settings, chev: true, onTap: () => context.push('/settings')),
+        UiKey('profile.settings', child: RowTile(t('Settings', 'সেটিংস'), icon: LucideIcons.settings, chev: true, onTap: () => context.push('/settings'))),
       ]),
     ]);
   }

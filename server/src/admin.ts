@@ -76,6 +76,9 @@ export const CONTENT: Record<string, Content> = {
   'chain-steps': { model: 'chainStep', id: 'id', order: { order: 'asc' } },
   'goal-ceilings': { model: 'goalCeiling', id: 'id', order: { sortOrder: 'asc' } },
   'habit-tracks': { model: 'progressionTrack', id: 'id', order: { sortOrder: 'asc' } },
+  // M54: health companion content (M48, M49)
+  'care-guides': { model: 'careGuide', id: 'id', order: { order: 'asc' } },
+  'generic-info': { model: 'genericInfo', id: 'key', order: { name: 'asc' } },
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 

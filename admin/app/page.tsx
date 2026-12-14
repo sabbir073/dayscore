@@ -11,6 +11,8 @@ import { KidsPage } from './p3/kids';
 import { BillingPage, OrgsPage } from './p3/billing';
 import { SmsPatternsPage } from './p3/sms';
 import { OnboardingPage } from './p3/onboarding';
+import { PopupsPage } from './p3/popups';
+import { ControlsPage } from './p3/controls';
 import { ChatPhotosPage, VideosPage } from './p3/media';
 import { ExperimentsPage, LanguagesPage } from './p3/platform';
 import { CoveragePage, QaPage, ShareFunnelPage } from './p3/qa';
@@ -28,6 +30,8 @@ const PAGES: Page[] = [
   { key: 'orgs', label: ['Institutions', 'প্রতিষ্ঠান'], icon: Building2 },
   { key: 'sms', label: ['SMS patterns', 'SMS প্যাটার্ন'], icon: MessageSquareText },
   { key: 'onboarding', label: ['Onboarding questions', 'অনবোর্ডিং প্রশ্ন'], icon: MessageSquareText },
+  { key: 'popups', label: ['Popups', 'পপআপ'], icon: MessageSquareText },
+  { key: 'controls', label: ['App controls', 'অ্যাপ কন্ট্রোল'], icon: Settings },
   { key: 'experiments', label: ['Experiments', 'পরীক্ষা (A/B)'], icon: FlaskConical },
   { key: 'languages', label: ['Languages', 'ভাষা'], icon: Languages },
   { key: 'task-templates', label: ['Task library', 'কাজের তালিকা'], icon: Check, content: 'task-templates', sub: ['Tasks the app can suggest to users.', 'অ্যাপ যে কাজগুলো সাজেস্ট করে।'], filter: { field: 'category', values: ['FAITH', 'FITNESS', 'FOOD', 'STUDY', 'MIND', 'FAMILY'] } },
@@ -47,6 +51,8 @@ const PAGES: Page[] = [
   { key: 'activities', label: ['Activity library', 'অ্যাক্টিভিটি'], icon: Flame, content: 'activities', sub: ['Single moves, breaths and prayer steps used by routines.', 'রুটিনে ব্যবহৃত একক নড়াচড়া, শ্বাস ও নামাজের ধাপ।'], filter: { field: 'kind', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'foods', label: ['Food library', 'খাবারের তালিকা'], icon: Apple, content: 'foods', sub: ['Bangladeshi foods with nutrition per 100 g and condition tags.', 'বাংলাদেশি খাবার, প্রতি ১০০ গ্রামে পুষ্টি ও রোগভিত্তিক ট্যাগ।'], filter: { field: 'group', values: ['GRAIN', 'PULSE', 'VEGETABLE', 'LEAFY', 'FRUIT', 'FISH', 'MEAT', 'EGG_DAIRY', 'DISH', 'SNACK', 'SWEET', 'DRINK'] } },
   { key: 'conditions', label: ['Health rules', 'স্বাস্থ্য নিয়ম'], icon: HeartPulse, content: 'conditions', sub: ['What the app changes for each condition. Must be approved by a medical reviewer.', 'প্রতিটি রোগে অ্যাপ কী বদলায়। চিকিৎসা-যাচাইকারীর অনুমোদন লাগবে।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
+  { key: 'care-guides', label: ['Care guides', 'যত্নের গাইড'], icon: HeartPulse, content: 'care-guides', sub: ['Sick-day guides: hospital signs first, then home care, food and when to see a doctor.', 'অসুস্থ দিনের গাইড: আগে হাসপাতালের লক্ষণ, তারপর ঘরের যত্ন, খাবার ও কখন ডাক্তার।'] },
+  { key: 'generic-info', label: ['Medicine notes', 'ওষুধের তথ্য'], icon: HeartPulse, content: 'generic-info', sub: ['The short "what it is for" line shown for each medicine generic. A medical reviewer should check each one.', 'প্রতিটি জেনেরিকের জন্য দেখানো ছোট "কী কাজে লাগে" লাইন। চিকিৎসা-যাচাইকারীর দেখা দরকার।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'duas', label: ['Dua book', 'দোয়ার বই'], icon: Moon, content: 'duas', sub: ['Duas with Arabic, meaning and a reference.', 'আরবি, অর্থ ও সূত্রসহ দোয়া।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'circle-templates', label: ['Circle plans', 'সার্কেল প্ল্যান'], icon: UsersIcon, content: 'circle-templates', sub: ['Ready plans people pick when they start a circle.', 'সার্কেল শুরুর সময় বাছাইয়ের তৈরি প্ল্যান।'] },
   { key: 'personas', label: ['Life templates', 'জীবনের টেমপ্লেট'], icon: LayoutGrid, content: 'personas', sub: ['Starter days for homemakers, students, office workers and more.', 'গৃহিণী, শিক্ষার্থী, অফিসকর্মী ও অন্যদের শুরুর দিন।'] },
@@ -331,8 +337,9 @@ function Audit() {
       <Header title={t('Audit log', 'অডিট লগ')} sub={t('Every change made by an admin, newest first.', 'অ্যাডমিনের প্রতিটি পরিবর্তন, নতুনটি আগে।')} />
       <div className="card">{error && <div className="err">{error}</div>}
         {data?.length === 0 && <div className="sub">{t('No changes yet.', 'এখনো কোনো পরিবর্তন নেই।')}</div>}
-        <div className="tablewrap"><table><thead><tr><th>{t('When', 'কখন')}</th><th>{t('Action', 'কাজ')}</th><th>{t('Target', 'লক্ষ্য')}</th><th>{t('Item', 'আইটেম')}</th><th>{t('Admin', 'অ্যাডমিন')}</th></tr></thead>
-          <tbody>{data?.map((a) => (<tr key={a.id}><td>{when(a.createdAt)}</td><td><StatusPill v={a.action} /></td><td>{nice(a.entity)}</td><td className="sub">{a.entityId}</td><td className="sub">{a.actorId}</td></tr>))}</tbody></table></div>
+        <div className="tablewrap"><table><thead><tr><th>{t('When', 'কখন')}</th><th>{t('Action', 'কাজ')}</th><th>{t('Target', 'লক্ষ্য')}</th><th>{t('Item', 'আইটেম')}</th><th>{t('Admin', 'অ্যাডমিন')}</th><th></th></tr></thead>
+          <tbody>{data?.map((a) => (<tr key={a.id}><td>{when(a.createdAt)}</td><td><StatusPill v={a.action} /></td><td>{nice(a.entity)}</td><td className="sub">{a.entityId}</td><td className="sub">{a.actorId}</td>
+            <td>{['create', 'update', 'delete'].includes(a.action) && !['user', 'popup', 'setting', 'feature', 'integration'].includes(a.entity) && <button className="btn ghost sm" onClick={async () => { if (!confirm(t('Put this item back to how it was before this change?', 'এই পরিবর্তনের আগের অবস্থায় ফেরাবেন?'))) return; try { await api(`/admin/rollback/${a.id}`, 'POST'); alert(t('Rolled back', 'ফেরানো হয়েছে')); } catch (e: any) { alert(e.message); } }}>{t('Roll back', 'ফেরান')}</button>}</td></tr>))}</tbody></table></div>
       </div>
     </>
   );
@@ -403,6 +410,8 @@ export default function Admin() {
         {p.key === 'orgs' && <OrgsPage toast={toast} />}
         {p.key === 'sms' && <SmsPatternsPage toast={toast} />}
         {p.key === 'onboarding' && <OnboardingPage toast={toast} />}
+        {p.key === 'popups' && <PopupsPage toast={toast} />}
+        {p.key === 'controls' && <ControlsPage me={session.user} toast={toast} />}
         {p.key === 'videos' && <VideosPage toast={toast} />}
         {p.key === 'experiments' && <ExperimentsPage toast={toast} />}
         {p.key === 'languages' && <LanguagesPage toast={toast} />}

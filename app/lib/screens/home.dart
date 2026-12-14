@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import '../core/a11y.dart';
 import '../core/native.dart';
 import '../core/p4.dart' show updateScoreWidget;
@@ -141,7 +142,7 @@ class _Home extends ConsumerWidget {
       ])),
       if (ref.watch(a11yProvider).voiceFirst && ref.on('platform.a11y.voiceFirst')) ...[CircleBtn(LucideIcons.volume2, bg: ds.surface, label: t('Read my day aloud', 'আমার দিন পড়ে শোনান'), onTap: () => Voice.speak(
           '$hello, $name. ${t('Your score is ${sc.score}.', 'আপনার স্কোর ${n(sc.score)}।')} ${leftLine()} ${pending.take(5).map((x) => lx(x['title'])).join('. ')}', force: true)), gap8],
-      CircleBtn(LucideIcons.bell, bg: ds.surface, dot: (h['unread'] ?? 0) > 0, label: t('Notifications', 'নোটিফিকেশন'), onTap: () => context.push('/inbox')),
+      UiKey('home.bell', child: CircleBtn(LucideIcons.bell, bg: ds.surface, dot: (h['unread'] ?? 0) > 0, label: t('Notifications', 'নোটিফিকেশন'), onTap: () => context.push('/inbox'))),
     ]);
 
     // Figma ScoreCard: radius 28, "Today's score" pill, 56 px number over /100, first-task line, streak + 7-day chips, Joy companion top-right.
@@ -150,7 +151,7 @@ class _Home extends ConsumerWidget {
         : leftLine();
     final week7 = [for (final d in week) if (d['score'] != null) (d['score'] as num)];
     final weekAvg = week7.isEmpty ? 0 : (week7.reduce((a, b) => a + b) / week7.length).round();
-    final scoreCard = GestureDetector(onTap: () => context.go('/report'), child: Stack(clipBehavior: Clip.none, children: [
+    final scoreCard0 = GestureDetector(onTap: () => context.go('/report'), child: Stack(clipBehavior: Clip.none, children: [
       Container(
         width: double.infinity, padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
         decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(28), boxShadow: ds.cardShadow),
@@ -196,7 +197,8 @@ class _Home extends ConsumerWidget {
       ])),
     ]));
 
-    final tasks = all.isEmpty
+    final scoreCard = UiKey('home.score', child: scoreCard0);
+    final tasks0 = all.isEmpty
         ? Column(children: [
             Empty(t('Today’s list is still empty', 'আজকের তালিকা এখনো খালি'), t('Pick tasks from a routine, or write your own.', 'রুটিন থেকে কাজ বেছে নিন, অথবা নিজের কাজ লিখুন।'), mood: 'wave'),
             Btn(t('Add a task', 'কাজ যোগ করুন'), onTap: () => context.push('/task/new')), gap8,
@@ -210,10 +212,11 @@ class _Home extends ConsumerWidget {
             circleGroups(),
             taskGroup('MORNING', t('Morning', 'সকাল')), taskGroup('AFTERNOON', t('Afternoon', 'দুপুর')), taskGroup('EVENING', t('Evening', 'সন্ধ্যা')),
             Row(children: [
-              Expanded(child: Btn(t('Add task', 'কাজ যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () => context.push('/task/new'))),
+              Expanded(child: UiKey('home.add', child: Btn(t('Add task', 'কাজ যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () => context.push('/task/new')))),
               if (h['closed'] != true && (left == 0 || part == 'EVENING' || part == 'NIGHT')) ...[gap12, Expanded(child: Btn(t('Close your day', 'দিন শেষ করুন'), kind: BtnKind.secondary, onTap: () => context.push('/close-day')))],
             ]),
           ]);
+    final tasks = UiKey('home.daylist', child: tasks0);
 
     final areas = Column(children: [
       Sec(t('Your life areas', 'আপনার জীবনের দিকগুলো'), action: t('See all', 'সব দেখুন'), onAction: () => context.go('/programs')), gap12,
@@ -263,11 +266,19 @@ class _Home extends ConsumerWidget {
     ]));
 
     Future<void> refresh() { ref.reload(['/reengage', '/faith/today']); return ref.refresh(getProvider('/home').future); }
+    // M54 (L.2): admin orders and hides the Home sections in App controls -> Home layout (AppConfig home.layout).
+    final parts = <String, List<Widget>>{
+      'score': [scoreCard], 'now': [const NowStack()], 'mood': [moodPills], 'banners': banners, 'daylist': [tasks], 'circles': [?circleRow], 'companion': [?msgCard],
+      'tiles': [areas], 'survey': [?surveyCard], 'lesson': [lessonCard],
+    };
+    final layout = [for (final s in ((ref.watch(configProvider).value?['home.layout']?['sections'] ?? const []) as List)) if (s is Map && parts.containsKey(s['key'])) s];
+    final order = [for (final s in layout) if (s['on'] != false) s['key'] as String, for (final k in parts.keys) if (!layout.any((s) => s['key'] == k)) k];
+    List<Widget> laid({Set<String> skip = const {}}) => [for (final k in order) if (!skip.contains(k)) ...parts[k]!];
     // Figma F1B-F4B: people with a faith theme get the faith Home on phones.
     final faith = ref.watch(lookProvider).faith;
     if (faith != Faith.general && !wide) {
       final faithTasks = [for (final x in rawGroups.values.expand((e) => e)) if (x['category'] == 'FAITH' && x['hidden'] != true) (x as Map)];
-      final rest = easy ? [moodPills, ...banners, tasks] : [moodPills, ...banners, tasks, ?circleRow, ?msgCard, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER')];
+      final rest = easy ? laid(skip: const {'score', 'now', 'circles', 'companion', 'tiles', 'survey', 'lesson'}) : [...laid(skip: const {'score', 'now'}), const AdBanner('HOME_BANNER')];
       return Scaffold(backgroundColor: ds.canvas, body: RefreshIndicator(onRefresh: refresh, color: ds.primary, edgeOffset: MediaQuery.paddingOf(context).top,
         child: ListView(padding: EdgeInsets.zero, children: [
           FaithHomeTop(h: h, score: sc.score, faithTasks: faithTasks),
@@ -292,9 +303,7 @@ class _Home extends ConsumerWidget {
         areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
       ]);
     }
-    return Screen(onRefresh: refresh, top: header, children: [
-      scoreCard, const NowStack(), moodPills, ...banners, tasks, ?circleRow, ?msgCard, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER'),
-    ]);
+    return Screen(onRefresh: refresh, top: header, children: [...laid(), const AdBanner('HOME_BANNER')]);
   }
 }
 
@@ -563,6 +572,7 @@ class _CloseDayState extends ConsumerState<CloseDayScreen> {
               Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Btn(t('Good night', 'শুভ রাত্রি'), busy: busy, onTap: () async {
                 setState(() => busy = true);
                 final ok = h['closed'] == true || await attempt(context, () async { await ref.api.post('/days/$date/close', {}); });
+                if (ok) popupEvent('day_closed');
                 if (!context.mounted) return;
                 setState(() => busy = false);
                 if (!ok) return;

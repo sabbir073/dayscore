@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import '../ui/kit.dart';
 
 /// Master Prompt K.3: "build my own plan". Every eligible feature's items, grouped by the nine life areas, with the
@@ -39,6 +40,7 @@ class _PlanBuilderState extends ConsumerState<PlanBuilderScreen> {
   Future<void> add(Map item) async {
     setState(() => busy.add(item['id']));
     final ok = await attempt(context, () => ref.api.post('/plan/add', {'id': item['id']}));
+    if (ok) popupEvent('plan_saved');
     if (!mounted) return;
     setState(() => busy.remove(item['id']));
     if (ok) {

@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import 'dart:async';
 
 import '../core/p4.dart' show LoopReminders, loopChanged;
@@ -150,10 +151,10 @@ class _NowStackState extends ConsumerState<NowStack> {
           ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: frac, minHeight: 6, backgroundColor: ds.track, color: amber ? kAmber : ds.primary)),
           gap12,
           Row(children: [
-            Expanded(child: Btn(t('Done', 'হয়ে গেছে'), onTap: () async {
+            Expanded(child: UiKey('home.done', child: Btn(t('Done', 'হয়ে গেছে'), onTap: () async {
               setState(() => _gone.add(i['id']));
               if (!await loopDone(context, ref, i, source: 'CARD') && mounted) setState(() => _gone.remove(i['id']));
-            })),
+            }))),
             gap8,
             Pill(t('In 10 min', '১০ মিনিট পরে'), onTap: () {
               unawaited(LoopReminders.snooze('${i['id']}', lx(i['title']), '${d['date']}', ((i['tier'] ?? 2) as num).toInt(), i['deadline'] as String?));

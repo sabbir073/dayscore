@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import 'dart:math' as math;
 
 import '../core/steps.dart' show stepCounterProvider;
@@ -38,7 +39,7 @@ class _PlanTabState extends ConsumerState<PlanTabScreen> {
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: SizedBox(height: 44, child: Row(children: [
           const SizedBox(width: 44),
           Expanded(child: Tx(t('Programs', 'প্রোগ্রাম'), (ty) => ty.titleS, align: TextAlign.center)),
-          CircleBtn(LucideIcons.plus, bg: context.ds.surface, label: t('New plan', 'নতুন প্ল্যান'), onTap: () => context.push('/plan/builder')),
+          UiKey('plan.new', child: CircleBtn(LucideIcons.plus, bg: context.ds.surface, label: t('New plan', 'নতুন প্ল্যান'), onTap: () => context.push('/plan/builder'))),
         ]))),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: PillTabs([for (final x in tabs) (x.$1, x.$2)], index: tab, onChanged: (i) => setState(() => tab = i))),
         Expanded(child: body),

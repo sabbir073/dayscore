@@ -22,9 +22,12 @@ class AppShell extends ConsumerWidget {
     // Owner 2026-12-14: the Figma tabs on the Figma bar (PRD Part C.1): Home, Plan, Companion, Report, Profile.
     final paths = ['/home', '/plan', '/companion', '/report', '/profile'];
     final active = tabFor(location);
+    // M54 (L.2): admin can rename the tabs in App controls -> Home layout (AppConfig home.layout.tabs).
+    final names = (cfg?['home.layout']?['tabs'] ?? const {}) as Map;
+    String tab(String key, String en, String bn) { final v = lx(names[key]); return v.isEmpty ? t(en, bn) : v; }
     final items = [
-      (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layers, t('Plan', 'প্ল্যান')), (LucideIcons.messageCircle, t('Companion', 'সঙ্গী')),
-      (LucideIcons.chartNoAxesColumn, t('Report', 'রিপোর্ট')), (LucideIcons.user, t('Profile', 'প্রোফাইল')),
+      (LucideIcons.house, tab('home', 'Home', 'হোম')), (LucideIcons.layers, tab('plan', 'Plan', 'প্ল্যান')), (LucideIcons.messageCircle, tab('companion', 'Companion', 'সঙ্গী')),
+      (LucideIcons.chartNoAxesColumn, tab('report', 'Report', 'রিপোর্ট')), (LucideIcons.user, tab('profile', 'Profile', 'প্রোফাইল')),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final tabs = [for (var i = 0; i < 5; i++) if (ref.routeShown(paths[i])) i];

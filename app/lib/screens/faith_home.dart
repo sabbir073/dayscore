@@ -1,3 +1,4 @@
+import '../ui/popup_host.dart';
 import '../ui/kit.dart';
 import 'lifeq.dart' show LifePlanBanner;
 import 'loop.dart' show NowStack;
@@ -50,15 +51,15 @@ class FaithHomeTop extends ConsumerWidget {
         Text(w.hello, style: disp(18, FontWeight.w600, Colors.white)),
         Text(name, style: disp(30, FontWeight.w800, pal.accent, height: 1.1), maxLines: 1, overflow: TextOverflow.ellipsis),
       ])),
-      Positioned(right: 16, top: inset + 12, child: Semantics(button: true, label: t('Notifications', 'নোটিফিকেশন'), child: GestureDetector(
+      Positioned(right: 16, top: inset + 12, child: UiKey('home.bell', child: Semantics(button: true, label: t('Notifications', 'নোটিফিকেশন'), child: GestureDetector(
         onTap: () => context.push('/inbox'),
         child: Container(width: 42, height: 42, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .12), border: Border.all(color: Colors.white.withValues(alpha: .22))),
             child: Stack(alignment: Alignment.center, children: [
               const Icon(LucideIcons.bell, size: 20, color: Colors.white),
               if ((h['unread'] ?? 0) > 0) Positioned(top: 10, right: 11, child: Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: pal.accent))),
             ])),
-      ))),
-      Positioned(left: 20, top: inset + 113, child: GestureDetector(onTap: () => context.push('/score'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      )))),
+      Positioned(left: 20, top: inset + 113, child: UiKey('home.score', child: GestureDetector(onTap: () => context.push('/score'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(t('TODAY’S SCORE', 'আজকের স্কোর'), style: disp(12, FontWeight.w600, Colors.white70).copyWith(letterSpacing: .72)),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(n(score), style: disp(72, FontWeight.w800, Colors.white, height: 1)),
@@ -71,7 +72,7 @@ class FaithHomeTop extends ConsumerWidget {
               Icon(LucideIcons.flame, size: 15, color: pal.accent), const SizedBox(width: 6),
               Text(t('${h['streak']}-day streak', '${n(h['streak'])} দিনের ধারা'), style: body(12.5, FontWeight.w500, Colors.white)),
             ])),
-      ]))),
+      ])))),
     ]));
 
     // ---- Next ritual card -------------------------------------------------------------------------------------------

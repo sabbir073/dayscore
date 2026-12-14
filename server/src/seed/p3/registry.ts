@@ -57,6 +57,7 @@ const ROWS: Row[] = [
   ['health.medLabel', 'Medicine label notes', 'ওষুধের লেবেল তথ্য', 'Warnings and pregnancy notes from the public openFDA drug label, shown with "ask your doctor or pharmacist".', { on: true, deps: ['health.medicines'] }],
   ['fitness.gymPlan', 'Gym program', 'জিম প্রোগ্রাম', 'Gym program by days, goal and equipment, with the set-by-set session screen (M48).', { on: true }],
   ['ai.distress', 'Distress safety card', 'সংকটে নিরাপত্তা কার্ড', 'Words of self-harm in chat open the safety card and stop coaching (M48).', { on: true }],
+  ['popups', 'Popups from admin', 'অ্যাডমিনের পপআপ', 'Single popups, step tours and pointer tips built in Admin → Popups (M54).', { on: true }],
   ['loop', 'Daily loop', 'দিনের চক্র', 'Live cards, reminders, motivation room, night plan and level offers (M47).', { on: true }],
   ['loop.now', 'Now and next', 'এখন যা করার', 'Live cards with countdowns on Home, the coming strip, and phone reminders with done / snooze / skip (M47).', { on: true }],
   ['loop.room', 'Motivation room', 'উৎসাহের ঘর', 'Items whose time passed: do it now, move it, or skip with a reason (M47).', { on: true }],
