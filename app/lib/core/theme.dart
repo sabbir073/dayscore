@@ -102,6 +102,18 @@ class Ds extends ThemeExtension<Ds> {
         deep: deep, faithAccent: faithAccent, dark: dark, faith: faith,
       );
 
+  /// Tokens for content on a full brand-colour page (Figma 25 audio player, 33 session player): white text and glassy cards.
+  Ds onBrand() {
+    const w = Colors.white;
+    return Ds(
+      canvas: primary, surface: w.withValues(alpha: .14), muted: w.withValues(alpha: .18), primary: w, primaryPressed: w.withValues(alpha: .85),
+      primarySoft: w.withValues(alpha: .2), successSoft: w.withValues(alpha: .2), warningSoft: w.withValues(alpha: .2), infoSoft: w.withValues(alpha: .2), dangerSoft: w.withValues(alpha: .2),
+      text: w, text2: w.withValues(alpha: .78), disabled: w.withValues(alpha: .5), brand: w, textSuccess: w,
+      border: w.withValues(alpha: .28), borderStrong: w.withValues(alpha: .4), icon: w, accent: faithAccent, inverse: w, onInverse: primary,
+      track: w.withValues(alpha: .3), accentStrong: w, accentSoft: w.withValues(alpha: .2), deep: deep, faithAccent: faithAccent, dark: true, faith: faith,
+    );
+  }
+
   /// Card shadow from Figma (ScoreCard: 0 10 15 #40268010).
   List<BoxShadow> get cardShadow => dark ? const [] : const [BoxShadow(color: Color(0x0F402680), offset: Offset(0, 10), blurRadius: 15)];
   List<BoxShadow> get raisedShadow => const [BoxShadow(color: Color(0x14332666), offset: Offset(0, 8), blurRadius: 12)];

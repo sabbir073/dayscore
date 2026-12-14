@@ -49,11 +49,28 @@ export class GuidedController {
     return Math.min(1.5, Math.max(0.6, Math.round(f * 10) / 10));
   }
 
+  /** Figma 34 "Start this exercise": `one-<item>` is a one-step routine made on first use from the item's written dose. */
+  private async ensureSingle(slug: string) {
+    if (!slug.startsWith('one-')) return;
+    if (await this.db.guidedRoutine.findUnique({ where: { slug }, select: { id: true } })) return;
+    const item = await this.db.activityItem.findUnique({ where: { slug: slug.slice(4) } });
+    if (!item || item.status !== 'PUBLISHED') return;
+    const d = (item.dose ?? {}) as { reps?: number; sets?: number; sec?: number };
+    await this.db.guidedRoutine.create({
+      data: {
+        slug, type: item.kind === 'EXERCISE' ? 'EXERCISE' : item.kind, status: 'DRAFT', title: item.name as object, summary: { en: 'One exercise', bn: 'একটি ব্যায়াম' },
+        durationMin: Math.max(1, Math.ceil(((d.sec ?? (d.reps ?? 10) * 3) * (d.sets ?? 1)) / 60)),
+        steps: { create: [{ order: 1, itemSlug: item.slug, reps: d.sec ? null : d.reps ?? 10, sets: d.sets ?? null, durationSec: d.sec ?? null }] },
+      },
+    }).catch(() => undefined);
+  }
+
   /** One routine ready for the player: steps with their items, the personal dose and a safety check. */
   @Feature('programs.player') @KidOk() @Get('routines/:slug') async routine(@Me() me: AuthUser, @Param('slug') slug: string, @Query('keep') keep?: string): Promise<any> {
     // Kid Mode: only kids, breathing and prayer-learning routines, at their written dose, without the parent's personal data.
     if (me.kid) return this.kidRoutine(slug);
     const uid = me.id;
+    await this.ensureSingle(slug);
     const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug }, { id: slug }] }, include: { steps: { orderBy: { order: 'asc' } } } });
     if (!r) throw new NotFoundException('Routine not found');
     const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: r.steps.map((s) => s.itemSlug) } } })).map((i) => [i.slug, i]));
@@ -134,12 +151,18 @@ export class GuidedController {
     const ramadan = await this.db.festival.findFirst({ where: { mode: 'RAMADAN', kind: 'SEASON', date: { lte: toDate(today) }, endDate: { gte: toDate(today) } } });
     if (ramadan) program = (await this.db.program.findFirst({ where: { variantOf: program.id } })) ?? program;
     const schedule = (program.schedule ?? []) as (string | null)[];
+    const own = ((e.answers ?? {}) as { routine?: string }).routine;
+    if (own && !ramadan) {
+      const rest = schedule.length > 0 && !schedule[day % schedule.length];
+      return { day: day + 1, of: program.durationDays, routine: rest ? null : own, rest, ramadan: false, programId: program.id };
+    }
     return { day: day + 1, of: program.durationDays, routine: schedule.length ? schedule[day % schedule.length] : null, rest: schedule.length > 0 && !schedule[day % schedule.length], ramadan: !!ramadan, programId: program.id };
   }
 
   // ---- Sessions (Part 4.4, 4.6) ---------------------------------------------------------------------------------------------
   @Feature('programs.player') @Post('sessions') async start(@Uid() uid: string, @Body() b: { routine: string; userTaskId?: string }) {
     need(b, 'routine');
+    await this.ensureSingle(b.routine);
     const r = await this.db.guidedRoutine.findFirst({ where: { OR: [{ slug: b.routine }, { id: b.routine }] }, include: { steps: true } });
     if (!r) throw new NotFoundException('Routine not found');
     const today = await this.p2.today(uid);

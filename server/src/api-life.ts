@@ -45,12 +45,32 @@ export class LifeController {
     const e = await this.db.programEnrollment.create({
       data: { userId: uid, programId: p.id, startDate: toDate(start), days, minutes: Number(b.minutes ?? p.minutes), timeOfDay: b.timeOfDay ?? 'MORNING', time: b.time ?? '06:30', answers: b.answers ?? {} },
     });
-    await this.db.userTask.create({
-      data: {
-        userId: uid, title: p.title as object, category: p.category, timeOfDay: e.timeOfDay as any, time: e.time, weight: 8, icon: 'flame',
-        rrule: `FREQ=WEEKLY;BYDAY=${days.join(',')}`, enrollmentId: e.id, startDate: toDate(start),
-      },
-    });
+    // Figma 30 "Arrange exercises": the person's own order and picks become a private routine played on program days.
+    const custom = Array.isArray(b.custom) ? (b.custom as any[]).filter((x) => typeof x?.itemSlug === 'string').slice(0, 30) : [];
+    if (custom.length) {
+      const known = new Set((await this.db.activityItem.findMany({ where: { slug: { in: custom.map((x) => x.itemSlug) } }, select: { slug: true } })).map((x) => x.slug));
+      const steps = custom.filter((x) => known.has(x.itemSlug));
+      if (steps.length) {
+        const int = (v: any, max: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(max, Math.round(Number(v))) : null);
+        const slug = `u-${e.id}`;
+        await this.db.guidedRoutine.create({
+          data: {
+            slug, type: 'EXERCISE', status: 'DRAFT', title: p.title as object, summary: { en: 'Your own order', bn: 'আপনার সাজানো ক্রম' },
+            durationMin: Number(b.minutes ?? p.minutes),
+            steps: { create: steps.map((x, i) => ({ order: i + 1, itemSlug: x.itemSlug, reps: int(x.reps, 200), sets: int(x.sets, 10), durationSec: int(x.durationSec, 3600) })) },
+          },
+        });
+        await this.db.programEnrollment.update({ where: { id: e.id }, data: { answers: { ...((b.answers as object) ?? {}), routine: slug } } });
+      }
+    }
+    if (b.addToDay !== false) {
+      await this.db.userTask.create({
+        data: {
+          userId: uid, title: p.title as object, category: p.category, timeOfDay: e.timeOfDay as any, time: e.time, weight: 8, icon: 'flame',
+          rrule: `FREQ=WEEKLY;BYDAY=${days.join(',')}`, enrollmentId: e.id, startDate: toDate(start),
+        },
+      });
+    }
     await this.days.recompute(uid, today);
     return this.progress(e, p.durationDays, today);
   }

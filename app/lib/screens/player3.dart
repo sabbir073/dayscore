@@ -535,38 +535,47 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
     final showing = ph == _Ph.next ? nextStep! : step;
     final a = showing['animation'] as Map?;
     final it = (showing['item'] as Map?) ?? const {};
-    return PopScope(canPop: false, onPopInvokedWithResult: (did, _) { if (!did) _stop(); }, child: Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    // Figma 33: the whole player sits on the brand colour, white text, glassy cards.
+    final brand = ds.onBrand();
+    final safetyLine = it['safetyNote'] != null ? lx(it['safetyNote']) : it['mistake'] != null ? lx(it['mistake']) : null;
+    return Theme(data: buildTheme(brand, Lang.code), child: Builder(builder: (context) => PopScope(canPop: false, onPopInvokedWithResult: (did, _) { if (!did) _stop(); }, child: Scaffold(backgroundColor: brand.canvas, body: Container(
+      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(ds.primary, Colors.white, .12)!, ds.primary, Color.lerp(ds.primary, ds.deep, .25)!])),
+      child: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        CircleBtn(LucideIcons.x, onTap: _stop),
-        gap12, Expanded(child: StepBar(i + 1, steps.length)), gap12,
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Tx('${n(i + 1)}/${n(steps.length)}', (ty) => ty.label, color: ds.text2),
-          Tx(t('~${(_secondsLeft / 60).ceil()} min left', 'আর ~${n((_secondsLeft / 60).ceil())} মিনিট'), (ty) => ty.caption.copyWith(fontSize: 11), color: ds.text2),
-        ]),
-        if (ref.shown('programs.player.voiceCount')) ...[gap8, CircleBtn(prefs.voice ? LucideIcons.volume2 : LucideIcons.volumeX, size: 36, onTap: () { ref.read(demoPrefsProvider.notifier).set(voice: !prefs.voice); tts.stop(); setState(() {}); })],
+        CircleBtn(LucideIcons.x, size: 40, onTap: _stop, label: t('Stop', 'থামুন')),
+        Expanded(child: Column(children: [
+          Tx(t('Exercise ${i + 1}/${steps.length}', 'ব্যায়াম ${n(i + 1)}/${n(steps.length)}'), (ty) => ty.titleS, color: Colors.white),
+          Tx(t('~${(_secondsLeft / 60).ceil()} min left', 'আর ~${n((_secondsLeft / 60).ceil())} মিনিট'), (ty) => ty.caption.copyWith(fontSize: 11), color: Colors.white70),
+        ])),
+        if (ref.shown('programs.player.voiceCount')) CircleBtn(prefs.voice ? LucideIcons.volume2 : LucideIcons.volumeX, size: 40, onTap: () { ref.read(demoPrefsProvider.notifier).set(voice: !prefs.voice); tts.stop(); setState(() {}); }) else const SizedBox(width: 40),
       ]),
-      gap8,
+      const SizedBox(height: 14),
+      Row(children: [for (var k = 0; k < steps.length; k++) Expanded(child: Container(height: 4, margin: EdgeInsets.only(right: k == steps.length - 1 ? 0 : 6),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(2), color: k <= i ? Colors.white : Colors.white.withValues(alpha: .3))))]),
+      const SizedBox(height: 14),
       // 1. Demo animation (about 45% of the screen)
-      if (showing['video'] is Map && ref.on('fitness.videos') && ph != _Ph.rest) ActivityVideo(showing['video'] as Map, key: ValueKey('v-${showing['id']}'), height: h * 0.36, playing: !paused)
-      else if (a != null && demoOn) Stack(children: [
-        PoseDemo(a, key: ValueKey('${showing['id']}-$set-$slow-$front-$mirror'), height: h * (ph == _Ph.rest ? 0.26 : 0.36), playing: !paused, speed: ph == _Ph.ready && set == 0 ? 0.6 : slow ? 0.5 : 1, mirror: mirror, projectFront: front),
+      Container(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(28)), clipBehavior: Clip.antiAlias, child:
+      showing['video'] is Map && ref.on('fitness.videos') && ph != _Ph.rest ? ActivityVideo(showing['video'] as Map, key: ValueKey('v-${showing['id']}'), height: h * 0.32, playing: !paused)
+      : a != null && demoOn ? Stack(children: [
+        PoseDemo(a, key: ValueKey('${showing['id']}-$set-$slow-$front-$mirror'), height: h * (ph == _Ph.rest ? 0.22 : 0.32), playing: !paused, speed: ph == _Ph.ready && set == 0 ? 0.6 : slow ? 0.5 : 1, mirror: mirror, projectFront: front),
         Positioned(right: 0, top: 0, child: Column(children: [
           _mini(LucideIcons.flipHorizontal2, mirror, () => setState(() => mirror = !mirror), t('Mirror', 'আয়না')),
           _mini(LucideIcons.snail, slow, () => setState(() => slow = !slow), t('Slow motion', 'ধীর গতি')),
           if (a['view'] == 'side') _mini(LucideIcons.rotate3d, front, () => setState(() => front = !front), t('Front view', 'সামনে থেকে')),
         ])),
-      ]) else if (ph != _Ph.rest) Img(r!['coverKey'] ?? 'art-plank', h: h * 0.22, radius: 24),
-      gap8,
+      ]) : SizedBox(height: h * (ph == _Ph.rest ? 0.2 : 0.3), child: Center(child: Companion(mood: ph == _Ph.rest ? 'calm' : 'joy', size: h * (ph == _Ph.rest ? 0.18 : 0.27))))),
+      const SizedBox(height: 14),
       // 2. Name and one-line instruction
       if (ph == _Ph.rest) Tx(t('Rest', 'বিশ্রাম'), (ty) => ty.titleL, align: TextAlign.center)
       else if (ph == _Ph.next) Tx(t('Next: ${lx(it['name'])}', 'পরের ব্যায়াম: ${lx(it['name'])}'), (ty) => ty.titleM, align: TextAlign.center, max: 2)
       else ...[
-        Tx(lx(it['name']), (ty) => ty.titleM, align: TextAlign.center, max: 2),
+        Tx(lx(it['name']), (ty) => ty.titleL, align: TextAlign.center, max: 2),
+        if (plan != null && ph == _Ph.work) Tx(t('Set ${set + 1}/$sets · ${unit == 'sec' ? minSec(target) : '$target reps'}', 'সেট ${n(set + 1)}/${n(sets)} · ${unit == 'sec' ? minSec(target) : '${n(target)} বার'}'), (ty) => ty.bodyS, color: Colors.white, align: TextAlign.center),
         if (isPrayer && learn && ((it['steps'] as List?) ?? const []).length > 1)
-          for (final x in (it['steps'] as List)) Tx(lx((x as Map)['text']), (ty) => ty.bodyM, color: ds.text2, align: TextAlign.center, max: 3)
-        else if (_line(it) != null) Tx(_line(it)!, (ty) => ty.bodyM, color: ds.text2, align: TextAlign.center, max: (a == null && showing['video'] == null) ? 5 : 2),
+          for (final x in (it['steps'] as List)) Tx(lx((x as Map)['text']), (ty) => ty.bodyM, color: Colors.white70, align: TextAlign.center, max: 3)
+        else if (_line(it) != null) Tx(_line(it)!, (ty) => ty.bodyM, color: Colors.white70, align: TextAlign.center, max: (a == null && showing['video'] == null) ? 5 : 2),
         if (ph == _Ph.work && _link != null) Center(child: TextButton.icon(onPressed: () => _openLink(_link!), icon: const Icon(LucideIcons.circlePlay, size: 18), label: Text(t('Watch the video demo', 'ভিডিও ডেমো দেখুন')))),
-        if (it['original'] != null) ...[gap8, Text(it['original'], textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 24, height: 1.6, color: ds.text))],
+        if (it['original'] != null) ...[gap8, Text(it['original'], textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 24, height: 1.6, color: Colors.white))],
       ],
       const Spacer(),
       // 3. Counter block
@@ -574,7 +583,12 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
       const Spacer(),
       // 4. Controls
       ..._controls(context),
-    ])))))));
+      if (safetyLine != null && safetyLine.isNotEmpty && ph == _Ph.work) ...[
+        const SizedBox(height: 10),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(16)),
+          child: Row(children: [const Icon(LucideIcons.info, size: 15, color: Colors.white), const SizedBox(width: 8), Expanded(child: Tx(safetyLine, (ty) => ty.caption, color: Colors.white, max: 2))])),
+      ],
+    ]))))))))));
   }
 
   String? _line(Map it) {
@@ -593,7 +607,7 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
       ]));
 
   Widget _counter(BuildContext context) {
-    final ds = context.ds;
+    final ds = context.ds.onBrand();
     switch (ph) {
       case _Ph.ready:
         return _ring(left / (set == 0 ? 5 : 3), Column(mainAxisSize: MainAxisSize.min, children: [
@@ -625,15 +639,10 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
       }
       return Container(width: 170, height: 170, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: ds.primarySoft), child: Tx(t('At your pace', 'নিজের গতিতে'), (ty) => ty.titleM, align: TextAlign.center));
     }
-    final setLine = Tx(t('Set ${set + 1} of $sets', 'সেট ${n(set + 1)} / ${n(sets)}'), (ty) => ty.label, color: ds.text2);
     if (unit == 'sec') {
-      return Column(mainAxisSize: MainAxisSize.min, children: [
-        _ring(elapsed / (target == 0 ? 1 : target), Column(mainAxisSize: MainAxisSize.min, children: [
-          Tx(minSec(elapsed), (ty) => ty.display),
-          Tx('/ ${minSec(target)}', (ty) => ty.bodyM, color: ds.text2),
-        ])),
-        gap8, setLine,
-      ]);
+      final rest = (target - elapsed).clamp(0, 1 << 20);
+      return Semantics(liveRegion: true, label: t('${minSec(rest)} left', 'আর ${minSec(rest)}'), child: Text(n('${(rest ~/ 60).toString().padLeft(2, '0')}:${(rest % 60).toString().padLeft(2, '0')}'),
+          style: context.ty.number.copyWith(fontSize: 64, color: Colors.white)));
     }
     final self = prefs.selfCount || ref.feat('programs.player.repCounter') == 'OFF';
     return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -641,7 +650,7 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
         TextSpan(text: n(count), style: TextStyle(fontSize: 72, fontWeight: FontWeight.w800, color: ds.text, height: 1)),
         TextSpan(text: ' / ${n(target)}', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w600, color: ds.text2)),
       ])))),
-      gap8, setLine, gap12,
+      gap12,
       // Tempo bar: fills once per rep at the prescribed pace.
       SizedBox(width: 220, child: ClipRRect(borderRadius: BorderRadius.circular(6), child: TweenAnimationBuilder<double>(
         key: ValueKey('$count-$paused'), tween: Tween(begin: 0, end: paused || self ? 0 : 1), duration: Duration(milliseconds: repMs * (slow ? 2 : 1)),
@@ -669,16 +678,18 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
       return [Btn(t('Done', 'হয়েছে'), icon: LucideIcons.check, onTap: _endSet), gap8, Btn(t('Skip this step', 'এই ধাপ বাদ দিন'), kind: BtnKind.text, onTap: _skip)];
     }
     final reps = unit != 'sec';
+    Widget icon(IconData ic, String label, VoidCallback on) => Semantics(button: true, label: label, child: IconButton(onPressed: on, iconSize: 28, icon: Icon(ic, color: Colors.white)));
     return [
-      Row(children: [
-        if (reps) ...[CircleBtn(LucideIcons.minus, size: 52, onTap: () => _rep(-1)), gap12],
-        Expanded(child: Btn(paused ? t('Resume', 'চালু') : t('Pause', 'বিরতি'), kind: BtnKind.soft, icon: paused ? LucideIcons.play : LucideIcons.pause, onTap: _togglePause)),
-        if (reps) ...[gap12, CircleBtn(LucideIcons.plus, size: 52, onTap: () => _rep(1))],
+      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        reps ? icon(LucideIcons.minus, t('One less', 'একটি কম'), () => _rep(-1)) : icon(LucideIcons.skipBack, t('Start the set again', 'সেট আবার শুরু'), () => setState(() => elapsed = 0)),
+        Semantics(button: true, label: paused ? t('Resume', 'চালু') : t('Pause', 'বিরতি'), child: Material(color: Colors.white, shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(), onTap: _togglePause,
+            child: SizedBox.square(dimension: 72, child: Icon(paused ? LucideIcons.play : LucideIcons.pause, size: 30, color: context.ds.onInverse))))),
+        reps ? icon(LucideIcons.plus, t('One more', 'একটি বেশি'), () => _rep(1)) : icon(LucideIcons.skipForward, t('Skip', 'বাদ দিন'), _skip),
       ]),
       gap8,
-      Row(children: [
-        Expanded(child: Btn(t("I can't", 'পারছি না'), kind: BtnKind.secondary, onTap: () => _endSet(cantDo: true))), gap12,
-        Expanded(child: Btn(t('Skip', 'বাদ দিন'), kind: BtnKind.text, onTap: _skip)),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        TextButton(onPressed: () => _endSet(cantDo: true), child: Tx(t("I can't", 'পারছি না'), (ty) => ty.label, color: Colors.white70)),
+        if (reps) TextButton(onPressed: _skip, child: Tx(t('Skip', 'বাদ দিন'), (ty) => ty.label, color: Colors.white70)),
       ]),
     ];
   }
@@ -702,7 +713,6 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
         Tx(lx(r!['title']), (ty) => ty.bodyL, color: context.ds.text2, align: TextAlign.center),
       ], bottom: [Btn(t('Get my stars', 'তারা নাও'), icon: LucideIcons.star, busy: busy, onTap: finish)]);
     }
-    final opts = [('TOO_EASY', t('Too easy', 'খুব সহজ')), ('JUST_RIGHT', t('Just right', 'ঠিকঠাক')), ('TOO_HARD', t('Too hard', 'খুব কঠিন'))];
     final rateOpts = [('EASY', t('Easy', 'সহজ')), ('OK', t('OK', 'ঠিক আছে')), ('HARD', t('Hard', 'কঠিন')), ('CANT', t("Couldn't", 'পারিনি'))];
     final journeySteps = steps.cast<Map>().where((s) => s['plan']?['fromJourney'] != null).toList();
     final doneSets = log.where((l) => l['skipped'] != true).length;
@@ -718,24 +728,65 @@ class _PlayerState extends ConsumerState<PlayerScreen> with WidgetsBindingObserv
         }), gap8,
       ],
     ]));
-    return Screen(title: t('Well done!', 'দারুণ!'), sub: t('You did $doneSets sets in ${n(steps.length - skipped.length)} of ${n(steps.length)} exercises.', '${n(steps.length)}টির মধ্যে ${n(steps.length - skipped.length)}টি ব্যায়ামে ${n(doneSets)} সেট করেছেন।'), children: [
-      const Img('art-welcome', h: 150, radius: 24),
-      ?checkBox,
-      Sec(t('How did it feel?', 'কেমন লাগল?')),
-      Chips([for (final o in opts) o.$2], isOn: (k) => feedback == opts[k].$1, onTap: (k) => setState(() => feedback = opts[k].$1)),
-      Tx(t('We adjust the next session by about 10% from your answer.', 'আপনার উত্তরে পরের বার প্রায় ১০% বাড়ানো বা কমানো হবে।'), (ty) => ty.caption, color: context.ds.text2),
-      if (journeySteps.isNotEmpty) ...[
-        Sec(t('Your journey', 'আপনার যাত্রা')),
-        for (final s in journeySteps) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(lx(s['item']?['name']), (ty) => ty.titleS), gap8,
-          if (ratings[s['itemSlug']] == 'PAIN') Tx(t('Paused because of pain', 'ব্যথার কারণে থামানো'), (ty) => ty.bodyM, color: Ds.danger)
-          else Chips([for (final o in rateOpts) o.$2], isOn: (k) => ratings[s['itemSlug']] == rateOpts[k].$1, onTap: (k) => setState(() => ratings[s['itemSlug']] = rateOpts[k].$1)),
-        ])),
-        Tx(t('Easy or OK weeks grow a little; two hard ones step back.', 'সহজ বা ঠিক থাকলে একটু বাড়বে; পরপর দুবার কঠিন হলে এক ধাপ কমবে।'), (ty) => ty.caption, color: context.ds.text2),
-      ],
-    ], bottom: [
-      Btn(t('Save and finish', 'সেভ করে শেষ করুন'), busy: busy, onTap: sessionId == null ? () => context.pop() : finish),
-      Btn(t('Share', 'শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'SESSION', {'title': lx(r!['title']), 'minutes': r!['durationMin']}, t('I just finished “${lx(r!['title'])}” on DayScore.', 'DayScore-এ “${lx(r!['title'])}” শেষ করলাম।'))),
-    ]);
+    final ds = context.ds;
+    final mins = started == null ? 1 : (DateTime.now().difference(started!).inSeconds / 60).ceil().clamp(1, 600);
+    final doneEx = steps.length - skipped.length;
+    final kg = num0(r!['weightKg'] ?? 60).toDouble();
+    final met = steps.cast<Map>().map((s) => num0(s['item']?['met'] ?? 4).toDouble()).fold<double>(0, (a, b) => a + b) / (steps.isEmpty ? 1 : steps.length);
+    final kcal = (met * 3.5 * kg / 200 * mins).round();
+    Widget stat(IconData i, String v, String l) => Expanded(child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(20)),
+          child: Column(children: [
+            Container(width: 30, height: 30, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Icon(i, size: 16, color: ds.primary)),
+            const SizedBox(height: 6), Tx(v, (ty) => ty.titleM), Tx(l, (ty) => ty.caption, color: ds.text2),
+          ]),
+        ));
+    final feel = [('TOO_EASY', t('Easy', 'সহজ')), ('JUST_RIGHT', t('Just right', 'ঠিকঠাক')), ('TOO_HARD', t('Hard', 'কঠিন'))];
+    return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+      Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), children: [
+        const Center(child: Companion(mood: 'joy', size: 170)),
+        Tx(t('Session done, great!', 'সেশন শেষ, দারুণ!'), (ty) => ty.titleL, align: TextAlign.center),
+        const SizedBox(height: 6),
+        Tx(t('You did $doneSets sets. It counts towards today’s score.', '${n(doneSets)} সেট করেছেন। আজকের স্কোরে যোগ হবে।'), (ty) => ty.bodyS, align: TextAlign.center),
+        const SizedBox(height: 16),
+        Row(children: [
+          stat(LucideIcons.timer, n(mins), t('minutes', 'মিনিট')), const SizedBox(width: 10),
+          stat(LucideIcons.dumbbell, '${n(doneEx)}/${n(steps.length)}', t('exercises', 'ব্যায়াম')), const SizedBox(width: 10),
+          stat(LucideIcons.flame, n(kcal), t('calories', 'ক্যালরি')),
+        ]),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Tx(t('How did it feel?', 'কেমন লাগল?'), (ty) => ty.titleS), const SizedBox(height: 12),
+            Row(children: [
+              for (final (k, (key, label)) in feel.indexed) ...[
+                if (k > 0) const SizedBox(width: 8),
+                Expanded(child: GestureDetector(onTap: () => setState(() => feedback = key), child: AnimatedContainer(duration: const Duration(milliseconds: 150), height: 40, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: feedback == key ? ds.primary : ds.muted, borderRadius: BorderRadius.circular(12)),
+                    child: Tx(label, (ty) => ty.caption, color: feedback == key ? Colors.white : ds.text2)))),
+              ],
+            ]),
+            const SizedBox(height: 8),
+            Tx(t('We adjust the next session by about 10% from your answer.', 'আপনার উত্তরে পরের বার প্রায় ১০% বাড়ানো বা কমানো হবে।'), (ty) => ty.caption, color: ds.text2),
+          ]),
+        ),
+        if (checkBox != null) ...[const SizedBox(height: 14), checkBox],
+        if (journeySteps.isNotEmpty) ...[
+          Sec(t('Your journey', 'আপনার যাত্রা')),
+          for (final s in journeySteps) Padding(padding: const EdgeInsets.only(bottom: 10), child: Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Tx(lx(s['item']?['name']), (ty) => ty.titleS), gap8,
+            if (ratings[s['itemSlug']] == 'PAIN') Tx(t('Paused because of pain', 'ব্যথার কারণে থামানো'), (ty) => ty.bodyM, color: Ds.danger)
+            else Chips([for (final o in rateOpts) o.$2], isOn: (k) => ratings[s['itemSlug']] == rateOpts[k].$1, onTap: (k) => setState(() => ratings[s['itemSlug']] = rateOpts[k].$1)),
+          ]))),
+          Tx(t('Easy or OK weeks grow a little; two hard ones step back.', 'সহজ বা ঠিক থাকলে একটু বাড়বে; পরপর দুবার কঠিন হলে এক ধাপ কমবে।'), (ty) => ty.caption, color: ds.text2),
+        ],
+      ])),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Column(children: [
+        Btn(t('Back to home', 'হোমে ফিরুন'), busy: busy, onTap: sessionId == null ? () => context.pop() : finish),
+        gap8,
+        Btn(t('Share', 'শেয়ার করুন'), kind: BtnKind.secondary, onTap: () => shareCard(context, ref, 'SESSION', {'title': lx(r!['title']), 'minutes': r!['durationMin']}, t('I just finished “${lx(r!['title'])}” on DayScore.', 'DayScore-এ “${lx(r!['title'])}” শেষ করলাম।'))),
+      ])),
+    ])));
   }
 }

@@ -88,7 +88,7 @@ class ProgramDetailScreen extends ConsumerWidget {
       });
 }
 
-/// Four steps: goal, your life, plan preview, schedule.
+/// Figma 28-31, "New program" in four steps: goal, health conditions and level, arrange exercises, when.
 class ProgramWizardScreen extends ConsumerStatefulWidget {
   const ProgramWizardScreen({super.key, this.programId});
   final String? programId;
@@ -96,130 +96,429 @@ class ProgramWizardScreen extends ConsumerStatefulWidget {
   ConsumerState<ProgramWizardScreen> createState() => _WizardState();
 }
 
+/// Goals on step 1 and the program each one starts (the first that exists).
+const _goals = [
+  ('LOSE', LucideIcons.flame, ('Lose weight', 'ওজন কমানো'), ('Walking + light cardio', 'হাঁটা + হালকা কার্ডিও'), ['p2_core4w', 'prg_morning-walk']),
+  ('STRENGTH', LucideIcons.dumbbell, ('Build strength', 'শক্তি বাড়ানো'), ('Exercise at home', 'ঘরে বসে ব্যায়াম'), ['prg_home-workout', 'p2_fb7_beg']),
+  ('FLEX', LucideIcons.activity, ('Flexibility', 'নমনীয়তা'), ('Stretching and yoga', 'স্ট্রেচ ও যোগব্যায়াম'), ['p2_posture']),
+  ('ACTIVE', LucideIcons.heart, ('Just stay active', 'শুধু সক্রিয় থাকা'), ('15-20 minutes a day', 'দিনে ১৫–২০ মিনিট'), ['p2_fb7_beg', 'prg_morning-walk']),
+];
+const _conditions = [
+  ('NONE', ('Nothing', 'কিছু নেই')), ('KNEE', ('Knee pain', 'হাঁটু ব্যথা')), ('BACK', ('Back pain', 'পিঠ ব্যথা')), ('BP', ('High blood pressure', 'উচ্চ রক্তচাপ')),
+  ('DIABETES', ('Diabetes', 'ডায়াবেটিস')), ('ASTHMA', ('Asthma', 'হাঁপানি')), ('PREGNANCY', ('Pregnancy', 'গর্ভাবস্থা')), ('OTHER', ('Something else', 'অন্য কিছু')),
+];
+
 class _WizardState extends ConsumerState<ProgramWizardScreen> {
   late int step = widget.programId == null ? 0 : 1;
   late String? pid = widget.programId;
-  int minutes = 20, perWeek = 5, level = 0, tod = 0;
-  final keep = <int>{};
-  final notes = TextEditingController();
-  Set<String> days = {'SA', 'SU', 'MO', 'WE', 'TH'};
+  String? goal;
+  int level = 0, tod = 0;
+  final conds = <String>{'NONE'};
+  List<Map>? moves;
+  Set<String> days = {'SA', 'SU', 'MO', 'WE'};
   String time = '06:30';
-  DateTime start = DateTime.now();
-  bool remind = true, clearPrayer = true, busy = false;
+  bool remind = true, addToDay = true, busy = false;
+
+  Future<void> _loadMoves(Map program) async {
+    final schedule = ((program['schedule'] as List?) ?? const []).whereType<String>().toList();
+    final slug = schedule.isNotEmpty ? schedule.first : 'full-body-7-beginner';
+    try {
+      final r = await ref.api.get('/routines/$slug') as Map;
+      if (mounted) setState(() => moves = [for (final s in (r['steps'] as List)) {'itemSlug': s['itemSlug'], 'reps': s['reps'], 'sets': s['sets'], 'durationSec': s['durationSec'], 'item': s['item']}]);
+    } catch (_) { if (mounted) setState(() => moves = []); }
+  }
+
+  String _dose(Map m) {
+    final sets = num0(m['sets']).toInt();
+    if (m['durationSec'] != null) {
+      final sec = num0(m['durationSec']).toInt();
+      return sec >= 60 ? t('${(sec / 60).round()} min', '${n((sec / 60).round())} মিনিট') : t('$sec sec', '${n(sec)} সেকেন্ড');
+    }
+    final reps = num0(m['reps'] ?? 10).toInt();
+    return sets > 1 ? t('$sets × $reps reps', '${n(sets)} × ${n(reps)} বার') : t('$reps reps', '${n(reps)} বার');
+  }
 
   @override
   Widget build(BuildContext context) => Load('/programs', (rows) {
         final ds = context.ds;
-        final all = rows as List;
-        final p = all.where((x) => x['id'] == pid).firstOrNull as Map?;
-        final head = Column(children: [
-          Row(children: [
-            CircleBtn(LucideIcons.chevronLeft, onTap: () => step == 0 || (step == 1 && widget.programId != null) ? context.pop() : setState(() => step--)), gap12,
-            Expanded(child: Tx(t('New program · ${step + 1} of 4', 'নতুন প্রোগ্রাম · ${n(step + 1)} / ৪'), (ty) => ty.titleM)),
-          ]), gap12, StepBar(step + 1, 4),
-        ]);
-        Widget title(String a, String b) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(a, (ty) => ty.titleL), gap4, Tx(b, (ty) => ty.bodyM, color: ds.text2)]);
+        final all = (rows as List).cast<Map>();
+        final p = all.where((x) => x['id'] == pid).firstOrNull;
+        Widget card(Widget child, {bool on = false, VoidCallback? onTap, double pad = 16}) => Material(
+              color: on ? ds.primarySoft : ds.surface,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: on ? ds.primary : ds.border, width: on ? 2 : 1.5)),
+              child: InkWell(borderRadius: BorderRadius.circular(20), onTap: onTap, child: Padding(padding: EdgeInsets.all(pad), child: child)));
+        Widget iconDot(IconData i, {Color? bg}) => Container(width: 44, height: 44, decoration: BoxDecoration(color: bg ?? ds.primarySoft, shape: BoxShape.circle), child: Icon(i, size: 20, color: ds.primary));
+        Widget title(String a, String b) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(a, (ty) => ty.titleL), const SizedBox(height: 8), Tx(b, (ty) => ty.bodyS)]);
+        Widget page(List<Widget> children, String button, VoidCallback? onNext) => Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Row(children: [
+                CircleBtn(LucideIcons.x, size: 40, label: t('Close', 'বন্ধ'), onTap: () => context.pop()),
+                Expanded(child: Tx(t('New program', 'নতুন প্রোগ্রাম'), (ty) => ty.titleS, align: TextAlign.center)),
+                const SizedBox(width: 40),
+              ])),
+              Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Row(children: [
+                GestureDetector(onTap: step > (widget.programId == null ? 0 : 1) ? () => setState(() => step--) : null,
+                    child: Tx(t('Step ${step + 1}/4', 'ধাপ ${n(step + 1)}/৪'), (ty) => ty.caption, color: ds.text2)),
+                const SizedBox(width: 12),
+                Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(minHeight: 6, value: (step + 1) / 4, color: ds.primary, backgroundColor: ds.track))),
+              ])),
+              Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 22, 16, 16), children: children)),
+              Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Btn(button, busy: busy, onTap: onNext)),
+            ])));
+
         switch (step) {
           case 0:
-            return Screen(top: head, bottom: [Btn(t('Next', 'পরবর্তী'), onTap: pid == null ? null : () => setState(() => step = 1))], children: [
-              title(t('What do you want to work on?', 'কোন বিষয়ে কাজ করতে চান?'), t('Pick one goal. You can run more programs later.', 'একটি লক্ষ্য বেছে নিন। পরে আরও প্রোগ্রাম চালাতে পারবেন।')),
-              Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-                for (final (i, x) in all.indexed) RowTile(lx(x['title']), icon: catIcon(x['category']), toneIndex: i, sub: lx(x['summary']), trail: RadioDot(pid == x['id']),
-                    onTap: () => setState(() { pid = x['id']; minutes = x['minutes'] ?? 20; })),
-              ])),
-            ]);
+            return page([
+              title(t('What is your goal?', 'আপনার লক্ষ্য কী?'), t('Pick one. You can change it later.', 'একটি বেছে নিন — পরে বদলানো যাবে।')),
+              const SizedBox(height: 18),
+              for (final g in _goals) Padding(padding: const EdgeInsets.only(bottom: 12), child: card(on: goal == g.$1, onTap: () => setState(() {
+                    goal = g.$1;
+                    pid = g.$5.firstWhere((id) => all.any((x) => x['id'] == id), orElse: () => all.firstWhere((x) => x['category'] == 'FITNESS', orElse: () => all.first)['id'] as String);
+                    moves = null;
+                  }), Row(children: [
+                    iconDot(g.$2, bg: goal == g.$1 ? ds.surface : ds.muted), const SizedBox(width: 14),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t(g.$3.$1, g.$3.$2), (ty) => ty.titleS), Tx(t(g.$4.$1, g.$4.$2), (ty) => ty.bodyS)])),
+                    goal == g.$1
+                        ? Container(width: 24, height: 24, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle), child: const Icon(LucideIcons.check, size: 15, color: Colors.white))
+                        : Container(width: 24, height: 24, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ds.track, width: 2))),
+                  ]))),
+            ], t('Next step', 'পরের ধাপ'), pid == null || goal == null ? null : () => setState(() => step = 1));
           case 1:
-            const mins = [10, 20, 30, 45];
-            final lv = [t('Just starting', 'সবে শুরু'), t('Some experience', 'কিছু অভিজ্ঞতা'), t('Regular', 'নিয়মিত')];
-            final km = [t('Knee pain', 'হাঁটুর ব্যথা'), t('Back pain', 'পিঠের ব্যথা'), t('No equipment', 'সরঞ্জাম নেই'), t('Fasting days', 'রোজার দিন')];
-            return Screen(top: head, bottom: [Btn(t('Build my plan', 'আমার পরিকল্পনা তৈরি করুন'), onTap: () => setState(() => step = 2))], children: [
-              title(t('Make it fit your life', 'আপনার জীবনের সাথে মানিয়ে নিন'), t('So the plan is realistic for you.', 'যাতে পরিকল্পনাটি আপনার জন্য বাস্তবসম্মত হয়।')),
-              Sec(t('Time each day', 'প্রতিদিনের সময়')),
-              Chips([for (final m in mins) m == 45 ? t('45 min+', '৪৫ মিনিট+') : t('$m min', '${n(m)} মিনিট')], isOn: (i) => mins[i] == minutes, onTap: (i) => setState(() => minutes = mins[i])),
-              Sec(t('Days per week', 'সপ্তাহে কত দিন')),
-              Chips([for (var d = 3; d <= 7; d++) n(d)], isOn: (i) => i + 3 == perWeek, onTap: (i) => setState(() { perWeek = i + 3; days = dayCodes.take(perWeek).toSet(); })),
-              Sec(t('Your level', 'আপনার স্তর')),
-              Chips(lv, isOn: (i) => i == level, onTap: (i) => setState(() => level = i)),
-              Sec(t('Anything to keep in mind?', 'কিছু মাথায় রাখতে হবে?')),
-              Chips(km, isOn: keep.contains, onTap: (i) => setState(() => keep.contains(i) ? keep.remove(i) : keep.add(i))),
-              Field(t('Other notes (optional)', 'অন্য কিছু (ঐচ্ছিক)'), notes, hint: t('Tell us anything else', 'আর কিছু থাকলে জানান')),
-            ]);
+            final levels = [t('Starting', 'শুরু'), t('Medium', 'মাঝারি'), t('Regular', 'নিয়মিত')];
+            return page([
+              title(t('Any health conditions?', 'কোনো শারীরিক সমস্যা আছে?'), t('We pick exercises with these in mind. This stays on your phone and your account only.', 'এগুলো দেখে ব্যায়াম বাছাই করা হবে। তথ্য শুধু আপনার ফোনে থাকে।')),
+              const SizedBox(height: 18),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final c in _conditions) Pill(t(c.$2.$1, c.$2.$2), selected: conds.contains(c.$1), onTap: () => setState(() {
+                      if (c.$1 == 'NONE') { conds..clear()..add('NONE'); return; }
+                      conds.remove('NONE');
+                      conds.contains(c.$1) ? conds.remove(c.$1) : conds.add(c.$1);
+                      if (conds.isEmpty) conds.add('NONE');
+                    })),
+              ]),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(20)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(t('Fitness level now', 'এখনকার ফিটনেস লেভেল'), (ty) => ty.titleS), const SizedBox(height: 12),
+                  Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(14)), child: Row(children: [
+                    for (var i = 0; i < 3; i++) Expanded(child: GestureDetector(onTap: () => setState(() => level = i), child: AnimatedContainer(duration: const Duration(milliseconds: 150), height: 36, alignment: Alignment.center,
+                        decoration: BoxDecoration(color: i == level ? ds.surface : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                        child: Tx(levels[i], (ty) => ty.caption, color: i == level ? ds.primary : ds.text2)))),
+                  ])),
+                ]),
+              ),
+              if (!conds.contains('NONE')) ...[
+                const SizedBox(height: 14),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), decoration: BoxDecoration(color: ds.accentSoft, borderRadius: BorderRadius.circular(999)),
+                  child: Row(children: [Icon(LucideIcons.info, size: 16, color: ds.accentStrong), const SizedBox(width: 8),
+                    Expanded(child: Tx(t('With a serious condition, please ask a doctor before you start.', 'গুরুতর সমস্যা থাকলে শুরুর আগে ডাক্তারের পরামর্শ নিন।'), (ty) => ty.caption, color: ds.accentStrong))])),
+              ],
+            ], t('Next step', 'পরের ধাপ'), () { setState(() => step = 2); if (p != null && moves == null) _loadMoves(p); });
           case 2:
-            return Load('/programs/$pid', (d) {
-              final steps = (d['steps'] as List?) ?? const [];
-              final weeks = ((d['durationDays'] as int) / 7).ceil();
-              return Screen(top: head, bottom: [Btn(t('Looks good', 'ঠিক আছে'), onTap: () => setState(() => step = 3)), Btn(t('Change my answers', 'উত্তর বদলান'), kind: BtnKind.secondary, onTap: () => setState(() => step = 1))], children: [
-                title(t('Your $weeks week plan', 'আপনার ${n(weeks)} সপ্তাহের পরিকল্পনা'), t('A gentle start, then a little more each week.', 'হালকা শুরু, তারপর প্রতি সপ্তাহে একটু একটু বেশি।')),
-                Stats([(n(weeks), t('Weeks', 'সপ্তাহ')), (n(perWeek), t('Days / week', 'দিন / সপ্তাহ')), (t('$minutes min', '${n(minutes)} মিনিট'), t('Per day', 'প্রতিদিন'))]),
-                Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-                  for (final (i, s) in steps.indexed) RowTile(t('Week ${s['week']} · ${lx(s['title'])}', 'সপ্তাহ ${n(s['week'])} · ${lx(s['title'])}'), icon: LucideIcons.flame, toneIndex: i, sub: lx(s['detail'])),
-                ])),
-                NoteCard(t('This is general guidance', 'এটি সাধারণ পরামর্শ'), t('Please check with a doctor first if you have a health condition.', 'কোনো শারীরিক সমস্যা থাকলে আগে ডাক্তারের পরামর্শ নিন।'), color: ds.infoSoft),
-              ]);
-            });
+            if (moves == null && p != null) { _loadMoves(p); }
+            final list = moves ?? const <Map>[];
+            final total = list.fold<int>(0, (s, m) => s + (m['durationSec'] != null ? num0(m['durationSec']).toInt() : num0(m['reps'] ?? 10).toInt() * 3 * (num0(m['sets']).toInt().clamp(1, 10))));
+            return page([
+              title(t('Arrange the exercises', 'ব্যায়াম সাজান'), t('Drag to change the order. About ${(total / 60).ceil()} minutes in all.', 'টেনে ক্রম বদলান। মোট ${n((total / 60).ceil())} মিনিট।')),
+              const SizedBox(height: 18),
+              if (moves == null) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+              else ReorderableListView(
+                shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), buildDefaultDragHandles: false,
+                onReorderItem: (a, b) => setState(() { final m = moves!.removeAt(a); moves!.insert(b, m); }),
+                children: [
+                  for (final (i, m) in list.indexed) Padding(key: ValueKey('${m['itemSlug']}-$i'), padding: const EdgeInsets.only(bottom: 10), child: Container(
+                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 12), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(20)),
+                    child: Row(children: [
+                      ReorderableDragStartListener(index: i, child: Padding(padding: const EdgeInsets.all(8), child: Icon(LucideIcons.gripVertical, size: 18, color: ds.disabled))),
+                      iconDot(catIcon('FITNESS')), const SizedBox(width: 12),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(lx(m['item']?['name'] ?? m['itemSlug']), (ty) => ty.titleS, max: 1), Tx(_dose(m), (ty) => ty.caption, color: ds.text2)])),
+                      IconButton(tooltip: t('Remove', 'সরান'), onPressed: list.length <= 1 ? null : () => setState(() => moves!.removeAt(i)), icon: Icon(LucideIcons.x, size: 18, color: ds.text2)),
+                    ]),
+                  )),
+                ],
+              ),
+              if (moves != null) InkWell(borderRadius: BorderRadius.circular(20), onTap: () async {
+                final picked = await sheet<Map>(context, (c) => SizedBox(height: MediaQuery.sizeOf(c).height * .6, child: Load('/activities?kind=EXERCISE', bare: true, (acts) => ListView(children: [
+                      Tx(t('Add an exercise', 'ব্যায়াম যোগ করুন'), (ty) => ty.titleM), const SizedBox(height: 8),
+                      for (final a in (acts as List)) RowTile(lx(a['name']), icon: LucideIcons.plus, onTap: () => Navigator.pop(c, a as Map)),
+                    ]))));
+                if (picked != null) setState(() => moves!.add({'itemSlug': picked['slug'], 'reps': picked['dose']?['sec'] == null ? (picked['dose']?['reps'] ?? 10) : null, 'sets': picked['dose']?['sets'] ?? 1, 'durationSec': picked['dose']?['sec'], 'item': picked}));
+              }, child: DottedBox(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(LucideIcons.plus, size: 18, color: ds.primary), const SizedBox(width: 8), Tx(t('Add exercise', 'ব্যায়াম যোগ করুন'), (ty) => ty.titleS, color: ds.primary)]))),
+            ], t('Next step', 'পরের ধাপ'), moves == null || list.isEmpty ? null : () => setState(() => step = 3));
           default:
-            final labels = dayLabels();
+            final short = Lang.bn ? ['শ', 'র', 'সো', 'ম', 'বু', 'বৃ', 'শু'] : ['S', 'S', 'M', 'T', 'W', 'T', 'F'];
             const tods = ['MORNING', 'AFTERNOON', 'EVENING'];
-            return Screen(top: head, bottom: [
-              Btn(t('Start program', 'প্রোগ্রাম শুরু করুন'), busy: busy, onTap: days.isEmpty ? null : () async {
-                setState(() => busy = true);
-                final ok = await attempt(context, () async {
-                  await ref.api.post('/programs/$pid/enroll', {'days': dayCodes.where(days.contains).toList(), 'minutes': minutes, 'timeOfDay': tods[tod], 'time': time, 'startDate': ymd(start),
-                    'answers': {'level': level, 'keepInMind': keep.toList(), 'notes': notes.text.trim(), 'remind': remind, 'clearOfPrayer': clearPrayer}});
+            final todNames = [t('Morning', 'সকাল'), t('Afternoon', 'বিকেল'), t('Evening', 'সন্ধ্যা')];
+            final hh = int.parse(time.split(':')[0]), mm = time.split(':')[1];
+            return page([
+              title(t('When will you do it?', 'কখন করবেন?'), ''),
+              Container(
+                padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(t('Days of the week', 'সপ্তাহের দিন'), (ty) => ty.titleS), const SizedBox(height: 12),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    for (var i = 0; i < 7; i++) Semantics(button: true, selected: days.contains(dayCodes[i]), label: dayLabels()[i], child: GestureDetector(
+                      onTap: () => setState(() => days.contains(dayCodes[i]) ? days.remove(dayCodes[i]) : days.add(dayCodes[i])),
+                      child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: days.contains(dayCodes[i]) ? ds.primary : ds.muted),
+                          child: Tx(short[i], (ty) => ty.caption, color: days.contains(dayCodes[i]) ? Colors.white : ds.text2)))),
+                  ]),
+                  const SizedBox(height: 10),
+                  Tx(t('${days.length} days a week', 'সপ্তাহে ${n(days.length)} দিন'), (ty) => ty.caption, color: ds.text2),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(t('Time', 'সময়'), (ty) => ty.titleS), const SizedBox(height: 12),
+                  Row(children: [
+                    for (var i = 0; i < 3; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(child: GestureDetector(onTap: () => setState(() { tod = i; time = ['06:30', '16:30', '19:00'][i]; }), child: Container(height: 48, alignment: Alignment.center,
+                          decoration: BoxDecoration(color: i == tod ? ds.primarySoft : ds.muted, borderRadius: BorderRadius.circular(14), border: i == tod ? Border.all(color: ds.primary, width: 2) : null),
+                          child: Tx(todNames[i], (ty) => ty.titleS, color: i == tod ? ds.primary : ds.text2)))),
+                    ],
+                  ]),
+                  const SizedBox(height: 16),
+                  Center(child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () async { final v = await pickTime(context, time); if (v != null) setState(() => time = v); },
+                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Tx(n('${(hh % 12 == 0 ? 12 : hh % 12).toString().padLeft(2, '0')}:$mm'), (ty) => ty.number.copyWith(fontSize: 36)), const SizedBox(width: 8),
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: Tx(hh < 12 ? t('am', 'সকাল') : hh < 17 ? t('pm', 'বিকেল') : t('pm', 'সন্ধ্যা'), (ty) => ty.bodyS)),
+                    ])))),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+                child: Column(children: [
+                  RowTile(t('Remind me 15 minutes before', '১৫ মিনিট আগে মনে করান'), icon: LucideIcons.bell, trail: Sw(remind, onChanged: (v) => setState(() => remind = v))),
+                  RowTile(t('Add to my schedule', 'সময়সূচিতে যোগ করুন'), icon: LucideIcons.calendar, trail: Sw(addToDay, onChanged: (v) => setState(() => addToDay = v))),
+                ]),
+              ),
+            ], t('Create program', 'প্রোগ্রাম তৈরি করুন'), days.isEmpty ? null : () async {
+              setState(() => busy = true);
+              final ok = await attempt(context, () async {
+                await ref.api.post('/programs/$pid/enroll', {
+                  'days': dayCodes.where(days.contains).toList(), 'minutes': p?['minutes'] ?? 20, 'timeOfDay': tods[tod], 'time': time, 'startDate': ymd(DateTime.now()), 'addToDay': addToDay,
+                  if (moves != null) 'custom': [for (final m in moves!) {'itemSlug': m['itemSlug'], 'reps': m['reps'], 'sets': m['sets'], 'durationSec': m['durationSec']}],
+                  'answers': {'goal': goal, 'level': level, 'conditions': conds.toList(), 'remind': remind},
                 });
-                if (!context.mounted) return;
-                setState(() => busy = false);
-                if (ok) { ref.reload(['/programs', '/home', '/programs/$pid']); toast(context, t('Program started. It is in your day now.', 'প্রোগ্রাম শুরু হয়েছে। এটি এখন আপনার দিনে আছে।')); context.pop(); }
-              }),
-            ], children: [
-              title(t('When should it happen?', 'কখন করবেন?'), t('We add these to your day and remind you.', 'আমরা এগুলো আপনার দিনে যোগ করি এবং মনে করিয়ে দিই।')),
-              if (p != null) Tx(lx(p['title']), (ty) => ty.label, color: ds.brand),
-              Sec(t('Days', 'দিন')),
-              Chips(labels, isOn: (i) => days.contains(dayCodes[i]), onTap: (i) => setState(() => days.contains(dayCodes[i]) ? days.remove(dayCodes[i]) : days.add(dayCodes[i]))),
-              Sec(t('Time', 'সময়')),
-              Chips([t('Morning', 'সকাল'), t('Afternoon', 'দুপুর'), t('Evening', 'সন্ধ্যা')], isOn: (i) => i == tod, onTap: (i) => setState(() { tod = i; time = ['06:30', '15:00', '18:30'][i]; })),
-              Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-                RowTile(t('Start time', 'শুরুর সময়'), icon: LucideIcons.clock, trailText: clock(time), onTap: () async { final v = await pickTime(context, time); if (v != null) setState(() => time = v); }),
-                RowTile(t('Start date', 'শুরুর তারিখ'), icon: LucideIcons.calendar, toneIndex: 1, trailText: relDay(start), onTap: () async {
-                  final v = await showDatePicker(context: context, initialDate: start, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 60)));
-                  if (v != null) setState(() => start = v);
-                }),
-              ])),
-              Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-                RowTile(t('Remind me', 'মনে করিয়ে দিন'), icon: LucideIcons.bell, sub: t('10 minutes before', '১০ মিনিট আগে'), trail: Sw(remind, onChanged: (v) => setState(() => remind = v))),
-                RowTile(t('Keep clear of prayer times', 'নামাজের সময় এড়িয়ে চলুন'), icon: LucideIcons.moon, toneIndex: 3, sub: t('Moves the reminder to after prayer', 'রিমাইন্ডার নামাজের পরে সরিয়ে দেয়'), trail: Sw(clearPrayer, onChanged: (v) => setState(() => clearPrayer = v))),
-              ])),
-            ]);
+              });
+              if (!context.mounted) return;
+              setState(() => busy = false);
+              if (ok) { ref.reload(['/programs', '/home', '/tasks', '/programs/$pid']); toast(context, t('Program created. It is in your day now.', 'প্রোগ্রাম তৈরি হয়েছে। এটি এখন আপনার দিনে আছে।')); context.pop(); }
+            });
         }
       });
 }
 
+/// Dashed outline button area (Figma "Add exercise").
+class DottedBox extends StatelessWidget {
+  const DottedBox({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _Dash(context.ds.primary),
+        child: SizedBox(height: 52, child: Center(child: child)),
+      );
+}
+
+class _Dash extends CustomPainter {
+  _Dash(this.c);
+  final Color c;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = c..style = PaintingStyle.stroke..strokeWidth = 1.5;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(20)));
+    for (final m in path.computeMetrics()) {
+      for (double d = 0; d < m.length; d += 10) { canvas.drawPath(m.extractPath(d, d + 5), paint); }
+    }
+  }
+  @override
+  bool shouldRepaint(_Dash o) => o.c != c;
+}
+
 // ---- Fitness -------------------------------------------------------------------------------------------------------
 
+/// Figma 32 · Program Overview: progress ring, this week's sessions, today's exercises and "Start session".
 class FitnessScreen extends ConsumerWidget {
   const FitnessScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/programs', (rows) => Load('/exercises', (ex) => Load('/r/workouts', (logs) {
+  Widget build(BuildContext context, WidgetRef ref) => Load('/programs', (rows) => Load('/fitness/today-session', (today) => Load('/sessions?days=30', (sess) {
         final ds = context.ds;
-        final p = (rows as List).where((x) => x['category'] == 'FITNESS' && x['enrollment']?['status'] == 'ACTIVE').firstOrNull;
-        final list = (ex as List).take(4).toList();
-        final today = ymd(DateTime.now());
-        final doneToday = (logs as List).where((w) => w['date'] == today).toList();
-        final mins = p?['enrollment']?['minutes'] ?? 20;
-        return Screen(back: true, title: t('Today’s session', 'আজকের সেশন'), action: t('Library', 'সব ব্যায়াম'), onAction: () => context.push('/workouts'), bottom: [
-          Btn(doneToday.isEmpty ? t('Start session', 'সেশন শুরু করুন') : t('Do it again', 'আবার করুন'), onTap: () => context.push('/fitness/session')),
-        ], children: [
-          if (p != null) Tx(t('DAY ${p['enrollment']['day']} OF ${p['enrollment']['of']} · ${lx(p['title'])}', '${n(p['enrollment']['of'])} দিনের ${n(p['enrollment']['day'])} নম্বর দিন · ${lx(p['title'])}'), (ty) => ty.caption, color: ds.brand)
-          else NoteCard(t('No fitness program yet', 'এখনো কোনো ব্যায়াম প্রোগ্রাম নেই'), t('You can still do today’s short session, or start a program for a daily plan.', 'তবু আজকের ছোট সেশনটি করতে পারেন, অথবা প্রতিদিনের পরিকল্পনার জন্য একটি প্রোগ্রাম শুরু করুন।'), onTap: () => context.go('/programs')),
-          Img(p?['imageKey'] ?? 'art-walk', h: 150),
-          Stats([(t('$mins min', '${n(mins)} মিনিট'), t('Total time', 'মোট সময়')), (n(list.length), t('Exercises', 'ব্যায়াম')), ('+${n(8)}', t('Score', 'স্কোর'))], colored: true),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final (i, e) in list.indexed) RowTile(lx(e['title']), icon: i == 0 ? LucideIcons.footprints : i == 1 ? LucideIcons.flame : LucideIcons.heart, toneIndex: i, sub: exAmount(e),
-                trailText: doneToday.isNotEmpty ? t('Done', 'সম্পন্ন') : i == 0 ? t('Next', 'পরবর্তী') : null, trailColor: ds.text2, onTap: () => context.push('/exercise/${e['slug']}')),
+        final p = (rows as List).where((x) => x['category'] == 'FITNESS' && x['enrollment']?['status'] == 'ACTIVE').firstOrNull as Map?;
+        final e = p?['enrollment'] as Map?;
+        final slug = today['slug'] as String?;
+        final rest = today['rest'] == true;
+        final r = slug == null ? null : ref.watch(getProvider('/routines/$slug')).value as Map?;
+        final steps = (r?['steps'] as List?)?.cast<Map>() ?? const <Map>[];
+        final doneDates = {for (final x in (sess as List)) x['date'] as String};
+        final now = DateTime.now();
+        final todayKey = ymd(now);
+        // Saturday-first week, as in Figma.
+        final sat = DateTime(now.year, now.month, now.day).subtract(Duration(days: (now.weekday + 1) % 7));
+        final planDays = ((e?['days'] as List?) ?? const []).map((x) => '$x').toSet();
+        final short = Lang.bn ? ['শ', 'র', 'সো', 'ম', 'বু', 'বৃ', 'শু'] : ['S', 'S', 'M', 'T', 'W', 'T', 'F'];
+        final day = num0(e?['day'] ?? 0).toInt(), of = num0(e?['of'] ?? 0).toInt();
+        var done = 0, missed = 0;
+        if (e != null) {
+          final start = parseDay(e['startDate']) ?? now;
+          for (var d = start; !ymd(d).startsWith(todayKey) && d.isBefore(now); d = d.add(const Duration(days: 1))) {
+            final code = dayCodes[(d.weekday + 1) % 7];
+            if (planDays.isNotEmpty && !planDays.contains(code)) continue;
+            doneDates.contains(ymd(d)) ? done++ : missed++;
+          }
+        }
+        var streak = 0;
+        for (var d = DateTime(now.year, now.month, now.day).subtract(Duration(days: doneDates.contains(todayKey) ? 0 : 1)); doneDates.contains(ymd(d)); d = d.subtract(const Duration(days: 1))) { streak++; }
+        String dose(Map s) {
+          final pl = s['plan'] as Map?;
+          if (pl == null) return '';
+          final per = (pl['perSet'] as List).map((x) => num0(x).toInt()).toList();
+          if (pl['unit'] == 'sec') { final tot = per.fold<int>(0, (a, b) => a + b); return tot >= 60 ? t('${(tot / 60).round()} min', '${n((tot / 60).round())} মিনিট') : t('$tot sec', '${n(tot)} সেকেন্ড'); }
+          return per.length > 1 ? '${n(per.length)} × ${n(per.first)}' : t('${per.first} reps', '${n(per.first)} বার');
+        }
+        Future<void> menu() => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+              RowTile(t('Pause program', 'প্রোগ্রাম থামান'), icon: LucideIcons.pause, onTap: () async { Navigator.pop(c); await attempt(context, () => ref.api.patch('/enrollments/${e!['id']}', {'status': 'PAUSED'})); ref.reload(['/programs', '/home']); }),
+              RowTile(t('End program', 'প্রোগ্রাম শেষ করুন'), icon: LucideIcons.circleStop, onTap: () async { Navigator.pop(c); await attempt(context, () => ref.api.patch('/enrollments/${e!['id']}', {'status': 'ENDED'})); ref.reload(['/programs', '/home']); }),
+              RowTile(t('All exercises', 'সব ব্যায়াম'), icon: LucideIcons.dumbbell, onTap: () { Navigator.pop(c); context.push('/workouts'); }),
+            ]));
+        return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Row(children: [
+            CircleBtn(LucideIcons.chevronLeft, size: 40, label: t('Back', 'পেছনে'), onTap: () => context.canPop() ? context.pop() : context.go('/plan')),
+            Expanded(child: Tx(p == null ? t('Today’s session', 'আজকের সেশন') : lx(p['title']), (ty) => ty.titleS, align: TextAlign.center, max: 1)),
+            CircleBtn(LucideIcons.ellipsis, size: 40, label: t('More', 'আরও'), onTap: e == null ? () => context.push('/workouts') : menu),
           ])),
-          if (doneToday.isNotEmpty) NoteCard(t('Done for today', 'আজকের জন্য শেষ'), t('${doneToday.first['title']} · ${doneToday.first['minutes']} min. Well done.', '${doneToday.first['title']} · ${n(doneToday.first['minutes'])} মিনিট। দারুণ।'), color: ds.successSoft),
-        ]);
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+            if (e != null) Container(
+              padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+              child: Row(children: [
+                SizedBox.square(dimension: 96, child: Stack(alignment: Alignment.center, children: [
+                  SizedBox.square(dimension: 96, child: CircularProgressIndicator(value: of == 0 ? 0 : day / of, strokeWidth: 10, color: ds.primary, backgroundColor: ds.track, strokeCap: StrokeCap.round)),
+                  Tx('${n(day)}/${n(of)}', (ty) => ty.titleM),
+                ])),
+                const SizedBox(width: 16),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(missed > done ? t('Keep going', 'চালিয়ে যান') : t('Going great!', 'দারুণ চলছে!'), (ty) => ty.titleM),
+                  Tx(t('$done days done, $missed missed.', '${n(done)} দিন করেছেন, ${n(missed)} দিন বাদ গেছে।'), (ty) => ty.caption, color: ds.text2),
+                  if (streak > 0) ...[const SizedBox(height: 8), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: ds.accentSoft, borderRadius: BorderRadius.circular(999)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(LucideIcons.flame, size: 14, color: ds.accentStrong), const SizedBox(width: 4), Tx(t('$streak-day streak', '${n(streak)} দিনের ধারা'), (ty) => ty.caption, color: ds.accentStrong)]))],
+                ])),
+              ]),
+            )
+            else NoteCard(t('No fitness program yet', 'এখনো কোনো ব্যায়াম প্রোগ্রাম নেই'), t('You can still do today’s short session, or start a program for a daily plan.', 'তবু আজকের ছোট সেশনটি করতে পারেন, অথবা প্রতিদিনের পরিকল্পনার জন্য একটি প্রোগ্রাম শুরু করুন।'), onTap: () => context.push('/program-wizard')),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Tx(t('This week', 'এই সপ্তাহ'), (ty) => ty.titleS), const SizedBox(height: 12),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  for (var k = 0; k < 7; k++) () {
+                    final d = sat.add(Duration(days: k));
+                    final key = ymd(d);
+                    final isToday = key == todayKey, ok = doneDates.contains(key);
+                    return Column(children: [
+                      Tx(short[k], (ty) => ty.caption, color: ds.text2), const SizedBox(height: 6),
+                      Container(width: 36, height: 36, alignment: Alignment.center,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: ok ? ds.primary : isToday ? ds.primarySoft : ds.muted, border: isToday && !ok ? Border.all(color: ds.primary, width: 2) : null),
+                          child: ok ? const Icon(LucideIcons.check, size: 16, color: Colors.white) : isToday ? Tx(t('Today', 'আজ'), (ty) => ty.caption.copyWith(fontSize: 9), color: ds.primary) : Tx('–', (ty) => ty.caption, color: ds.disabled)),
+                    ]);
+                  }(),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: Tx(rest ? t('Rest day today', 'আজ বিশ্রামের দিন') : t('Today’s session', 'আজকের সেশন'), (ty) => ty.titleM)),
+              if (r != null && !rest) Tx(t('${r['durationMin']} min', '${n(r['durationMin'])} মিনিট'), (ty) => ty.caption, color: ds.text2),
+            ]),
+            const SizedBox(height: 10),
+            if (rest) NoteCard(t('Rest is part of getting stronger', 'বিশ্রামও শক্তি বাড়ানোর অংশ'), t('A short stretch is fine if you feel like moving.', 'নড়াচড়া করতে চাইলে ছোট একটা স্ট্রেচ করতে পারেন।'))
+            else if (r == null) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
+            else Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+              child: Column(children: [
+                for (final s in steps) RowTile(lx(s['item']?['name'] ?? s['itemSlug']), icon: LucideIcons.dumbbell, trailText: dose(s), onTap: () => context.push('/activity/${s['itemSlug']}')),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            Btn(rest ? t('Do a 3-minute stretch', '৩ মিনিটের স্ট্রেচ করুন') : doneDates.contains(todayKey) ? t('Do it again', 'আবার করুন') : t('Start session', 'সেশন শুরু করুন'),
+                onTap: () => context.push(rest ? '/play/warmup-3' : '/play/$slug')),
+          ])),
+        ])));
       })));
+}
+
+/// Figma 34 · Exercise Detail: demo, name, area / level / dose pills, how-to steps, safety note, "Start this exercise".
+class ActivityDetailScreen extends ConsumerWidget {
+  const ActivityDetailScreen({super.key, required this.slug});
+  final String slug;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load('/activities/$slug', (a) {
+        final ds = context.ds;
+        final steps = ((a['steps'] as List?) ?? const []).cast<Map>();
+        final anim = a['animation'] as Map?;
+        final dose = (a['dose'] as Map?) ?? const {};
+        final area = ((a['bodyAreas'] as List?) ?? const []).map((x) => '$x').where((x) => x != 'LOW_IMPACT').firstOrNull;
+        final level = num0(a['difficulty'] ?? 1).toInt();
+        final doseText = dose['sec'] != null
+            ? (num0(dose['sec']) >= 60 ? t('${(num0(dose['sec']) / 60).round()} min', '${n((num0(dose['sec']) / 60).round())} মিনিট') : t('${dose['sec']} sec', '${n(dose['sec'])} সেকেন্ড'))
+            : dose['sets'] != null ? '${n(dose['sets'])} × ${n(dose['reps'] ?? 10)}' : t('${dose['reps'] ?? 10} reps', '${n(dose['reps'] ?? 10)} বার');
+        final saved = ref.read(prefsProvider).getStringList('savedMoves') ?? const <String>[];
+        final caution = a['safetyNote'] != null ? lx(a['safetyNote']) : a['mistake'] != null ? lx(a['mistake']) : '';
+        String areaName(String x) => switch (x) { 'LEGS' => t('Legs and hips', 'পা ও কোমর'), 'CORE' => t('Core', 'পেট'), 'ARMS' => t('Arms', 'হাত'), 'BACK' => t('Back', 'পিঠ'), 'SHOULDERS' => t('Shoulders', 'কাঁধ'), 'CHEST' => t('Chest', 'বুক'), 'FULL_BODY' => t('Full body', 'পুরো শরীর'), 'NECK' => t('Neck', 'ঘাড়'), _ => x[0] + x.substring(1).toLowerCase().replaceAll('_', ' ') };
+        Widget pill(String text, Color bg, Color fg) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)), child: Tx(text, (ty) => ty.caption, color: fg));
+        return Scaffold(backgroundColor: ds.canvas, body: SafeArea(child: Column(children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: Row(children: [
+            CircleBtn(LucideIcons.chevronLeft, size: 40, label: t('Back', 'পেছনে'), onTap: () => context.pop()),
+            Expanded(child: Tx(t('Exercise details', 'ব্যায়ামের বিবরণ'), (ty) => ty.titleS, align: TextAlign.center)),
+            StatefulBuilder(builder: (c, set) {
+              final on = (ref.read(prefsProvider).getStringList('savedMoves') ?? saved).contains(slug);
+              return CircleBtn(on ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, size: 40, label: t('Save', 'সংরক্ষণ'), onTap: () async {
+                final p = ref.read(prefsProvider);
+                final list = {...(p.getStringList('savedMoves') ?? const <String>[])};
+                on ? list.remove(slug) : list.add(slug);
+                await p.setStringList('savedMoves', list.toList());
+                set(() {});
+              });
+            }),
+          ])),
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+            Container(
+              height: 220, decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(24)), clipBehavior: Clip.antiAlias,
+              child: anim != null ? Padding(padding: const EdgeInsets.all(8), child: PoseDemo(anim, height: 204)) : Center(child: Container(width: 64, height: 64, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle), child: const Icon(LucideIcons.play, color: Colors.white, size: 28))),
+            ),
+            const SizedBox(height: 18),
+            Tx(lx(a['name']), (ty) => ty.titleL),
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              if (area != null) pill(areaName(area), ds.primarySoft, ds.primary),
+              pill(level <= 1 ? t('Beginner', 'শুরু') : level == 2 ? t('Medium', 'মাঝারি') : t('Harder', 'কঠিন'), ds.successSoft, ds.textSuccess),
+              pill(doseText, ds.muted, ds.text2),
+            ]),
+            if (steps.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(t('How to do it', 'কীভাবে করবেন'), (ty) => ty.titleS), const SizedBox(height: 10),
+                  for (final (i, s) in steps.indexed) Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(width: 24, height: 24, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primary, shape: BoxShape.circle), child: Tx(n(i + 1), (ty) => ty.caption.copyWith(fontSize: 11), color: Colors.white)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Tx(lx(s['text']), (ty) => ty.bodyM)),
+                  ])),
+                ]),
+              ),
+            ],
+            if (caution.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), decoration: BoxDecoration(color: ds.accentSoft, borderRadius: BorderRadius.circular(18)),
+                child: Row(children: [Icon(LucideIcons.info, size: 16, color: ds.accentStrong), const SizedBox(width: 8), Expanded(child: Tx(caution, (ty) => ty.caption, color: ds.accentStrong))])),
+            ],
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Btn(t('Start this exercise', 'এই ব্যায়াম শুরু করুন'), onTap: () => context.push('/play/one-$slug'))),
+        ])));
+      });
 }
 
 class WorkoutsScreen extends ConsumerStatefulWidget {
