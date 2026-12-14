@@ -197,8 +197,9 @@ class _FaithHubState extends ConsumerState<FaithHub> {
       if (islam) ...[(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'),
         (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'),
         (LucideIcons.scrollText, t('Hadith', 'হাদিস'), '/hadith'), (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas')],
-      (LucideIcons.circleDot, words.tool, '/dhikr'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'), (LucideIcons.lightbulb, t('Learn', 'শিখুন'), '/faith/learn'),
-      (LucideIcons.bookOpen, t('Today’s message', 'আজকের বাণী'), '/verse'),
+      (LucideIcons.circleDot, words.tool, '/dhikr'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'), (LucideIcons.lightbulb, t('Learning library', 'শেখার লাইব্রেরি'), '/faith/learn'),
+      (LucideIcons.bookOpen, t('Today’s message', 'আজকের বাণী'), '/verse'), (LucideIcons.notebookPen, t('Daily lesson', 'দিনের পাঠ'), '/faith/lesson/today'),
+      if (islam && ref.on('faith.quran.audio')) (LucideIcons.headphones, t('Listen', 'শুনুন'), '/quran/listen/1'),
       if (islam && ref.routeShown('/hajj-umrah')) (LucideIcons.mapPin, t('Hajj & Umrah', 'হজ ও উমরাহ'), '/hajj-umrah'), if (islam && ref.routeShown('/qada')) (LucideIcons.history, t('Qada prayers', 'কাজা নামাজ'), '/qada'),
       if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection'),
     ];
@@ -366,13 +367,32 @@ class PrayerSettingsScreen extends ConsumerWidget {
                   Chips([for (final o in offsets) offName(o)], isOn: (x) => offsets[x] == num0(p['offset']).toInt(), onTap: (x) { Navigator.pop(c); put({'prayers': {k: {'offset': offsets[x]}}}); }),
                 ])));
           }
-          return Screen(back: true, title: t('Prayer settings', 'নামাজের সেটিংস'), children: [
+          final religions = (ref.watch(configProvider).value?['religions'] as List?) ?? const [];
+          final relName = lx((religions.cast<Map>().where((r) => r['code'] == f['religionCode']).firstOrNull ?? const {})['name']);
+          final goal = num0(set['dhikrGoal'] ?? 33).toInt();
+          return Screen(back: true, title: t('Faith settings', 'ধর্মীয় সেটিংস'), children: [
+            Padding(padding: const EdgeInsets.only(left: 4, bottom: 0), child: Tx(t('Faith and method', 'ধর্ম ও পদ্ধতি'), (ty) => ty.caption, color: context.ds.text2)),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              RowTile(t('Faith', 'ধর্ম'), icon: LucideIcons.bookOpen, trailText: relName, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final r in religions) RowTile(lx(r['name']), trail: RadioDot(r['code'] == f['religionCode']), onTap: () async {
+                  Navigator.pop(c);
+                  if (await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {'religionCode': r['code']}}))) ref.reload(['/faith/today', '/home']);
+                }),
+              ]))),
               RowTile(t('Calculation method', 'হিসাবের পদ্ধতি'), icon: LucideIcons.calendar, sub: t(methods[method]?.$1 ?? method, methods[method]?.$2 ?? method), chev: true, onTap: () => choose('prayerMethod', {for (final e in methods.entries) e.key: t(e.value.$1, e.value.$2)}, method)),
               RowTile(t('Asr method', 'আসরের পদ্ধতি'), icon: LucideIcons.moon, toneIndex: 3, sub: madhab == 'SHAFI' ? t('Shafi', 'শাফেয়ী') : t('Hanafi', 'হানাফী'), chev: true, onTap: () => choose('madhab', {'HANAFI': t('Hanafi', 'হানাফী'), 'SHAFI': t('Shafi', 'শাফেয়ী')}, madhab)),
               RowTile(t('Location', 'অবস্থান'), icon: LucideIcons.house, toneIndex: 1, sub: '${cfg['city']}, ${t('Bangladesh', 'বাংলাদেশ')}'),
             ])),
-            Sec(t('Adhan and alerts', 'আযান ও সতর্কতা')),
+            Padding(padding: const EdgeInsets.only(left: 4, bottom: 0), child: Tx(t('Reminders', 'মনে করানো'), (ty) => ty.caption, color: context.ds.text2)),
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              RowTile(t('Daily lesson', 'দিনের পাঠ'), icon: LucideIcons.sparkles, sub: t('Morning reminder', 'সকালে মনে করানো'), trail: Sw(set['lessonReminder'] != false, onChanged: (v) => ref.setSetting('lessonReminder', v))),
+            ])),
+            Padding(padding: const EdgeInsets.only(left: 4, bottom: 0), child: Tx(t('Dhikr goal', 'জিকির লক্ষ্য'), (ty) => ty.caption, color: context.ds.text2)),
+            Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
+              RowTile(t('Daily dhikr', 'দৈনিক জিকির'), icon: LucideIcons.target, trailText: t('$goal times', '${n(goal)} বার'), chev: true,
+                  onTap: () => choose('dhikrGoal', {for (final g in const [33, 99, 100, 300, 500]) '$g': t('$g times', '${n(g)} বার')}, '$goal')),
+            ])),
+            Padding(padding: const EdgeInsets.only(left: 4, bottom: 0), child: Tx(t('Adhan and alerts', 'আযান ও সতর্কতা'), (ty) => ty.caption, color: context.ds.text2)),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
               for (var i = 0; i < 5; i++) () {
                 final k = _prayerKeys[i].toLowerCase();
@@ -388,11 +408,12 @@ class PrayerSettingsScreen extends ConsumerWidget {
               RowTile(t('Answer the adhan', 'আযানের জবাব'), icon: LucideIcons.mic, sub: t('Tapping the alert opens the words to repeat and the dua after the adhan', 'সতর্কতায় ট্যাপ করলে আযানের জবাব ও পরের দোয়া খুলবে'), trail: Sw(al['adhanAnswer'] != false, onChanged: (v) => put({'adhanAnswer': v}))),
               RowTile(t('Allow alerts', 'সতর্কতার অনুমতি'), icon: LucideIcons.bell, sub: t('So the adhan plays on time, even when the phone is idle', 'যাতে ফোন অলস থাকলেও আযান ঠিক সময়ে বাজে'), chev: true, onTap: () async { await PrayerAlerts.ask(); await reschedule(); if (context.mounted) toast(context, t('Alerts set for the next 7 days', 'আগামী ৭ দিনের সতর্কতা ঠিক হয়েছে')); }),
             ])),
-            Sec(t('Extra prayers', 'অতিরিক্ত নামাজ')),
+            Padding(padding: const EdgeInsets.only(left: 4, bottom: 0), child: Tx(t('Extra prayers', 'অতিরিক্ত নামাজ'), (ty) => ty.caption, color: context.ds.text2)),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
               for (final (k, en, bn, en2, bn2) in const [('tahajjud', 'Tahajjud', 'তাহাজ্জুদ', 'Last third of the night', 'রাতের শেষ তৃতীয়াংশে'), ('ishraq', 'Ishraq', 'ইশরাক', 'About 15 minutes after sunrise', 'সূর্যোদয়ের প্রায় ১৫ মিনিট পরে'), ('duha', 'Duha', 'চাশত (দুহা)', 'Mid-morning, before Dhuhr', 'সকাল, যোহরের আগে')])
                 RowTile(t(en, bn), icon: LucideIcons.sparkles, sub: t('$en2 · adds a task to your day', '$bn2 · দিনে একটি কাজ যোগ হবে'), trail: Sw(extra[k] == true, onChanged: (v) => put({'extra': {k: v}}))),
             ])),
+            CompanionTip(t('You can turn the faith module off at any time. You decide how it counts in your score.', 'ধর্মীয় মডিউল যেকোনো সময় বন্ধ করা যায়। স্কোরে প্রভাব আপনিই ঠিক করবেন।')),
           ]);
         });
       });
@@ -531,29 +552,3 @@ class VerseScreen extends ConsumerWidget {
       });
 }
 
-class GuideScreen extends ConsumerStatefulWidget {
-  const GuideScreen({super.key, required this.id});
-  final String id;
-  @override
-  ConsumerState<GuideScreen> createState() => _GuideState();
-}
-
-class _GuideState extends ConsumerState<GuideScreen> {
-  int i = 0;
-  @override
-  Widget build(BuildContext context) => Load('/faith/content/${widget.id}', (g) {
-        final ds = context.ds;
-        final steps = (g['steps'] as List?) ?? const [];
-        if (steps.isEmpty) return Screen(back: true, title: lx(g['title']), children: [NoteCard(lx(g['title']), lx(g['body']))]);
-        final s = steps[i] as Map;
-        return Screen(back: true, title: t('${lx(g['title'])} · ${i + 1} of ${steps.length}', '${lx(g['title'])} · ${n(i + 1)} / ${n(steps.length)}'), bottom: [
-          Btn(i + 1 < steps.length ? t('Next step', 'পরের ধাপ') : t('Finish', 'শেষ'), onTap: () => i + 1 < steps.length ? setState(() => i++) : context.pop()),
-          if (i > 0) Btn(t('Back', 'পেছনে'), kind: BtnKind.secondary, onTap: () => setState(() => i--)),
-        ], children: [
-          StepBar(i + 1, steps.length),
-          Img(g['imageKey'], h: 150),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(lx(s['title']), (ty) => ty.titleL), gap8, Tx(lx(s['body']), (ty) => ty.bodyL, color: ds.text2)]),
-          Tx(t('Source: ${g['reference'] ?? ''}. Every step shows its reference and is checked by a second reviewer.', 'সূত্র: ${g['reference'] ?? ''}। প্রতিটি ধাপের সূত্র দেওয়া আছে এবং দ্বিতীয় একজন পর্যালোচক তা যাচাই করেন।'), (ty) => ty.caption, color: ds.text2),
-        ]);
-      });
-}

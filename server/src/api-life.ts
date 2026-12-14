@@ -96,14 +96,21 @@ export class LifeController {
     const days = new Set<string>(((row?.context as any)?.days as string[]) ?? []);
     let streak = 0;
     for (let d = days.has(today) ? today : addDays(today, -1); days.has(d); d = addDays(d, -1)) streak++;
-    return { today: days.has(today), streak };
+    const notes = ((row?.context as any)?.notes as Record<string, string>) ?? {};
+    return { today: days.has(today), streak, count: days.size, note: notes[today] ?? null };
   }
-  @Feature('faith.dailyVerse') @Post('faith/read') async faithRead(@Uid() uid: string) {
+  /** Marks today's reading done; with `note` (only) it saves the person's own note for today's lesson (Figma 22). */
+  @Feature('faith.dailyVerse') @Post('faith/read') async faithRead(@Uid() uid: string, @Body() b: { note?: string; onlyNote?: boolean } = {}) {
     const { today } = await this.days.ctx(uid);
     const key = { userId_code: { userId: uid, code: 'FAITH_READ' } };
     const row = await this.db.userBadgeContext.findUnique({ where: key });
-    const days = [...new Set([...(((row?.context as any)?.days as string[]) ?? []), today])].sort().slice(-90);
-    await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'FAITH_READ', context: { days } }, update: { context: { days } } });
+    const prev = ((row?.context as any) ?? {}) as { days?: string[]; notes?: Record<string, string> };
+    const days = b?.onlyNote ? (prev.days ?? []) : [...new Set([...(prev.days ?? []), today])].sort().slice(-90);
+    const notes = { ...(prev.notes ?? {}) };
+    if (typeof b?.note === 'string') { const v = b.note.trim().slice(0, 2000); if (v) notes[today] = v; else delete notes[today]; }
+    for (const k of Object.keys(notes)) if (k < addDays(today, -90)) delete notes[k];
+    const context = { days, notes };
+    await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'FAITH_READ', context }, update: { context } });
     return this.readState(uid, today);
   }
   @Feature('area.faith') @Get('faith/content') async faithContent(@Uid() uid: string, @Query('type') type?: string, @Query('category') category?: string) {

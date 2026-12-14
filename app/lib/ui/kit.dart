@@ -847,3 +847,21 @@ Future<String?> pickTime(BuildContext context, String? current) async {
   final r = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.tryParse(p[0]) ?? 7, minute: int.tryParse(p.length > 1 ? p[1] : '0') ?? 0));
   return r == null ? null : '${r.hour.toString().padLeft(2, '0')}:${r.minute.toString().padLeft(2, '0')}';
 }
+
+/// Soft card with the companion's portrait and one line of advice (Figma "companion note" at the end of many screens).
+class CompanionTip extends StatelessWidget {
+  const CompanionTip(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+      decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(24)),
+      child: Row(children: [
+        const Companion(mood: 'calm', size: 56, portrait: true), const SizedBox(width: 12),
+        Expanded(child: Tx(text, (ty) => ty.bodyS, color: ds.text)),
+      ]),
+    );
+  }
+}

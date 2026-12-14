@@ -35,6 +35,7 @@ import '../screens/shell.dart';
 import '../screens/billing.dart';
 import '../screens/social.dart';
 import '../screens/tasks.dart';
+import '../screens/faith_learn.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -151,7 +152,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/duas', (_) => const DuasScreen()),
           inner('/prayer-settings', (_) => const PrayerSettingsScreen()),
           inner('/reflection', (_) => const ReflectionScreen()),
-          inner('/guide/:id', (s) => GuideScreen(id: s.pathParameters['id']!)),
           // Me area
           inner('/finance', (_) => const FinanceScreen()),
           inner('/finance/transactions', (_) => const TransactionsScreen()),
@@ -248,7 +248,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/routine-templates', (_) => const RoutineTemplatesScreen()),
           inner('/articles', (_) => const ArticlesScreen()),
           inner('/hadith', (_) => const HadithScreen()),
-          inner('/faith/learn', (_) => const FaithArticlesScreen()),
+          inner('/faith/learn', (_) => const LearningLibraryScreen()),
+          inner('/faith/articles', (_) => const FaithArticlesScreen()),
           inner('/faith/learn/:id', (s) => FaithArticleScreen(id: s.pathParameters['id']!)),
           inner('/skincare', (_) => const SkincareScreen()),
           inner('/share-cards', (_) => const MyCardsScreen()),
@@ -277,6 +278,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/verse', (_) => const VerseScreen()),
       full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
+      full('/faith/lesson/today', (_) => const DailyLessonScreen()),
+      full('/guide/:id', (s) => StepLessonScreen(id: s.pathParameters['id']!)),
+      full('/quran/listen/:n', (s) => SurahPlayerScreen(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114))),
       full('/close-day', (_) => const CloseDayScreen()),
       full('/day/wrap-up', (_) => const CloseDayScreen()),
       full('/tasks/manage', (_) => const ManageTasksScreen()),
