@@ -61,7 +61,10 @@ class _DayScoreAppState extends ConsumerState<DayScoreApp> with WidgetsBindingOb
     });
     final s = ref.watch(settingsProvider);
     final a = ref.watch(a11yProvider);
-    final light = a.highContrast ? Ds.light.contrast() : Ds.light, night = a.highContrast ? Ds.night.contrast() : Ds.night;
+    // Faith and gender set the theme at the app root (Figma handoff, PRD D.3); it changes the moment the profile does.
+    final faith = ref.watch(lookProvider.select((l) => l.faith));
+    final l0 = Ds.of(faith), n0 = Ds.of(faith, dark: true);
+    final light = a.highContrast ? l0.contrast() : l0, night = a.highContrast ? n0.contrast() : n0;
     return MaterialApp.router(
       title: 'DayScore', debugShowCheckedModeBanner: false,
       routerConfig: ref.watch(routerProvider),

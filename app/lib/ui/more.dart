@@ -63,7 +63,7 @@ class Tag extends StatelessWidget {
   final int i;
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: tone(context, i).$1, borderRadius: BorderRadius.circular(10)), child: Tx(text, (ty) => ty.caption, color: tone(context, i).$2));
+      decoration: BoxDecoration(color: tone(context, i).$1, borderRadius: BorderRadius.circular(999)), child: Tx(text, (ty) => ty.caption, color: tone(context, i).$2));
 }
 
 /// Shows a list of earned badges as a friendly toast.

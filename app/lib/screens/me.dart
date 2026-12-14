@@ -31,7 +31,7 @@ class MeScreen extends ConsumerWidget {
       (LucideIcons.settings, t('Settings', 'সেটিংস'), '/settings'),
     ];
     return Screen(onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
-      InkWell(onTap: () => context.push('/profile'), borderRadius: BorderRadius.circular(16), child: Row(children: [
+      InkWell(onTap: () => context.push('/profile/edit'), borderRadius: BorderRadius.circular(16), child: Row(children: [
         Container(width: 56, height: 56, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(a.name.isEmpty ? '?' : a.name.characters.first.toUpperCase(), (ty) => ty.titleL, color: ds.brand)), gap12,
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(a.user?['name'] ?? '', (ty) => ty.titleM),
@@ -68,7 +68,7 @@ class SettingsScreen extends ConsumerWidget {
     final modeName = switch (s.mode) { ThemeMode.light => t('Light', 'লাইট'), ThemeMode.dark => t('Dark', 'ডার্ক'), _ => t('Same as phone', 'ফোনের মতো') };
     return Screen(back: true, title: t('Settings', 'সেটিংস'), children: [
       Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('Account', 'অ্যাকাউন্ট'), icon: LucideIcons.user, sub: '${a.user?['name'] ?? ''} · ${a.user?['email'] ?? ''}', chev: true, onTap: () => context.push('/profile')),
+        RowTile(t('Account', 'অ্যাকাউন্ট'), icon: LucideIcons.user, sub: '${a.user?['name'] ?? ''} · ${a.user?['email'] ?? ''}', chev: true, onTap: () => context.push('/profile/edit')),
         RowTile(t('Notifications', 'নোটিফিকেশন'), icon: LucideIcons.bell, toneIndex: 2, sub: t('Prayer, tasks, bills', 'নামাজ, কাজ, বিল'), chev: true, onTap: () => context.push('/notification-settings')),
         RowTile(t('Appearance', 'চেহারা'), icon: LucideIcons.sparkles, sub: modeName, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
           for (final (m, label) in [(ThemeMode.system, t('Same as phone', 'ফোনের মতো')), (ThemeMode.light, t('Light', 'লাইট')), (ThemeMode.dark, t('Dark', 'ডার্ক'))])

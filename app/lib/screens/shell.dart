@@ -15,27 +15,27 @@ class AppShell extends ConsumerWidget {
     final ds = context.ds;
     final steps = ref.read(stepCounterProvider);
     Future.microtask(steps.start);
-    // Owner 2026-12-10: keep the original five tabs (Companion third). Circles open from Me and Home.
-    final paths = ['/home', '/programs', '/companion', '/faith', '/me'];
-    final active = tabFor(location, circles: false);
+    // Owner 2026-12-14: the Figma tabs on the Figma bar (PRD Part C.1): Home, Plan, Companion, Report, Profile.
+    final paths = ['/home', '/plan', '/companion', '/report', '/profile'];
+    final active = tabFor(location);
     final items = [
-      (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layoutGrid, t('Programs', 'প্রোগ্রাম')), (LucideIcons.sparkles, t('Companion', 'সঙ্গী')),
-      (LucideIcons.moon, t('Faith', 'ধর্ম')), (LucideIcons.user, t('Me', 'আমি')),
+      (LucideIcons.house, t('Home', 'হোম')), (LucideIcons.layers, t('Plan', 'প্ল্যান')), (LucideIcons.messageCircle, t('Companion', 'সঙ্গী')),
+      (LucideIcons.chartNoAxesColumn, t('Report', 'রিপোর্ট')), (LucideIcons.user, t('Profile', 'প্রোফাইল')),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final tabs = [for (var i = 0; i < 5; i++) if (ref.routeShown(paths[i])) i];
+    // Figma NavItem: 24 px icon over a Caption label, brand when active, text/tertiary otherwise.
     Widget item(int i, {bool rail = false}) {
       final on = i == active;
-      final w = InkWell(
-        onTap: () => context.go(paths[i]), borderRadius: BorderRadius.circular(16),
-        child: Padding(padding: EdgeInsets.symmetric(vertical: rail ? 10 : 2, horizontal: rail ? 6 : 0), child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AnimatedContainer(duration: const Duration(milliseconds: 160), width: 48, height: 30, alignment: Alignment.center,
-              decoration: BoxDecoration(color: on ? ds.primarySoft : Colors.transparent, borderRadius: BorderRadius.circular(15)),
-              child: Icon(items[i].$1, size: 21, color: on ? ds.brand : ds.icon)),
-          const SizedBox(height: 3),
-          Tx(items[i].$2, (ty) => ty.caption.copyWith(fontSize: 11), color: on ? ds.brand : ds.text2, max: 1),
+      final c = on ? ds.brand : ds.disabled;
+      final w = Semantics(selected: on, button: true, child: InkWell(
+        onTap: () => context.go(paths[i]), borderRadius: BorderRadius.circular(14),
+        child: Padding(padding: EdgeInsets.symmetric(vertical: rail ? 10 : 4, horizontal: 4), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(items[i].$1, size: 24, color: c),
+          const SizedBox(height: 2),
+          Text(items[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.ty.caption.c(c)),
         ])),
-      );
+      ));
       return rail ? w : Expanded(child: w);
     }
 
@@ -47,18 +47,16 @@ class AppShell extends ConsumerWidget {
         Expanded(child: body),
       ])));
     }
+    // Figma BottomNav: full width, bg/surface, a 1 px border/subtle line on top, 84 px with the home-indicator space.
     return Scaffold(
       backgroundColor: ds.canvas, body: body,
-      bottomNavigationBar: SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 10), child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: ds.surface, borderRadius: BorderRadius.circular(28), border: Border.all(color: ds.border),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 18, offset: const Offset(0, 6))],
-          ),
-          child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: Row(children: [for (final i in tabs) item(i)]))),
-        ),
-      )),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(color: ds.surface, border: Border(top: BorderSide(color: ds.border))),
+        child: SafeArea(top: false, minimum: const EdgeInsets.only(bottom: 8), child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final i in tabs) item(i)]),
+        )),
+      ),
     );
   }
 }

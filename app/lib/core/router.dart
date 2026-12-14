@@ -29,6 +29,7 @@ import '../screens/kids.dart';
 import '../screens/kidmode.dart';
 import '../screens/parent.dart';
 import '../screens/programs.dart';
+import '../screens/plan.dart';
 import '../screens/shell.dart';
 import '../screens/billing.dart';
 import '../screens/social.dart';
@@ -40,14 +41,17 @@ import 'state.dart';
 final _root = GlobalKey<NavigatorState>();
 final _shell = GlobalKey<NavigatorState>();
 
-/// Which bottom tab is lit for a given page.
-int tabFor(String loc, {bool circles = true}) {
+/// Which bottom tab is lit for a given page (Figma tabs: Home, Plan, Companion, Report, Profile; PRD Part C.2).
+int tabFor(String loc) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
-  if (circles && p(['/circles', '/leaderboard', '/friends', '/invite'])) return 2;
-  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/skincare', '/journey', '/steps', '/run', '/gym'])) return 1;
-  if (p(['/companion'])) return circles ? 0 : 2;
-  if (p(['/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
-  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family', '/kids', '/teen'])) return 4;
+  if (p(['/plan', '/programs', '/fitness', '/workouts', '/exercise', '/exercises', '/food', '/diet', '/water', '/focus', '/meal-plan', '/study', '/sleep', '/routines', '/milestones',
+      '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine'])) { return 1; }
+  if (p(['/companion', '/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book',
+      '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
+  if (p(['/report', '/score', '/history', '/review', '/goals', '/insights', '/progress', '/achievements', '/health/log'])) { return 3; }
+  if (p(['/profile', '/me', '/finance', '/money', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/notes', '/todos', '/todo', '/notification-settings', '/soon',
+      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/family', '/kids', '/teen', '/health',
+      '/share-cards', '/subscription'])) { return 4; }
   return 0;
 }
 
@@ -100,13 +104,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (c, s, child) => AppShell(location: s.uri.path, child: child),
         routes: [
           tab('/home', (_) => const HomeScreen()),
-          tab('/programs', (_) => const ProgramsScreen()),
+          tab('/plan', (_) => const PlanTabScreen()),
           tab('/companion', (_) => const CompanionScreen()),
-          tab('/circles', (_) => const CirclesScreen(tab: true)),
-          tab('/faith', (_) => const FaithScreen()),
-          tab('/me', (_) => const MeScreen()),
+          tab('/report', (_) => const ScoreScreen()),
+          tab('/profile', (_) => const MeScreen()),
+          // Older tab routes keep working (PRD rule: an old route redirects to its new one).
+          GoRoute(path: '/me', redirect: (_, _) => '/profile'),
+          GoRoute(path: '/score', redirect: (_, _) => '/report'),
+          inner('/programs', (_) => const ProgramsScreen()),
+          inner('/circles', (_) => const CirclesScreen(tab: true)),
+          inner('/faith', (_) => const FaithScreen()),
           // Home area
-          inner('/score', (_) => const ScoreScreen()),
           inner('/history', (_) => const HistoryScreen()),
           inner('/close-day', (_) => const CloseDayScreen()),
           inner('/inbox', (_) => const InboxScreen()),
@@ -269,7 +277,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/subscription', (_) => const SubscriptionScreen()),
       full('/org', (_) => const OrgScreen()),
       full('/org/:id', (s) => OrgAdminScreen(id: s.pathParameters['id']!)),
-      full('/profile', (_) => const EditProfileScreen()),
+      full('/profile/edit', (_) => const EditProfileScreen()),
       full('/companion/limit', (_) => const ChatLimitScreen()),
       full('/circles/:id/plan', (s) => CirclePlanScreen(id: s.pathParameters['id']!)),
       full('/play/:slug', (s) => PlayerScreen(slug: s.pathParameters['slug']!, taskId: q(s, 'task'), keep: q(s, 'keep') == '1')),

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'store.dart';
 import 'i18n.dart';
+import 'theme.dart';
 
 final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
 final apiProvider = Provider<Api>((ref) => Api(ref.watch(prefsProvider)));
@@ -102,6 +103,11 @@ class AuthCtl extends Notifier<Auth> {
         if (saved != null) { state = Auth(ready: true, kid: ((saved as Map)['child'] as Map).cast<String, dynamic>()); } else { await _api.leaveKid(); state = const Auth(ready: true); }
       }
       return;
+    }
+    // Local screenshot builds only: --dart-define=AUTO_SIGNIN=email:password signs in at start (empty in store builds).
+    const auto = String.fromEnvironment('AUTO_SIGNIN');
+    if (!_api.hasSession && auto.contains(':')) {
+      try { await signIn(auto.split(':').first, auto.split(':').skip(1).join(':')); return; } catch (_) {}
     }
     if (!_api.hasSession) {
       state = const Auth(ready: true);
@@ -226,3 +232,38 @@ extension RefX on WidgetRef {
   Future<void> setSetting(String key, Object? value) => read(authProvider.notifier).saveSettings({key: value});
   bool flag(String key) => watch(configProvider).value?['flags']?[key] == true;
 }
+
+// ---- Look: faith theme and companion (PRD Part D.3, D.6) -----------------------------------------------------------
+
+/// The user's faith theme and companion: picked from the profile, or previewed during onboarding before it is saved.
+class Look {
+  const Look(this.faith, {this.female = false, this.hijab = true});
+  final Faith faith;
+  final bool female;
+  /// Faith dress is offered, never assumed (PRD D.6): `false` shows the general outfit even with a faith theme.
+  final bool hijab;
+
+  /// Asset path of the companion in a mood: wave, joy, calm, worried or sad.
+  String companion(String mood) {
+    final f = hijab ? faith.name : Faith.general.name;
+    return 'assets/character/$f-${female ? 'f' : 'm'}-$mood.webp';
+  }
+}
+
+class LookCtl extends Notifier<Look?> {
+  @override
+  Look? build() => null;
+  /// Onboarding sets this the moment a religion or gender is tapped, so the theme changes on that screen (Figma F0).
+  void preview(Look? l) => state = l;
+}
+
+final lookPreviewProvider = NotifierProvider<LookCtl, Look?>(LookCtl.new);
+
+final lookProvider = Provider<Look>((ref) {
+  final preview = ref.watch(lookPreviewProvider);
+  if (preview != null) return preview;
+  final p = ref.watch(authProvider.select((a) => a.user?['profile'] as Map?));
+  final s = (p?['settings'] as Map?) ?? const {};
+  final g = '${p?['gender'] ?? s['gender'] ?? ''}'.toUpperCase();
+  return Look(faithOf(p?['religionCode'] as String?), female: g == 'FEMALE' || g == 'F', hijab: s['faithDress'] != false);
+});
