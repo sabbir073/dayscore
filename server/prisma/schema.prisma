@@ -3116,3 +3116,126 @@ model DirectMessage {
   @@index([fromId, toId, createdAt])
   @@index([toId, readAt])
 }
+
+// ---- Tours as a team (redesign Figma 77–86, Master Prompt H.4 and D.9). The app never holds money. ----
+
+/// Destinations for the AI planner, the map and "best places nearby" (admin-editable later).
+model TourPlace {
+  slug     String   @id
+  name     Json
+  district Json
+  tags     String[]
+  costFrom Int
+  rating   Float    @default(4.5)
+  reviews  Int      @default(0)
+  lat      Float
+  lng      Float
+  image    String?
+  days     Int      @default(3)
+  /// [{title:{bn,en}, sub:{bn,en}, kind:'STAY'|'SEE'|'FOOD'|'MOVE'|'PRAY', time:'HH:mm'}] used to build a roadmap.
+  spots    Json
+  sortOrder Int     @default(0)
+}
+
+model TourSave {
+  userId    String
+  placeSlug String
+  createdAt DateTime @default(now())
+
+  @@id([userId, placeSlug])
+}
+
+model Tour {
+  id            String   @id @default(cuid())
+  leaderId      String
+  title         String
+  destination   String
+  placeSlug     String?
+  startDate     DateTime @db.Date
+  endDate       DateTime @db.Date
+  perPersonCost Decimal  @db.Decimal(12, 2)
+  /// SAVER | STANDARD | COMFORT
+  tier          String   @default("STANDARD")
+  /// BUS | TRAIN | PLANE | OWN
+  transport     String   @default("BUS")
+  prefs         String[] @default([])
+  fundOn        Boolean  @default(true)
+  fundMonthly   Decimal? @db.Decimal(12, 2)
+  /// Where members pay the leader directly (bKash/Nagad number); never a card number.
+  payNumber     String?
+  payName       String?
+  /// PLANNING | CONFIRMED | DONE
+  status        String   @default("PLANNING")
+  roadmap       Json?
+  packing       Json?
+  createdAt     DateTime @default(now())
+  members       TourMember[]
+  contributions TourContribution[]
+  expenses      TourExpense[]
+
+  @@index([leaderId])
+}
+
+model TourMember {
+  id        String   @id @default(cuid())
+  tourId    String
+  tour      Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  userId    String?
+  name      String
+  /// LEADER | ADMIN | MEMBER. Leader and admins may mark payments paid.
+  role      String   @default("MEMBER")
+  createdAt DateTime @default(now())
+
+  @@index([tourId])
+  @@index([userId])
+}
+
+model TourContribution {
+  id          String    @id @default(cuid())
+  tourId      String
+  tour        Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  memberId    String
+  amount      Decimal   @db.Decimal(12, 2)
+  /// CASH | BKASH | NAGAD | BANK
+  method      String    @default("CASH")
+  trxId       String?
+  proof       Bytes?
+  proofName   String?
+  note        String    @default("")
+  /// PENDING (member says paid, waiting for an admin) | CONFIRMED
+  status      String    @default("PENDING")
+  paidAt      DateTime  @default(now())
+  confirmedBy String?
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tourId])
+}
+
+model TourExpense {
+  id        String   @id @default(cuid())
+  tourId    String
+  tour      Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  title     String
+  /// HOTEL | TRANSPORT | FOOD | TICKET | OTHER
+  kind      String   @default("OTHER")
+  amount    Decimal  @db.Decimal(12, 2)
+  paidById  String
+  /// Member ids sharing it equally; empty = everyone.
+  shareIds  String[] @default([])
+  date      DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@index([tourId])
+}
+
+model TourPhoto {
+  id        String   @id @default(cuid())
+  tourId    String
+  userId    String
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([tourId])
+}

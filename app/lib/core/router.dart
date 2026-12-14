@@ -12,6 +12,7 @@ import '../screens/privacy.dart';
 import '../screens/finance.dart';
 import '../screens/money_ui.dart';
 import '../screens/utility_ui.dart';
+import '../screens/tours.dart';
 import '../screens/health.dart';
 import '../screens/home.dart';
 import '../screens/life.dart';
@@ -58,7 +59,7 @@ int tabFor(String loc) {
       '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/chat', '/community', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
   if (p(['/report', '/score', '/history', '/review', '/goals', '/insights', '/progress', '/achievements', '/health/log'])) { return 3; }
   if (p(['/profile', '/me', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/privacy', '/notification-settings', '/soon',
-      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/chores', '/family', '/kids', '/teen', '/health',
+      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/chores', '/family', '/kids', '/teen', '/health',
       '/share-cards', '/subscription'])) { return 4; }
   return 0;
 }
@@ -102,6 +103,18 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       full('/splash', (_) => const SplashScreen()),
+      // Figma 77–86 tours: own theme and floating TourNav, outside the main tab bar (Master Prompt D.9).
+      full('/trips', (_) => const TourHomeScreen()),
+      full('/trips/ai', (_) => const TourAiScreen()),
+      full('/trips/new', (s) => NewTourScreen(place: q(s, 'place'), days: int.tryParse(q(s, 'days') ?? ''), tier: q(s, 'tier'))),
+      full('/trips/map', (_) => const TourMapScreen()),
+      full('/trips/memories', (s) => TourMemoriesScreen(tab: q(s, 'tab') == '1' ? 1 : 0)),
+      full('/trips/:id', (s) => TourScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/fund', (s) => TourFundScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/split', (s) => TourSplitScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/mine', (s) => MyTourShareScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/pay', (s) => TourPaymentScreen(id: s.pathParameters['id']!, member: q(s, 'member'), self: q(s, 'self') == '1')),
+      full('/trips/:id/album', (s) => TourAlbumScreen(id: s.pathParameters['id']!)),
       full('/welcome', (_) => const WelcomeScreen()),
       full('/signin', (_) => const SignInScreen()),
       full('/auth/phone', (_) => const PhoneScreen()),
@@ -265,8 +278,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/articles/:id', (s) => ArticleScreen(id: s.pathParameters['id']!)),
           inner('/me/coach', (_) => const CoachScreen()),
           inner('/people', (_) => const PeopleScreen()),
-          inner('/trips', (_) => const TripsScreen()),
-          inner('/trips/:id', (s) => TripScreen(id: s.pathParameters['id']!)),
           inner('/bazar', (_) => const BazarScreen()),
           inner('/chores', (_) => const ChoresScreen()),
           inner('/reminders', (_) => const RemindersScreen()),

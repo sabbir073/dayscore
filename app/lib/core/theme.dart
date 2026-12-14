@@ -88,6 +88,27 @@ class Ds extends ThemeExtension<Ds> {
     );
   }
 
+  /// Master Prompt D.9: inside /trips the tour theme (deep green, lime) replaces the faith colour; leaving restores it.
+  factory Ds.tour({bool dark = false, Faith faith = Faith.general}) {
+    const green = Color(0xFF1E4A34), deep = Color(0xFF2B5E43), lime = Color(0xFFD2F05A), soft = Color(0xFFF0FAD0);
+    if (dark) {
+      return Ds(
+        canvas: const Color(0xFF0E1511), surface: const Color(0xFF17211B), muted: const Color(0xFF213027), primary: lime, primaryPressed: const Color(0xFFB9D646),
+        primarySoft: const Color(0xFF26331C), successSoft: const Color(0xFF15372A), warningSoft: const Color(0xFF3A2E10), infoSoft: const Color(0xFF14273F), dangerSoft: const Color(0xFF3D1A1A),
+        text: const Color(0xFFF1F6EC), text2: const Color(0xFFA6B3A8), disabled: const Color(0xFF6E7C71), brand: lime, textSuccess: const Color(0xFF6FD3A0),
+        border: const Color(0xFF26342B), borderStrong: const Color(0xFF34453A), icon: const Color(0xFFF1F6EC), accent: lime, inverse: lime, onInverse: const Color(0xFF16301F),
+        track: const Color(0xFF34453A), accentStrong: const Color(0xFFFFB27D), accentSoft: const Color(0xFF3A2618), deep: deep, faithAccent: lime, dark: true, faith: faith,
+      );
+    }
+    return Ds(
+      canvas: const Color(0xFFF4F7EE), surface: Colors.white, muted: const Color(0xFFEAF0E1), primary: green, primaryPressed: const Color(0xFF163826),
+      primarySoft: soft, successSoft: const Color(0xFFDDF3E8), warningSoft: const Color(0xFFFFF1CC), infoSoft: const Color(0xFFDDEBFB), dangerSoft: const Color(0xFFFCEBEB),
+      text: const Color(0xFF16301F), text2: const Color(0xFF66735F), disabled: const Color(0xFFA2AD9C), brand: green, textSuccess: const Color(0xFF157A4B),
+      border: const Color(0xFFE3EAD8), borderStrong: const Color(0xFFD5DEC8), icon: const Color(0xFF16301F), accent: lime, inverse: green, onInverse: Colors.white,
+      track: const Color(0xFFE3EAD8), accentStrong: const Color(0xFFB4500E), accentSoft: const Color(0xFFFFE9D9), deep: deep, faithAccent: lime, dark: false, faith: faith,
+    );
+  }
+
   static final light = Ds.of(Faith.general);
   static final night = Ds.of(Faith.general, dark: true);
 
