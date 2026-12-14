@@ -62,8 +62,12 @@ export class FaithController2 {
   @Feature('faith.adhkar') @Post('dhikr') async dhikr(@Uid() uid: string, @Body() b: { count: number }) {
     const key = { userId_code: { userId: uid, code: 'DHIKR' } };
     const old = await this.db.userBadgeContext.findUnique({ where: key });
-    const total = ((old?.context as any)?.total ?? 0) + Math.max(0, Math.min(1000, Number(b.count) || 0));
-    await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'DHIKR', context: { total } }, update: { context: { total } } });
-    return { total, earned: total >= 100 ? await this.p2.award(uid, ['DHIKR_100']) : [] };
+    const add = Math.max(0, Math.min(1000, Number(b.count) || 0));
+    const ctx = (old?.context as any) ?? {};
+    const day = await this.p2.today(uid);
+    const total = (ctx.total ?? 0) + add, today = (ctx.day === day ? ctx.today ?? 0 : 0) + add;
+    const context = { total, day, today };
+    await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'DHIKR', context }, update: { context } });
+    return { total, today, earned: total >= 100 ? await this.p2.award(uid, ['DHIKR_100']) : [] };
   }
 }

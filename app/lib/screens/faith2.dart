@@ -117,7 +117,12 @@ class DhikrScreen extends ConsumerStatefulWidget {
 }
 
 class _DhikrState extends ConsumerState<DhikrScreen> {
-  static const sets = [('سُبْحَانَ ٱللَّٰهِ', 'SubhanAllah', 33), ('ٱلْحَمْدُ لِلَّٰهِ', 'Alhamdulillah', 33), ('ٱللَّٰهُ أَكْبَرُ', 'Allahu Akbar', 34), ('أَسْتَغْفِرُ ٱللَّٰهَ', 'Astaghfirullah', 100), ('لَا إِلَٰهَ إِلَّا ٱللَّٰهُ', 'La ilaha illallah', 100)];
+  static const islam = [('سُبْحَانَ ٱللَّٰهِ', 'SubhanAllah', 33), ('ٱلْحَمْدُ لِلَّٰهِ', 'Alhamdulillah', 33), ('ٱللَّٰهُ أَكْبَرُ', 'Allahu Akbar', 34), ('أَسْتَغْفِرُ ٱللَّٰهَ', 'Astaghfirullah', 100), ('لَا إِلَٰهَ إِلَّا ٱللَّٰهُ', 'La ilaha illallah', 100)];
+  // Figma F2B-F4B: the same counter is the japa mala (108 beads) for Sanatan and Buddhist users and prayer beads for Christians.
+  static const sanatan = [('হরে কৃষ্ণ হরে কৃষ্ণ কৃষ্ণ কৃষ্ণ হরে হরে', 'Hare Krishna', 108), ('ওঁ নমঃ শিবায়', 'Om Namah Shivaya', 108), ('ওঁ', 'Om', 108)];
+  static const buddhist = [('বুদ্ধং শরণং গচ্ছামি', 'Buddham saranam', 108), ('ধম্মং শরণং গচ্ছামি', 'Dhammam saranam', 108), ('সংঘং শরণং গচ্ছামি', 'Sangham saranam', 108)];
+  static const christian = [('প্রভু যীশু খ্রীষ্ট, আমার প্রতি দয়া করো', 'Jesus Prayer', 50), ('প্রণাম মারীয়া', 'Hail Mary', 50), ('পিতা, তোমাকে ধন্যবাদ', 'Thank you, Father', 33)];
+  List<(String, String, int)> get sets => switch (ref.read(lookProvider).faith) { Faith.sanatan => sanatan, Faith.buddhist => buddhist, Faith.christian => christian, _ => islam };
   int k = 0, count = 0, total = 0;
   bool busy = false;
 
@@ -126,7 +131,7 @@ class _DhikrState extends ConsumerState<DhikrScreen> {
     setState(() { count++; total++; });
     if (count >= sets[k].$3) {
       HapticFeedback.mediumImpact();
-      if (k < 2) setState(() { k++; count = 0; });
+      if (k < sets.length - 1 && sets == islam && k < 2) setState(() { k++; count = 0; });
     }
   }
 
@@ -134,10 +139,12 @@ class _DhikrState extends ConsumerState<DhikrScreen> {
   Widget build(BuildContext context) {
     final ds = context.ds;
     final s = sets[k];
-    return Screen(back: true, title: t('Dhikr counter', 'জিকির কাউন্টার'), children: [
+    final f = ref.watch(lookProvider).faith;
+    final title = switch (f) { Faith.sanatan => t('Japa mala', 'জপমালা'), Faith.buddhist => t('Chanting', 'জপ'), Faith.christian => t('Prayer beads', 'প্রার্থনা জপ'), _ => t('Dhikr counter', 'জিকির কাউন্টার') };
+    return Screen(back: true, title: title, children: [
       Wrap(spacing: 8, runSpacing: 8, children: [for (final (i, x) in sets.indexed) Pill(x.$2, selected: k == i, onTap: () => setState(() { k = i; count = 0; }))]),
       gap12,
-      Center(child: Text(s.$1, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 32, color: ds.brand))),
+      Center(child: Text(s.$1, textAlign: TextAlign.center, textDirection: sets == islam ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: sets == islam ? 32 : 24, color: ds.brand))),
       Center(child: GestureDetector(onTap: tap, child: Container(width: 240, height: 240, alignment: Alignment.center,
           decoration: BoxDecoration(shape: BoxShape.circle, color: ds.primarySoft, border: Border.all(color: count >= s.$3 ? Ds.success : ds.primary, width: 8)),
           child: Column(mainAxisSize: MainAxisSize.min, children: [Tx(n(count), (ty) => ty.display.copyWith(fontSize: 56)), Tx('/ ${n(s.$3)}', (ty) => ty.titleS, color: ds.text2), gap4, Tx(t('Tap anywhere in the circle', 'বৃত্তে চাপুন'), (ty) => ty.caption, color: ds.text2)])))),
@@ -150,6 +157,7 @@ class _DhikrState extends ConsumerState<DhikrScreen> {
           try {
             final r = await ref.api.post('/dhikr', {'count': total});
             if (!context.mounted) return;
+            ref.reload(['/home']);
             celebrate(context, r);
             toast(context, t('Saved. May it be accepted.', 'সেভ হয়েছে। কবুল হোক।'));
             context.pop();

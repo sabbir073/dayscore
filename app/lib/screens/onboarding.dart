@@ -1,4 +1,3 @@
-import '../core/theme.dart' show Faith, faithOf;
 import '../ui/kit.dart';
 import 'auth.dart' show BrandPage, whiteBtn;
 
@@ -129,24 +128,48 @@ class _OnboardingState extends ConsumerState<OnboardingScreen> {
         ];
         bottom = [Btn(t('Next', 'পরের ধাপ'), onTap: name.text.trim().isEmpty ? null : next)];
       case 2:
-        final list = [for (final r in (cfg['religions'] as List?) ?? const []) if (r['code'] != 'OTHER') r];
+        // Figma F0: four picture cards, each in its faith's colours with the companion in that faith's dress.
+        final codes = {for (final r in (cfg['religions'] as List?) ?? const []) r['code']: r};
+        Widget card(String code, Faith f, String sub) {
+          final on = religion == code;
+          return GestureDetector(onTap: () => setState(() { religion = code; _preview(); }), child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160), height: 196,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: on ? FaithPalette.of(f).accent : Colors.transparent, width: 3)),
+            child: FaithBg(f, radius: 20, alignment: Alignment.bottomCenter, child: Stack(children: [
+              Positioned.fill(top: 8, bottom: 40, child: Companion(mood: 'wave', size: 140, look: Look(f, female: female))),
+              Positioned(left: 12, right: 12, bottom: 10, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [Icon(faithSymbol(f), size: 16, color: FaithPalette.of(f).accent), gap4, Expanded(child: Tx(lx(codes[code]?['name'] ?? code), (ty) => ty.titleS, color: Colors.white, max: 1))]),
+                Tx(sub, (ty) => ty.caption, color: Colors.white70, max: 1),
+              ])),
+              if (on) Positioned(top: 10, right: 10, child: Container(width: 26, height: 26, decoration: BoxDecoration(color: FaithPalette.of(f).accent, shape: BoxShape.circle), child: const Icon(LucideIcons.check, size: 16, color: Colors.white))),
+            ])),
+          ));
+        }
+        final others = [for (final r in (cfg['religions'] as List?) ?? const []) if (!['ISLAM', 'HINDUISM', 'BUDDHISM', 'CHRISTIANITY', 'OTHER'].contains(r['code'])) r];
         body = [
-          head('calm', t('Your faith routine', 'আপনার ধর্মীয় রুটিন'), t('We set prayer times and daily reading from this. It is never shown to anyone.', 'প্রার্থনার সময় ও দিনের পাঠ সাজানো হবে। এই তথ্য কখনো কাউকে দেখানো হয় না।')),
-          GridView.count(crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 3.2, children: [
-            for (final r in list) ChoiceTile(lx(r['name']), selected: religion == r['code'], onTap: () => setState(() { religion = r['code']; _preview(); })),
+          Tx(t('Choose your faith', 'আপনার বিশ্বাস বেছে নিন'), (ty) => ty.display),
+          Tx(t('Your companion’s dress, colours, routine and daily words all follow your faith.', 'সঙ্গীর পোশাক, রঙ, রুটিন আর প্রতিদিনের বাণী — সব আপনার বিশ্বাস অনুযায়ী সাজবে।'), (ty) => ty.bodyS, color: ds.text2),
+          Row(children: [
+            Expanded(child: card('ISLAM', Faith.islam, t('Prayer · Quran · fasting', 'নামাজ · কুরআন · রোজা'))), gap12,
+            Expanded(child: card('HINDUISM', Faith.sanatan, t('Puja · Gita · aarti', 'পূজা · গীতা · আরতি'))),
           ]),
-          if (religion != null && faithOf(religion) != Faith.general) Box(color: ds.primarySoft, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), child: Row(children: [
-            Icon(LucideIcons.bookOpen, size: 18, color: ds.brand), gap8,
-            Expanded(child: Tx(switch (faithOf(religion)) {
-              Faith.islam => t('5 prayers, dhikr, Quran reading and reminders are ready', '৫ ওয়াক্ত নামাজ, জিকির, কুরআন পাঠ · রিমাইন্ডার প্রস্তুত'),
-              Faith.sanatan => t('Puja, mantra and Gita reading are ready', 'পূজা, মন্ত্র ও গীতা পাঠ প্রস্তুত'),
-              Faith.buddhist => t('Meditation, chanting and Dhammapada are ready', 'ধ্যান, বন্দনা ও ধম্মপদ পাঠ প্রস্তুত'),
-              Faith.christian => t('Prayer and daily Bible reading are ready', 'প্রার্থনা ও প্রতিদিনের বাইবেল পাঠ প্রস্তুত'),
-              _ => '',
-            }, (ty) => ty.bodyS, color: ds.brand)),
+          Row(children: [
+            Expanded(child: card('BUDDHISM', Faith.buddhist, t('Chanting · meditation · sila', 'বন্দনা · ধ্যান · শীল'))), gap12,
+            Expanded(child: card('CHRISTIANITY', Faith.christian, t('Prayer · Bible · grace', 'প্রার্থনা · বাইবেল · গ্রেস'))),
+          ]),
+          Box(child: Column(children: [
+            for (final r in others) InkWell(onTap: () => setState(() { religion = r['code']; _preview(); }), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
+              IconBadge(r['code'] == 'NONE' ? LucideIcons.eyeOff : LucideIcons.sparkles, size: 36), gap12,
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Tx(lx(r['name']), (ty) => ty.titleS),
+                Tx(t('Simple look · general routine', 'সাধারণ লুক · সার্বজনীন রুটিন'), (ty) => ty.caption, color: ds.text2),
+              ])),
+              RadioDot(religion == r['code']),
+            ]))),
           ])),
         ];
-        bottom = [Btn(t('Next', 'পরের ধাপ'), onTap: religion == null ? null : next)];
+        bottom = [Btn(religion == null ? t('Next', 'পরের ধাপ') : t('Continue with ${lx(codes[religion]?['name'] ?? '')}', '${lx(codes[religion]?['name'] ?? '')} দিয়ে এগিয়ে যান'), icon: null, onTap: religion == null ? null : next),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(LucideIcons.lock, size: 12, color: ds.text2), gap4, Tx(t('Used only to shape your routine', 'এই তথ্য শুধু আপনার রুটিন সাজাতে কাজে লাগে'), (ty) => ty.caption, color: ds.text2)])];
       case 3:
         final list = (cfg['professions'] as List?) ?? const [];
         String desc(String? c) => switch (c) {

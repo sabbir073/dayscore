@@ -7,6 +7,7 @@ import '../ui/more.dart' show shareCard;
 import 'tasks.dart';
 import 'cycle.dart';
 import 'meds.dart' show RefillTile;
+import 'faith_home.dart';
 
 // ---- Ticking tasks -------------------------------------------------------------------------------------------------
 
@@ -253,7 +254,20 @@ class _Home extends ConsumerWidget {
       if (ref.on('social.leaderboard')) Pill(t('Leaderboard', 'লিডারবোর্ড'), icon: LucideIcons.trophy, onTap: () => context.push('/leaderboard')),
     ]));
 
-    Future<void> refresh() { ref.reload(['/reengage']); return ref.refresh(getProvider('/home').future); }
+    Future<void> refresh() { ref.reload(['/reengage', '/faith/today']); return ref.refresh(getProvider('/home').future); }
+    // Figma F1B-F4B: people with a faith theme get the faith Home on phones.
+    final faith = ref.watch(lookProvider).faith;
+    if (faith != Faith.general && !wide) {
+      final faithTasks = [for (final x in rawGroups.values.expand((e) => e)) if (x['category'] == 'FAITH' && x['hidden'] != true) (x as Map)];
+      final rest = easy ? [moodPills, ...banners, tasks] : [moodPills, ...banners, tasks, ?circleRow, ?msgCard, areas, ?surveyCard, lessonCard, const AdBanner('HOME_BANNER')];
+      return Scaffold(backgroundColor: ds.canvas, body: RefreshIndicator(onRefresh: refresh, color: ds.primary, edgeOffset: MediaQuery.paddingOf(context).top,
+        child: ListView(padding: EdgeInsets.zero, children: [
+          FaithHomeTop(h: h, score: sc.score, faithTasks: faithTasks),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), child: Column(children: [
+            for (final (i, w) in rest.indexed) ...[if (i > 0) gap16, w],
+          ])),
+        ])));
+    }
     if (easy && !wide) {
       return MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.15)), child: Screen(onRefresh: refresh, top: header, children: [
         scoreCard, moodPills, ...banners, tasks,

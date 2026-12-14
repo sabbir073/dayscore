@@ -233,6 +233,7 @@ export class CoreController {
       this.db.appConfig.findUnique({ where: { key: 'weather' } }),
       this.db.surveyAnswer.count({ where: { userId: uid } }),
     ]);
+    const dhikr = (await this.db.userBadgeContext.findUnique({ where: { userId_code: { userId: uid, code: 'DHIKR' } } }))?.context as any;
     const score = DayService.score(tasks);
     const pending = tasks.filter((t) => t.status === 'PENDING');
     const nextUp = pending.find((t) => (t.time ?? '99:99') >= nowHm) ?? pending[0] ?? null;
@@ -249,6 +250,7 @@ export class CoreController {
       date: today, name: user.nickname || user.name.split(' ')[0], partOfDay: hour < 12 ? 'MORNING' : hour < 17 ? 'AFTERNOON' : hour < 20 ? 'EVENING' : 'NIGHT',
       ...score, closed: summary?.closed ?? false, ...stats, unread,
       weather: weather?.value ?? null, mood: mood?.mood ?? null,
+      water: { glasses, goal }, faith: { done: faithDone, total: faith.length }, dhikrToday: dhikr?.day === today ? dhikr.today ?? 0 : 0,
       week: Array.from({ length: 7 }, (_, i) => { const d = addDays(weekStart, i); return { date: d, score: d <= today ? byDate.get(d)?.score ?? (d === today ? score.score : null) : null, today: d === today }; }),
       nextUp, companion: await this.pickMessage(uid, hour < 17 ? 'MORNING' : 'NIGHT', user.name, score.score, stats.streak, nextUp, profile.religionCode),
       groups,

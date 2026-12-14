@@ -23,6 +23,7 @@ export '../core/i18n.dart';
 export '../core/state.dart';
 export '../core/theme.dart';
 export 'ds.dart';
+export 'faith_art.dart';
 
 // ---- Icons ---------------------------------------------------------------------------------------------------------
 
