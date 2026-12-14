@@ -191,7 +191,7 @@ class _LibraryState extends ConsumerState<LearningLibraryScreen> {
         final guides = items.where((x) => (x['steps'] as List?)?.isNotEmpty == true).toList();
         final duas = items.where((x) => x['type'] == 'DUA').toList();
         final islam = items.any((x) => x['religionCode'] == 'ISLAM') && ref.on('faith.quran.reader');
-        final articles = ref.on('faith.articles') ? (ref.watch(getProvider('/faith/articles')).value as List?)?.cast<Map>() ?? const <Map>[] : const <Map>[];
+        final articles = ref.on('faith.learn') ? (ref.watch(getProvider('/faith/articles')).value as List?)?.cast<Map>() ?? const <Map>[] : const <Map>[];
         final surahs = islam ? ref.watch(qSurahsProvider).value : null;
         final shortSurahs = surahs?.cast<Map>().where((s) => (s['number'] as int) >= 85).toList() ?? const <Map>[];
         final heard = ref.read(prefsProvider).getStringList('quran.heardShort') ?? const <String>[];

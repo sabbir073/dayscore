@@ -48,6 +48,7 @@ export class CoreController {
     if (Object.keys(p).length) await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p }, update: p });
     // K.2: a new wake, sleep, work or meal time moves today's plan at once.
     if (ANCHOR_FIELDS.some((k) => k in p)) await this.replan(uid);
+    if (p.settings || p.religionCode) this.features.forget(uid);
     return this.me(uid);
   }
 

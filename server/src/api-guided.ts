@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, NotFoundException, Param, P
 import { AuthUser, KidOk, Me, Uid, addDays, dstr, need, toDate } from './common';
 import { Videos } from './api-media';
 import { Feature } from './features';
+import { keepFitting, whoOf } from './eligibility';
 import { DayService } from './days';
 import { Db } from './db';
 import { P2, fill } from './p2';
@@ -19,11 +20,12 @@ export class GuidedController {
   constructor(private db: Db, private days: DayService, private p2: P2, private journey: Journey, private cycle: Cycle, private videos: Videos) {}
 
   // ---- Library (Part 4, 13.1) ---------------------------------------------------------------------------------------------
-  @Feature('programs.player') @Get('activities') activities(@Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
-    return this.db.activityItem.findMany({
+  @Feature('programs.player') @Get('activities') async activities(@Uid() uid: string, @Query('kind') kind?: string, @Query('area') area?: string, @Query('q') q?: string) {
+    const rows = await this.db.activityItem.findMany({
       where: { status: 'PUBLISHED', ...(kind ? { kind } : {}), ...(area ? { bodyAreas: { has: area } } : {}), ...(q ? { OR: [{ slug: { contains: q.toLowerCase() } }, { name: { path: ['en'], string_contains: q } }, { name: { path: ['bn'], string_contains: q } }] } : {}) },
       orderBy: [{ kind: 'asc' }, { difficulty: 'asc' }], take: 300,
     });
+    return keepFitting(await whoOf(this.db, uid), rows, (a) => `${a.slug} ${JSON.stringify(a.name)}`);
   }
   @Feature('programs.player') @Get('activities/:slug') async activity(@Param('slug') slug: string) {
     const a = await this.db.activityItem.findUnique({ where: { slug } });
@@ -32,7 +34,7 @@ export class GuidedController {
   }
 
   @Feature('programs.player') @Get('routines') async routines(@Uid() uid: string, @Query('type') type?: string, @Query('religion') religion?: string) {
-    const rows = await this.db.guidedRoutine.findMany({ where: { status: 'PUBLISHED', ...(type ? { type } : {}), ...(religion ? { religionCode: religion } : {}) }, include: { steps: { select: { itemSlug: true } } }, orderBy: { sortOrder: 'asc' } });
+    const rows = keepFitting(await whoOf(this.db, uid), await this.db.guidedRoutine.findMany({ where: { status: 'PUBLISHED', ...(type ? { type } : {}), ...(religion ? { religionCode: religion } : {}) }, include: { steps: { select: { itemSlug: true } } }, orderBy: { sortOrder: 'asc' } }), (r) => `${r.slug} ${JSON.stringify(r.title)}`);
     const { set } = await this.p2.conditions(uid);
     const items = new Map((await this.db.activityItem.findMany({ select: { slug: true, contraindications: true } })).map((i) => [i.slug, i.contraindications]));
     return rows.map(({ steps, ...r }) => {

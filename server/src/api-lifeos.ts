@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { L, Uid, addDays, dow, DOW, dstr, need, pick, toDate } from './common';
 import { Feature } from './features';
+import { keepFitting, whoOf } from './eligibility';
 import { fromTemplate } from './anchors';
 import { Integrations } from './integrations';
 import { DayService } from './days';
@@ -83,7 +84,10 @@ export class LifeOsController {
     return { recommended: best.slice(0, 2), templates: await this.db.routineTemplate.findMany({ where: { id: { in: best.slice(0, 2) } } }) };
   }
 
-  @Feature('mind.articles') @Get('articles') articles(@Query('area') area?: string) { return this.db.selfCareArticle.findMany({ where: { status: 'PUBLISHED', ...(area ? { area } : {}) }, orderBy: { sortOrder: 'asc' } }); }
+  @Feature('mind.articles') @Get('articles') async articles(@Uid() uid: string, @Query('area') area?: string) {
+    const rows = await this.db.selfCareArticle.findMany({ where: { status: 'PUBLISHED', ...(area ? { area } : {}) }, orderBy: { sortOrder: 'asc' } });
+    return keepFitting(await whoOf(this.db, uid), rows, (a) => JSON.stringify(a.title));
+  }
   @Feature('mind.articles') @Get('articles/:id') async article(@Param('id') id: string) { const a = await this.db.selfCareArticle.findUnique({ where: { id } }); if (!a) throw new NotFoundException('Not found'); return a; }
 
   @Feature('mind.quotes') @Get('motivation') async motivation(@Uid() uid: string) {
@@ -312,7 +316,9 @@ export class LifeOsController {
       this.db.foodItem.findMany({ select: { id: true, name: true, synonyms: true } }), this.db.guidedRoutine.findMany({ where: { status: 'PUBLISHED' }, select: { id: true, slug: true, title: true } }),
       this.db.dua.findMany({ select: { id: true, title: true, situation: true } }), this.db.selfCareArticle.findMany({ select: { id: true, title: true } }),
     ]);
-    const g = (kind: string, rows: any[], title: (r: any) => unknown, link: (r: any) => string) => ({ kind, items: rows.slice(0, 5).map((r) => ({ id: r.id ?? r.slug, title: title(r), link: link(r) })) });
+    // K.4: search never shows another sex's or life stage's items.
+    const who = await whoOf(this.db, uid);
+    const g = (kind: string, all: any[], title: (r: any) => unknown, link: (r: any) => string, rows = keepFitting(who, all, (r) => `${r.slug ?? ''} ${JSON.stringify(title(r))}`)) => ({ kind, items: rows.slice(0, 5).map((r) => ({ id: r.id ?? r.slug, title: title(r), link: link(r) })) });
     return { q: s, groups: [
       g('TASK', tasks.filter((r) => hit(r.title)), (r) => r.title, () => '/home'), g('NOTE', notes, (r) => r.title, () => '/notes'), g('TODO', todos, (r) => r.title, () => '/todos'),
       g('PERSON', people, (r) => r.name, () => '/people'), g('FOOD', foods.filter((r) => hit(r.name, r.id, r.synonyms.join(' '))), (r) => r.name, (r) => `/food/item/${r.id}`),

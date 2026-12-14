@@ -1,3 +1,4 @@
+import { FeatureExempt } from './features';
 /**
  * Phase 4 Part 5: QA & Verify center for the owner and testers. Requirements board (from docs/gap.json) with marks and
  * comments, time travel and day simulation on test accounts only, run jobs now, test premium, build and content status,
@@ -20,6 +21,7 @@ const TEST_DOMAIN = '@test.dayscore.app';
 const dataFile = (...p: string[]) => join(process.cwd(), 'data', ...p);
 const readJson = (f: string, fb: any) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return fb; } };
 
+@FeatureExempt('admin')
 @Roles(...ADMIN_ROLES, 'QA_TESTER')
 @Controller('admin/qa')
 export class QaAdminController {
@@ -248,6 +250,7 @@ export async function coverage(db: any) {
   return { kinds: [...kinds.values()].sort((a, b) => a.kind.localeCompare(b.kind)), missing, bareSteps: bare, steps: steps.length };
 }
 
+@FeatureExempt('admin')
 @Roles(...ADMIN_ROLES)
 @Controller('admin/activities')
 export class CoverageAdminController {

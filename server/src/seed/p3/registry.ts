@@ -223,14 +223,16 @@ const ROWS: Row[] = [
   ['social.circles.log', 'Circle log', 'সার্কেল লগ', 'Activity log of a circle.', P2],
   ['social.buddy', 'Buddy', 'সঙ্গী বন্ধু', 'One accountability buddy.', P2],
   ['social.friendExamples', 'Friend examples', 'বন্ধুদের উদাহরণ', 'What friends are doing.', P2],
-  ['community', 'Community', 'কমিউনিটি', 'Posts for friends and circles, likes, comments and 1:1 chat (redesign 49–55). Never public.', { on: true }],
+  ['community', 'Community', 'কমিউনিটি', 'Posts for friends and circles, likes, comments and 1:1 chat (redesign 49–55). Never public.', { on: true, parent: 'social' }],
   ['community.feed', 'Community feed', 'কমিউনিটি ফিড', 'Posts seen only by friends or one circle; pages of 20.', { on: true }],
   ['community.popular', 'Popular tab', 'জনপ্রিয় ট্যাব', 'Most-liked posts inside the user\'s own circles and friends.', { on: true }],
-  ['tours', 'Group tours', 'গ্রুপ ট্যুর', 'Tour planner, map, roadmap and team trips (redesign 77–86).', { on: true }],
+  ['tours', 'Group tours', 'গ্রুপ ট্যুর', 'Tour planner, map, roadmap and team trips (redesign 77–86).', { on: true, parent: 'home' }],
   ['tours.ai', 'AI tour planner', 'এআই ট্যুর প্ল্যানার', 'Plan options from the place catalog; AI writes the reply when a key is set.', { on: true }],
   ['tours.fund', 'Tour fund', 'ট্যুর ফান্ড', 'Members pay the leader directly; the app only records and confirms. No card data.', { on: true }],
   ['tours.split', 'Tour split', 'খরচ ভাগ', 'Shared expenses and who owes whom.', { on: true }],
   ['tours.memories', 'Tour memories', 'ট্যুরের স্মৃতি', 'Albums of finished tours.', { on: true }],
+  ['faith.learn', 'Faith learning', 'ধর্ম শেখা', 'Daily lesson, learning library and faith articles (Figma 22-26).', { on: true }],
+  ['faith.hadith', 'Hadith', 'হাদিস', 'Hadith of the day and the hadith list.', { on: true }],
   ['community.chat', '1:1 chat', 'ব্যক্তিগত চ্যাট', 'Direct messages between accepted friends.', { on: true }],
   ['social.leaderboard', 'Leaderboards', 'লিডারবোর্ড', 'Friends, country and global boards.', { ...P2, legacy: 'leaderboard', deps: ['social.friends'] }],
   ['social.leaderboard.friends', 'Friends board', 'বন্ধুদের বোর্ড', 'Board of friends.', P2],
@@ -325,7 +327,7 @@ export const registry: RegistryRow[] = [
   })),
   ...ROWS.map(([key, en, bn, d, o = {}]) => {
     const parts = key.split('.');
-    const parent = o.parent ?? (parts.length === 2 ? `area.${parts[0]}` : parts.slice(0, -1).join('.'));
+    const parent = o.parent ?? (parts.length === 2 && AREAS.some(([a]) => a === parts[0]) ? `area.${parts[0]}` : parts.slice(0, -1).join('.'));
     return {
       key, parentKey: keyOf(parent), level: (parts.length === 2 ? 'MODULE' : 'FEATURE') as 'MODULE' | 'FEATURE', nameEn: en, nameBn: bn, description: d,
       phase: o.phase ?? 1, state: (o.on === false ? 'OFF' : 'ON') as 'ON' | 'OFF', tier: o.tier ?? 'ALL', isCore: !!o.core, requiresTwoPersonApproval: !!o.core,

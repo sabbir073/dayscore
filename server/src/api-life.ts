@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Get, NotFoundException, Param, P
 import type { Response } from 'express';
 import { L, Uid, addDays, dstr, l, need, pick, toDate } from './common';
 import { Feature } from './features';
+import { keepFitting, whoOf } from './eligibility';
 import { DayService } from './days';
 import { Db } from './db';
 import { Ai } from './ai';
@@ -21,7 +22,9 @@ export class LifeController {
     ]);
     const { today } = await this.days.ctx(uid);
     const by = new Map(mine.map((m) => [m.programId, m]));
-    return rows.map((p) => ({ ...p, enrollment: by.has(p.id) ? this.progress(by.get(p.id)!, p.durationDays, today) : null }));
+    // K.4: programs for another sex or life stage are not sent.
+    const fit = keepFitting(await whoOf(this.db, uid), rows, (p) => `${p.id} ${JSON.stringify(p.title)}`, (p: any) => (p.audience === 'WOMEN' ? { sex: 'FEMALE', optIn: true } : p.audience === 'MEN' ? { sex: 'MALE', optIn: true } : null));
+    return fit.map((p) => ({ ...p, enrollment: by.has(p.id) ? this.progress(by.get(p.id)!, p.durationDays, today) : null }));
   }
   private progress(e: { id: string; startDate: Date; status: string; minutes: number; days: unknown; time: string }, duration: number, today: string) {
     const day = Math.min(duration, Math.max(1, Math.round((toDate(today).getTime() - e.startDate.getTime()) / 86_400_000) + 1));

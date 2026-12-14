@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { ADMIN_ROLES, L, Public, Roles, Uid } from './common';
-import { Feature } from './features';
+import { Feature, FeatureExempt } from './features';
 import { Db } from './db';
 
 const TYPES = ['INVITE', 'CIRCLE', 'SCORE', 'STREAK', 'WEEKLY', 'BOARD', 'BADGE', 'MILESTONE'];
@@ -174,6 +174,7 @@ ${o.code ? `<rect x="850" y="494" width="250" height="60" rx="16" fill="${t.acce
 }
 
 /** 21.23: share funnel per card type and headline variant (A/B). */
+@FeatureExempt('admin')
 @Roles(...ADMIN_ROLES)
 @Controller('admin/share')
 export class ShareAdminController {

@@ -17,7 +17,7 @@ export class P4Controller {
   constructor(private db: Db, private days: DayService) {}
 
   // ---- 11.3 one-tap "why" on every task --------------------------------------------------------------------------------------
-  @Get('tasks/:id/why') async why(@Uid() uid: string, @Param('id') id: string) {
+  @Feature('core.today') @Get('tasks/:id/why') async why(@Uid() uid: string, @Param('id') id: string) {
     const t = await this.db.userTask.findFirst({ where: { id, userId: uid } });
     if (!t) throw new NotFoundException('Task not found');
     const lines: { kind: string; text: L }[] = [];
@@ -46,7 +46,7 @@ export class P4Controller {
 
   // ---- 4.15 sick check before exercise or recovery routines --------------------------------------------------------------------
   /** Fever, pain or dizziness means rest today: exercise tasks freeze (no score lost). Chest pain or breathlessness means see a doctor now. */
-  @Post('health/sick-check') async sickCheck(@Uid() uid: string, @Body() b: { fever?: boolean; pain?: boolean; dizzy?: boolean; chest?: boolean; breath?: boolean }) {
+  @Feature('health.sickMode') @Post('health/sick-check') async sickCheck(@Uid() uid: string, @Body() b: { fever?: boolean; pain?: boolean; dizzy?: boolean; chest?: boolean; breath?: boolean }) {
     const urgent = !!(b.chest || b.breath);
     const rest = urgent || !!(b.fever || b.pain || b.dizzy);
     if (rest) await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, sick: true, sickSince: new Date() }, update: { sick: true, sickSince: new Date() } });
@@ -81,18 +81,18 @@ export class P4Controller {
     const rows = await this.db.selfCareArticle.findMany({ where: { area: 'ISLAM', status: { in: ['PUBLISHED', 'REVIEW'] } }, orderBy: { sortOrder: 'asc' } });
     return rows.map((a) => ({ ...a, pendingReview: a.status !== 'PUBLISHED' }));
   }
-  @Get('routines/:slug/check') async check(@Param('slug') slug: string) {
+  @Feature('programs.player') @Get('routines/:slug/check') async check(@Param('slug') slug: string) {
     const all = await cfg(this.db, 'learnChecks');
     return (all[slug] ?? []).map((q: any, i: number) => ({ i, q: q.q, options: q.options }));
   }
-  @Post('routines/:slug/check') async answer(@Param('slug') slug: string, @Body() b: { answers: number[] }) {
+  @Feature('programs.player') @Post('routines/:slug/check') async answer(@Param('slug') slug: string, @Body() b: { answers: number[] }) {
     const qs = (await cfg(this.db, 'learnChecks'))[slug] ?? [];
     const res = qs.map((q: any, i: number) => ({ i, ok: b.answers?.[i] === q.answer, answer: q.answer }));
     return { correct: res.filter((r: any) => r.ok).length, of: qs.length, results: res };
   }
 
   // ---- 7.1 + 7.2 prayer alerts and extra prayers ------------------------------------------------------------------------------
-  @Get('me/prayer-alerts') async alerts(@Uid() uid: string) {
+  @Feature('faith.adhan') @Get('me/prayer-alerts') async alerts(@Uid() uid: string) {
     const [u, c] = await Promise.all([this.db.user.findUniqueOrThrow({ where: { id: uid }, select: { prayerAlerts: true } }), cfg(this.db, 'prayerAlerts')]);
     const mine = (u.prayerAlerts ?? {}) as any;
     const tasks = await this.db.userTask.findMany({ where: { userId: uid, templateId: { in: Object.values(EXTRA) }, active: true }, select: { templateId: true } });
@@ -103,7 +103,7 @@ export class P4Controller {
       sounds: c.sounds ?? [], modes: c.modes ?? ['SOUND', 'VIBRATE', 'SILENT'], offsets: c.offsets ?? [0], adhanAnswer: mine.adhanAnswer ?? true,
     };
   }
-  @Put('me/prayer-alerts') async setAlerts(@Uid() uid: string, @Body() b: { prayers?: Record<string, { mode?: string; sound?: string; offset?: number }>; extra?: Record<string, boolean>; adhanAnswer?: boolean }) {
+  @Feature('faith.adhan') @Put('me/prayer-alerts') async setAlerts(@Uid() uid: string, @Body() b: { prayers?: Record<string, { mode?: string; sound?: string; offset?: number }>; extra?: Record<string, boolean>; adhanAnswer?: boolean }) {
     const u = await this.db.user.findUniqueOrThrow({ where: { id: uid }, select: { prayerAlerts: true } });
     const next = { ...((u.prayerAlerts ?? {}) as any) };
     for (const p of PRAYERS) {
@@ -182,7 +182,7 @@ export class P4Controller {
   }
 
   // ---- 2.31 friend examples: the person can switch them off; after two dismissals they go anonymous for 14 days ----------------
-  @Post('me/examples/dismiss') async dismiss(@Uid() uid: string) {
+  @Feature('core.today') @Post('me/examples/dismiss') async dismiss(@Uid() uid: string) {
     const u = await this.db.user.update({ where: { id: uid }, data: { exampleDismissals: { increment: 1 } } });
     if (u.exampleDismissals >= 2) await this.db.user.update({ where: { id: uid }, data: { exampleAnonUntil: new Date(Date.now() + 14 * 86_400_000), exampleDismissals: 0 } });
     return { ok: true };
