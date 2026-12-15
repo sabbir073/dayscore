@@ -46,6 +46,7 @@ import '../screens/chart.dart';
 import '../screens/medphoto.dart';
 import '../screens/care.dart';
 import '../screens/pregnancy.dart';
+import '../screens/stories.dart';
 import '../screens/gymplan.dart';
 import '../screens/life2.dart';
 import '../screens/review.dart';
@@ -337,6 +338,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/focus', (s) => FocusScreen(label: q(s, 'label'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25, kind: q(s, 'kind') ?? 'STUDY')),
       full('/sleep', (_) => const SleepScreen()),
       full('/sick', (_) => const SickScreen()),
+      full('/stories', (_) => const StoriesScreen()),
+      full('/stories/:id', (s) => StoryScreen(s.pathParameters['id']!)),
       full('/pregnancy', (_) => const PregnancyScreen()),
       full('/pregnancy/kicks', (_) => const KickScreen()),
       full('/pregnancy/contractions', (_) => const ContractionScreen()),

@@ -57,6 +57,8 @@ const ROWS: Row[] = [
   ['health.medLabel', 'Medicine label notes', 'ওষুধের লেবেল তথ্য', 'Warnings and pregnancy notes from the public openFDA drug label, shown with "ask your doctor or pharmacist".', { on: true, deps: ['health.medicines'] }],
   ['fitness.gymPlan', 'Gym program', 'জিম প্রোগ্রাম', 'Gym program by days, goal and equipment, with the set-by-set session screen (M48).', { on: true }],
   ['ai.distress', 'Distress safety card', 'সংকটে নিরাপত্তা কার্ড', 'Words of self-harm in chat open the safety card and stop coaching (M48).', { on: true }],
+  ['faith.stories', 'Stories of good people', 'ভালো মানুষের গল্প', 'Short reviewed stories from each faith and from history, with one lesson and a small action for today (M52).', { on: true }],
+  ['faith.wisdom', 'Wisdom cards', 'প্রজ্ঞার কথা', 'One saying for today\'s situation (missed items, recovery, exams, sickness, pregnancy), with its reference; can be shared as a card.', { on: true }],
   ['pregnancy', 'Pregnancy and after birth', 'গর্ভকাল ও প্রসবের পর', 'Week-by-week pregnancy home, daily tasks, logs, danger signs, then the first year after birth (M50). Only shown to a pregnant or postpartum woman.', { on: true, deps: ['health.profile'] }],
   ['pregnancy.kicks', 'Kick counter', 'নড়াচড়া গোনা', 'Daily count of the baby\'s movements from week 28.', { on: true, deps: ['pregnancy'] }],
   ['pregnancy.contractions', 'Contraction timer', 'ব্যথার টাইমার', 'Times contractions and says when to go to the facility.', { on: true, deps: ['pregnancy'] }],

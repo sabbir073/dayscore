@@ -9,13 +9,19 @@ import 'finance.dart' show askText;
 import 'life.dart' show today;
 
 /// All the app's modules in one list (Figma 69 "My modules").
+/// M52 H.5: routes that are not relevant to this person yet (no medicines, no trip, no children...).
+Set<String> quietRoutes(WidgetRef ref) {
+  final v = ref.watch(getProvider('/me/needs')).value;
+  return v is Map ? {for (final x in (v['quiet'] as List? ?? const [])) '$x'} : const {};
+}
+
 List<(IconData, String, String)> moduleRows() {
   return [
       (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.link, t('My parents', 'আব্বু-আম্মু'), '/teen'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
       (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
       (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
       (LucideIcons.medal, t('Badges', 'ব্যাজ'), '/badges'), (LucideIcons.chartLine, t('Progress', 'অগ্রগতি'), '/progress'), (LucideIcons.sparkle, t('Motivation and coach', 'অনুপ্রেরণা ও কোচ'), '/me/coach'),
-      (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.baby, t('Pregnancy', 'গর্ভকাল'), '/pregnancy'), (LucideIcons.layoutGrid, t('Life areas and Easy Mode', 'জীবনের দিক ও সহজ মোড'), '/areas'),
+      (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.baby, t('Pregnancy', 'গর্ভকাল'), '/pregnancy'), (LucideIcons.bookHeart, t('Stories of good people', 'ভালো মানুষের গল্প'), '/stories'), (LucideIcons.layoutGrid, t('Life areas and Easy Mode', 'জীবনের দিক ও সহজ মোড'), '/areas'),
       (LucideIcons.heartHandshake, t('My people', 'আমার মানুষেরা'), '/people'), (LucideIcons.luggage, t('Trips', 'ভ্রমণ'), '/trips'), (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
       (LucideIcons.house, t('Home chores', 'ঘরের কাজ'), '/chores'), (LucideIcons.sunrise, t('Daily routines', 'দৈনিক রুটিন'), '/routine-templates'), (LucideIcons.bookOpen, t('Read and learn', 'পড়ুন ও শিখুন'), '/articles'),
       (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),
@@ -37,7 +43,8 @@ class MeScreen extends ConsumerWidget {
     final city = '${a.user?['profile']?['city'] ?? ''}';
     final since = DateTime.tryParse('${a.user?['createdAt']}');
     final daysWith = since == null ? null : DateTime.now().difference(since).inDays + 1;
-    final mods = moduleRows().where((r) => ref.routeShown(r.$3)).length;
+    final quiet = quietRoutes(ref);
+    final mods = moduleRows().where((r) => ref.routeShown(r.$3) && !quiet.contains(r.$3)).length;
     final name = '${a.user?['name'] ?? ''}';
     Widget num(String v, String l) => Expanded(child: Box(pad: const EdgeInsets.symmetric(vertical: 16, horizontal: 8), child: Column(children: [
           Tx(v, (ty) => ty.titleL, color: ds.brand), Tx(l, (ty) => ty.caption, color: ds.text2, max: 1, align: TextAlign.center),
@@ -91,7 +98,9 @@ class ModulesScreen extends ConsumerWidget {
   const ModulesScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => Screen(back: true, title: t('My modules', 'আমার মডিউল'), children: [
-        Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, onTap: () => context.push(r.$3))]),
+        Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3) && !quietRoutes(ref).contains(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, onTap: () => context.push(r.$3))]),
+        // M52 H.5: modules the person has no use for yet wait here, so a first trip or a first medicine can still be added.
+        if (moduleRows().any((r) => ref.routeShown(r.$3) && quietRoutes(ref).contains(r.$3))) Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3) && quietRoutes(ref).contains(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, dim: true, onTap: () => context.push(r.$3))], title: t('More, when you need it', 'আরও, যখন দরকার হবে')),
       ]);
 }
 

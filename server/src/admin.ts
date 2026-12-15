@@ -79,6 +79,9 @@ export const CONTENT: Record<string, Content> = {
   // M54: health companion content (M48, M49)
   'care-guides': { model: 'careGuide', id: 'id', order: { order: 'asc' } },
   'generic-info': { model: 'genericInfo', id: 'key', order: { name: 'asc' } },
+  // M52: stories and wisdom; faith rows need a reference and record who published them
+  'faith-stories': { model: 'faithStory', id: 'id', order: { sortOrder: 'asc' } },
+  'wisdom-cards': { model: 'wisdomCard', id: 'id', order: { sortOrder: 'asc' } },
   'pregnancy-weeks': { model: 'pregnancyWeek', id: 'week', num: true, order: { week: 'asc' } },
   'pregnancy-content': { model: 'pregnancyContent', id: 'id', order: { order: 'asc' } },
 };
@@ -208,10 +211,10 @@ export class AdminController {
   }
   /** Faith texts must name their source; publishing records who approved the text. */
   private checkFaith(c: Content, data: Record<string, any>, me: AuthUser, before?: Record<string, any>) {
-    if (c.model !== 'faithContent') return;
+    if (!['faithContent', 'faithStory', 'wisdomCard'].includes(c.model)) return;
     const reference = data.reference ?? before?.reference;
     if (!reference || !String(reference).trim()) throw new BadRequestException('A reference is required for faith content');
-    if (data.status === 'PUBLISHED' && before?.status !== 'PUBLISHED') data.reviewedById = me.id;
+    if (data.status === 'PUBLISHED' && before?.status !== 'PUBLISHED') { data.reviewedById = me.id; if (c.model !== 'faithContent') data.reviewedAt = new Date(); }
   }
 
   @Get('c/:name') list(@Param('name') name: string, @Query() q: Record<string, string>) {

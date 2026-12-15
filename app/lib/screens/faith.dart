@@ -198,7 +198,7 @@ class _FaithHubState extends ConsumerState<FaithHub> {
         (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'),
         (LucideIcons.scrollText, t('Hadith', 'হাদিস'), '/hadith'), (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas')],
       (LucideIcons.circleDot, words.tool, '/dhikr'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'), (LucideIcons.lightbulb, t('Learning library', 'শেখার লাইব্রেরি'), '/faith/learn'),
-      (LucideIcons.bookOpen, t('Today’s message', 'আজকের বাণী'), '/verse'), (LucideIcons.notebookPen, t('Daily lesson', 'দিনের পাঠ'), '/faith/lesson/today'),
+      if (ref.routeShown('/stories')) (LucideIcons.bookHeart, t('Good people', 'ভালো মানুষ'), '/stories'), (LucideIcons.bookOpen, t('Today’s message', 'আজকের বাণী'), '/verse'), (LucideIcons.notebookPen, t('Daily lesson', 'দিনের পাঠ'), '/faith/lesson/today'),
       if (islam && ref.on('faith.quran.audio')) (LucideIcons.headphones, t('Listen', 'শুনুন'), '/quran/listen/1'),
       if (islam && ref.routeShown('/hajj-umrah')) (LucideIcons.mapPin, t('Hajj & Umrah', 'হজ ও উমরাহ'), '/hajj-umrah'), if (islam && ref.routeShown('/qada')) (LucideIcons.history, t('Qada prayers', 'কাজা নামাজ'), '/qada'),
       if (guides.isNotEmpty) (LucideIcons.graduationCap, lx(guides.first['title']), '/guide/${guides.first['id']}'), (LucideIcons.leaf, t('Reflection', 'ভাবনা'), '/reflection'),

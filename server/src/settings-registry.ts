@@ -13,7 +13,7 @@ export type Setting = { key: string; page: string; label: string; note: string; 
 export const HOME_LAYOUT = {
   sections: [
     { key: 'score', on: true }, { key: 'now', on: true }, { key: 'mood', on: true }, { key: 'banners', on: true }, { key: 'daylist', on: true },
-    { key: 'circles', on: true }, { key: 'companion', on: true }, { key: 'tiles', on: true }, { key: 'survey', on: true }, { key: 'lesson', on: true },
+    { key: 'circles', on: true }, { key: 'companion', on: true }, { key: 'tiles', on: true }, { key: 'survey', on: true }, { key: 'lesson', on: true }, { key: 'story', on: true }, { key: 'wisdom', on: true },
   ],
   tabs: {
     home: { bn: 'হোম', en: 'Home' }, plan: { bn: 'প্ল্যান', en: 'Plan' }, companion: { bn: 'সঙ্গী', en: 'Companion' },

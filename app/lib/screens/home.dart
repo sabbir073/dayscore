@@ -6,6 +6,7 @@ import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'lifeq.dart' show LifePlanBanner;
 import 'pregnancy.dart' show PregnancyHomeCard;
+import 'stories.dart' show StoryHomeCard, WisdomCardTile;
 import 'loop.dart';
 import '../ui/more.dart' show shareCard;
 import 'tasks.dart';
@@ -246,6 +247,11 @@ class _Home extends ConsumerWidget {
         const Icon(LucideIcons.thermometer, color: Ds.info), gap12,
         Expanded(child: Tx(t('Feeling unwell: exercise is paused and today is gentle. Get well soon.', 'শরীর খারাপ: ব্যায়াম বন্ধ, আজকের দিন হালকা। দ্রুত সুস্থ হোন।'), (ty) => ty.bodyM)),
       ])),
+      if (h['trip'] != null && ref.routeShown('/trips')) Box(color: ds.infoSoft, shadow: false, onTap: () => context.push('/trips/${h['trip']['id']}'), child: Row(children: [
+        const Icon(LucideIcons.luggage, color: Ds.info), gap12,
+        Expanded(child: Tx(t('On the trip to ${h['trip']['destination']} · day ${h['trip']['day']} of ${h['trip']['days']}. Exercise rests and prayer times follow the place.', '${h['trip']['destination']} ভ্রমণে · দিন ${n(h['trip']['day'])}/${n(h['trip']['days'])}। ব্যায়াম বিশ্রামে, নামাজের সময় ওই জায়গা অনুযায়ী।'), (ty) => ty.label, max: 3)),
+        const Icon(LucideIcons.chevronRight, size: 18),
+      ])),
       if (h['recoveryUntil'] != null) Box(color: ds.successSoft, shadow: false, onTap: () => context.push('/me/coach'), child: Row(children: [
         const Icon(LucideIcons.leaf, color: Ds.success), gap12,
         Expanded(child: Tx(t('Recovery mode until ${shortDate(parseDay(h['recoveryUntil'])!)}: just your top 3 tasks count.', '${shortDate(parseDay(h['recoveryUntil'])!)} পর্যন্ত রিকভারি মোড: শুধু সেরা ৩টি কাজ গোনা হবে।'), (ty) => ty.bodyM)),
@@ -271,7 +277,7 @@ class _Home extends ConsumerWidget {
     // M54 (L.2): admin orders and hides the Home sections in App controls -> Home layout (AppConfig home.layout).
     final parts = <String, List<Widget>>{
       'score': [scoreCard], 'now': [const NowStack()], 'mood': [moodPills], 'banners': banners, 'daylist': [tasks], 'circles': [?circleRow], 'companion': [?msgCard],
-      'tiles': [areas], 'survey': [?surveyCard], 'lesson': [lessonCard],
+      'tiles': [areas], 'survey': [?surveyCard], 'lesson': [lessonCard], 'story': [const StoryHomeCard()], 'wisdom': [const WisdomCardTile()],
     };
     final layout = [for (final s in ((ref.watch(configProvider).value?['home.layout']?['sections'] ?? const []) as List)) if (s is Map && parts.containsKey(s['key'])) s];
     final order = [for (final s in layout) if (s['on'] != false) s['key'] as String, for (final k in parts.keys) if (!layout.any((s) => s['key'] == k)) k];
@@ -280,7 +286,7 @@ class _Home extends ConsumerWidget {
     final faith = ref.watch(lookProvider).faith;
     if (faith != Faith.general && !wide) {
       final faithTasks = [for (final x in rawGroups.values.expand((e) => e)) if (x['category'] == 'FAITH' && x['hidden'] != true) (x as Map)];
-      final rest = easy ? laid(skip: const {'score', 'now', 'circles', 'companion', 'tiles', 'survey', 'lesson'}) : [...laid(skip: const {'score', 'now'}), const AdBanner('HOME_BANNER')];
+      final rest = easy ? laid(skip: const {'score', 'now', 'circles', 'companion', 'tiles', 'survey', 'lesson', 'wisdom'}) : [...laid(skip: const {'score', 'now'}), const AdBanner('HOME_BANNER')];
       return Scaffold(backgroundColor: ds.canvas, body: RefreshIndicator(onRefresh: refresh, color: ds.primary, edgeOffset: MediaQuery.paddingOf(context).top,
         child: ListView(padding: EdgeInsets.zero, children: [
           FaithHomeTop(h: h, score: sc.score, faithTasks: faithTasks),

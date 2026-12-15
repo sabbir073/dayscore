@@ -3,6 +3,7 @@
  * "আজ সময়মতো হয়নি"), the 48-hour reminder plan the phone schedules locally, done / late / skip / move, the motivation
  * room, the night check-in that changes tomorrow, and level-up offers. Rules live in loop.ts.
  */
+import { tripFor } from './travel';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Ai } from './ai';
 import { SickService } from './api-sick';
@@ -46,7 +47,8 @@ export class LoopController {
       this.db.onboardingAnswer.findUnique({ where: { userId_key: { userId: uid, key: 'medicines' } } }),
     ]);
     const s = (prof?.settings ?? {}) as any;
-    const pt = prayerTimes(date, { method: s.prayerMethod, madhab: s.madhab, lat: s.lat, lng: s.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
+    const trip = await tripFor(this.db, uid, date);
+    const pt = prayerTimes(date, { method: s.prayerMethod, madhab: s.madhab, lat: trip?.lat ?? s.lat, lng: trip?.lng ?? s.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
     const food = new Map(((meds?.value ?? []) as any[]).map((m) => [`med:${m.id}`, m.food ?? null]));
     // M49: each picked time of a medicine is its own item; "before food" gets the earlier warning and the meal as its deadline.
     for (const m of await this.db.medicineStock.findMany({ where: { userId: uid, active: true }, select: { id: true, schedule: true } }))

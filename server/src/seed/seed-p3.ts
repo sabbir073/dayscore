@@ -22,6 +22,7 @@ import { pilgrimageChecklist, pilgrimageDuas, pilgrimageRites, pilgrimageSources
  */
 export const BUILT: string[] = [
   'popups',
+  'faith.stories', 'faith.wisdom',
   'pregnancy', 'pregnancy.kicks', 'pregnancy.contractions', 'pregnancy.visits', 'pregnancy.plan', 'pregnancy.labour', 'pregnancy.family', 'pregnancy.baby',
   'area.platform', 'area.progression', 'growth.experiments',
   // M37 guided player v3 and progression journey

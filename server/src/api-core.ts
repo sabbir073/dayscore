@@ -1,3 +1,4 @@
+import { tripFor } from './travel';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, DATE_RE, L, Me, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
 import { Feature, Features } from './features';
@@ -340,6 +341,8 @@ export class CoreController {
       ramadan: ramadan ? { day: Math.round((toDate(today).getTime() - ramadan.date.getTime()) / 86_400_000) + 1 } : null,
       recoveryUntil: user.recoveryUntil && dstr(user.recoveryUntil) >= today ? dstr(user.recoveryUntil) : null,
       safety: decision?.safetyLevel ?? null, sick: hp?.sick ?? false,
+      // M52 H.4: the trip day, for the travel-mode banner on Home.
+      trip: await tripFor(this.db, uid, today).then((t) => (t ? { id: t.id, title: t.title, destination: t.destination, day: t.day, days: t.days } : null)),
     };
   }
 

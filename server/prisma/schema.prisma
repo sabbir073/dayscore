@@ -3652,3 +3652,52 @@ model PregnancyContent {
 
   @@index([kind, order])
 }
+
+// M52 (Master Part H.3): stories of good people and wisdom cards. Reviewed text only; nothing here is written by the AI helper at run time.
+model FaithStory {
+  id           String        @id
+  /// a religion code, or ALL for stories from history that every faith theme shows
+  religionCode String        @default("ALL")
+  /// HONESTY | PATIENCE | KINDNESS | HARD_WORK | PARENTS
+  virtue       String
+  title        Json
+  body         Json
+  lesson       Json
+  /// optional small action for today, {bn, en}
+  action       Json?
+  reference    String
+  audioUrl     String?
+  minutes      Int           @default(2)
+  sortOrder    Int           @default(0)
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  @@index([religionCode, status])
+}
+
+model StoryRead {
+  id         String   @id @default(cuid())
+  userId     String
+  storyId    String
+  readAt     DateTime @default(now())
+  actionDate DateTime? @db.Date
+
+  @@unique([userId, storyId])
+}
+
+model WisdomCard {
+  id           String        @id
+  /// null = for everyone
+  religionCode String?
+  /// MISSED | RECOVERY | EXAM | SICK | PREGNANT | ANY
+  situation    String        @default("ANY")
+  text         Json
+  reference    String
+  sortOrder    Int           @default(0)
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  @@index([situation, status])
+}

@@ -12,7 +12,7 @@ import { Header, StatusPill, t, useLoad, when } from '@/lib/ui';
  */
 export function QaPage({ toast }: { toast: (s: string) => void }) {
   const [tab, setTab] = useState('req');
-  const tabs: [string, string, string][] = [['req', 'Requirements', 'প্রয়োজনীয়তা'], ['tools', 'Test tools', 'টেস্ট টুল'], ['build', 'Build and content', 'বিল্ড ও কনটেন্ট'], ['tests', 'Rule tests', 'নিয়মের টেস্ট'], ['runs', 'Run log', 'রান লগ']];
+  const tabs: [string, string, string][] = [['req', 'Requirements', 'প্রয়োজনীয়তা'], ['tools', 'Test tools', 'টেস্ট টুল'], ['build', 'Build and content', 'বিল্ড ও কনটেন্ট'], ['tests', 'Rule tests', 'নিয়মের টেস্ট'], ['personas', 'Five personas', 'পাঁচ ব্যক্তি'], ['runs', 'Run log', 'রান লগ']];
   return (
     <>
       <Header title={t('QA and verify', 'QA ও যাচাই')} sub={t('Check every requirement on a real phone, mark it, and use the tools to fast-forward days.', 'প্রতিটি প্রয়োজনীয়তা আসল ফোনে যাচাই করুন, চিহ্ন দিন, আর টুল দিয়ে দিন এগিয়ে নিন।')} />
@@ -22,6 +22,7 @@ export function QaPage({ toast }: { toast: (s: string) => void }) {
         {tab === 'tools' && <Tools toast={toast} />}
         {tab === 'build' && <Build />}
         {tab === 'tests' && <Tests />}
+        {tab === 'personas' && <Personas toast={toast} />}
         {tab === 'runs' && <Runs />}
       </div>
     </>
@@ -166,6 +167,43 @@ function Tests() {
         <tr key={i}><td style={{ width: 70 }}><b>{x.req}</b></td><td>{x.name}{x.detail && <div className="muted">{x.detail}</div>}</td><td>{x.ok ? <span className="pill ok">PASS</span> : <span className="pill bad">FAIL</span>}</td></tr>
       ))}</tbody></table></div>
     </div>
+  );
+}
+
+/** M52: a simulated month for five kinds of people. Each run rebuilds the five test accounts and checks what each one gets. */
+function Personas({ toast }: { toast: (s: string) => void }) {
+  const { data, error, reload } = useLoad<any>('/admin/qa/personas');
+  const [busy, setBusy] = useState(false);
+  const [fresh, setFresh] = useState<any>(null);
+  if (error) return <div className="err">{error}</div>;
+  if (!data) return <div className="sub">{t('Loading…', 'লোড হচ্ছে…')}</div>;
+  const result: any[] | null = fresh?.personas ?? (data.last?.timeline?.length ? data.last.timeline : null);
+  const run = async () => {
+    setBusy(true);
+    try { const r = await api('/admin/qa/personas/run', 'POST', {}); setFresh(r); toast(r.ok ? t('All personas passed', 'সব ব্যক্তি পাস করেছে') : t('Some checks failed', 'কিছু যাচাই ব্যর্থ')); reload(); } catch (e: any) { toast(e.message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="card">
+        <div className="row spread">
+          <div><h2>{t('A simulated month for five personas', 'পাঁচ ব্যক্তির এক মাসের সিমুলেশন')}</h2>
+            <div className="sub">{t('Office worker with high blood pressure, homemaker with two children, pregnant woman, student, retired person with diabetes. The run rebuilds these five test accounts, fills 30 days, and checks that each gets their own modules, rules and content. Sign in to the app as any of them with the test password.', 'প্রেসারসহ অফিসকর্মী, দুই সন্তানের গৃহিণী, গর্ভবতী নারী, ছাত্র, ডায়াবেটিসসহ অবসরপ্রাপ্ত। রান দিলে এই পাঁচটি টেস্ট অ্যাকাউন্ট নতুন করে তৈরি হয়, ৩০ দিন ভরা হয়, আর প্রত্যেকে নিজের মডিউল, নিয়ম ও কনটেন্ট পাচ্ছে কি না যাচাই হয়। টেস্ট পাসওয়ার্ড দিয়ে যেকোনোটিতে অ্যাপে সাইন ইন করা যায়।')}</div></div>
+          <button className="btn sm" disabled={busy} onClick={run}><Play size={14} /> {busy ? t('Running…', 'চলছে…') : t('Run the month', 'মাসটি চালান')}</button>
+        </div>
+        {data.last && <div className="muted" style={{ marginTop: 8 }}>{t('Last run', 'শেষ রান')}: {when(data.last.at)} · {data.last.ok ? 'PASS' : 'FAIL'}</div>}
+      </div>
+      {(result ?? data.personas).map((p: any) => (
+        <div className="card" key={p.slug} style={{ marginTop: 12 }}>
+          <div className="row spread"><div><b>{p.label}</b><div className="muted">{p.email}</div></div>
+            {p.checks ? (p.ok ? <span className="pill ok">PASS</span> : <span className="pill bad">FAIL</span>) : <span className="pill">{t('Not run yet', 'এখনো চালানো হয়নি')}</span>}</div>
+          {p.month && <div className="sub" style={{ marginTop: 6 }}>{t(`${p.month.withPlan} of ${p.month.days} days had a plan · average score ${p.month.avgScore}`, `${p.month.days} দিনের ${p.month.withPlan} দিনে প্ল্যান ছিল · গড় স্কোর ${p.month.avgScore}`)}</div>}
+          {p.checks && <div className="tablewrap"><table><tbody>{p.checks.map((c: any, i: number) => (
+            <tr key={i}><td>{c.name}{!c.ok && c.got !== undefined && <div className="muted">{JSON.stringify(c.got)}</div>}</td><td style={{ width: 70 }}>{c.ok ? <span className="pill ok">PASS</span> : <span className="pill bad">FAIL</span>}</td></tr>
+          ))}</tbody></table></div>}
+        </div>
+      ))}
+    </>
   );
 }
 

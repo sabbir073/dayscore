@@ -1,3 +1,4 @@
+import { tripFor } from './travel';
 import { Change, LOOP_DEFAULTS, mergeCfg, pointsFor, restsFor } from './loop';
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Cycle } from './cycle-service';
@@ -65,7 +66,9 @@ export class DayService {
     // K.2: the five prayers show at their real time for this date and place, never a fixed seed time.
     const prof = await this.db.profile.findUnique({ where: { userId }, select: { timezone: true, settings: true, wakeTime: true } });
     const ps = (prof?.settings ?? {}) as { prayerMethod?: string; madhab?: string; lat?: number; lng?: number };
-    const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, lat: ps.lat, lng: ps.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
+    // M52 H.4 travel mode: on trip days the prayer times are those of the destination, and exercise rests.
+    const trip = await tripFor(this.db, userId, date);
+    const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, lat: trip?.lat ?? ps.lat, lng: trip?.lng ?? ps.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
     const timeOf = (t: { anchor: string | null; time: string | null; templateId: string | null; title: unknown }) => {
       if (t.anchor !== 'PRAYER') return t.time;
       const k = prayerKey(t);
@@ -82,7 +85,7 @@ export class DayService {
         return {
           ...(keyOff(t) ? { hidden: true } : {}),
           id: t.id, title: t.title, category: t.category, catalogId: t.catalogId, source: t.source, templateId: t.templateId, timeOfDay: t.timeOfDay, time: timeOf(t), weight: t.weight, icon: t.icon, anchor: t.anchor, link: t.link,
-          status: (log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : nightRest(t) ? 'RESTED' : 'PENDING')) as DayTask['status'], points: log?.points ?? 0, enrollmentId: t.enrollmentId,
+          status: (log?.status ?? (pause(t) || frozen(t) ? 'PAUSED' : nightRest(t) || (!!trip && t.category === 'FITNESS') ? 'RESTED' : 'PENDING')) as DayTask['status'], points: log?.points ?? 0, enrollmentId: t.enrollmentId,
           areaId: t.areaId, circleId: t.circleId, routineId: t.routineId, hifzId: t.hifzId, adjusted: t.adjusted,
           mode: t.mode, target: t.target, remind: t.remind, progress: countOf.get(t.id) ?? (log?.status === 'DONE' && t.target ? t.target : 0),
         };
