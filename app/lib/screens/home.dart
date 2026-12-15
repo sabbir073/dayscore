@@ -1,3 +1,4 @@
+import 'voice.dart';
 import 'festival.dart';
 import '../ui/popup_host.dart';
 import '../core/a11y.dart';
@@ -67,7 +68,14 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Load('/home', (data) {
         updateScoreWidget(data as Map);
-        return _Home(data);
+        if (!ref.on('home.voiceEntry')) return _Home(data);
+        // Part J 20: one mic button on Today, always in reach above the tab bar.
+        return Stack(children: [
+          _Home(data),
+          Positioned(right: 16, bottom: 16, child: UiKey('home.voice', child: Material(color: context.ds.inverse, shape: const CircleBorder(), elevation: 6, shadowColor: Colors.black38,
+              child: InkWell(customBorder: const CircleBorder(), onTap: () => openVoiceEntry(context),
+                  child: Semantics(button: true, label: t('Say it or type it', 'বলুন বা লিখুন'), child: SizedBox(width: 56, height: 56, child: Icon(LucideIcons.mic, color: context.ds.onInverse, size: 24))))))),
+        ]);
       });
 }
 

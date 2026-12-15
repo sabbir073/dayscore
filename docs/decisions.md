@@ -146,3 +146,18 @@
 | S.3 | A popup's media link ending in `.json` or `.lottie` plays as a Lottie animation (package `lottie`). With "reduce motion" on, the first frame is shown still. | J.11 popups; accessibility rule in Part A. |
 | S.4 | Dish photos are added by an admin (Admin → Dish photos). The server crops to a 640 px square WebP and keeps it in the uploads volume; the diet chart shows it and falls back to the food group icon. | Small files for slow phones; no photo is shipped that we do not have a licence for. |
 | S.5 | No stock or AI food pictures were added by the build. | Pictures must be ones the owner owns or licensed. |
+
+## The rest — family categories, reading plans, festival accents, voice entry
+
+| # | Decision | Why |
+| --- | --- | --- |
+| R.1 | A family's own categories live in the family's settings (own, hidden, renamed); no new table. The owner and the adults allowed to manage can change them. | H.6: a user's changes also apply "to a family wallet they share"; one small list per family. |
+| R.2 | bazar, pocket, savings and other cannot be hidden: the app writes entries with them itself. A standard category is hidden, never deleted; an own one is deleted and its entries, bills, requests and budget lines move to another category. | Totals never change by tidying the list. |
+| R.3 | Reading plans list only the person's own faith (a plan already started stays). Quran plans were listed to everyone before. | A person should not be offered another faith's scripture plan. |
+| R.4 | Gita, Dhammapada and Gospel plans show the day's chapter by number and traditional name only. No scripture text or translation is shipped; the person reads from their own book. | No licensed translation is in the project, and scripture text needs a faith reviewer. |
+| R.5 | New plan "Luke in 30 days" (24 chapters, the six longest over two days). A started plan adds one daily task after dinner; marking today's reading ticks it; the last day closes both. | Part J: "30-day Gospel plan", "reading plans as Today tasks". |
+| R.6 | Festival accent: only a festival of the person's own faith or a national day; a faith festival wins over a national day, and a long season (Ramadan) only shows when nothing else falls on the day. | H.3; nobody is greeted for another faith's festival. |
+| R.7 | Days of remembrance (21 February, Ashura) are SOLEMN: a quiet line, no festive colour. | They are not celebrations. |
+| R.8 | Only the accent tokens change for the day; the faith colour and text colours stay. Greeting, colour and icon per festival are the admin setting `festival.accents`. Not applied with high contrast on. | Readability, and admin control (Part L). |
+| R.9 | Voice entry: the phone's own speech recognizer makes the text (package speech_to_text); no audio leaves the phone. A rule parser (no AI) turns one line into money, water, mood, bazar item, to-do or note; nothing is saved before the person taps Save. | Part J 20; private and works without the AI key. |
+| R.10 | Voice entry is free and on by default (key home.voiceEntry); the PRD row that calls it premium can be applied in Admin → Features. | The owner decides pricing. |

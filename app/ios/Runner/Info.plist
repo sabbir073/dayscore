@@ -16,7 +16,9 @@
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-3940256099942544~1458002511</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>DayScore records a short voice praise for your child when you tap the microphone.</string>
+	<string>DayScore uses the microphone when you tap it: to record a short voice praise for your child, or to hear one line you say and turn it into an entry.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>DayScore turns the line you say into text, so you can save an expense, a note or a to-do without typing.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>DayScore takes a photo when a task asks for a photo to show it is done.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

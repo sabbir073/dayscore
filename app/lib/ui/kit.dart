@@ -42,7 +42,7 @@ IconData ic(String? name) => switch (name) {
       'grid' => LucideIcons.layoutGrid, 'banknote' || 'income' => LucideIcons.banknote, 'zap' => LucideIcons.zap, 'tractor' => LucideIcons.tractor,
       'car' => LucideIcons.car, 'store' => LucideIcons.store, 'laptop' => LucideIcons.laptop, 'school' => LucideIcons.school,
       'heart-pulse' => LucideIcons.heartPulse, 'shopping-bag' => LucideIcons.shoppingBag, 'circle' => LucideIcons.circle, 'piggy-bank' => LucideIcons.piggyBank,
-      'graduation-cap' => LucideIcons.graduationCap, 'sprout' => LucideIcons.sprout, 'sunrise' => LucideIcons.sunrise,
+      'graduation-cap' => LucideIcons.graduationCap, 'sprout' => LucideIcons.sprout, 'sunrise' => LucideIcons.sunrise, 'flag' => LucideIcons.flag, 'flower' => LucideIcons.flower, 'flower-2' => LucideIcons.flower2,
       'shopping-basket' => LucideIcons.shoppingBasket, 'moon-star' => LucideIcons.moonStar, 'wrench' => LucideIcons.wrench, 'circle-dot' => LucideIcons.circleDot,
       'trash-2' => LucideIcons.trash2, 'shirt' => LucideIcons.shirt, 'pill' => LucideIcons.pill, 'landmark' => LucideIcons.landmark, 'bike' => LucideIcons.bike,
       'droplets' => LucideIcons.droplets, 'eye' => LucideIcons.eye, 'list-checks' => LucideIcons.listChecks, 'phone-off' => LucideIcons.phoneOff, 'brain' => LucideIcons.brain, 'book-open' => LucideIcons.bookOpen, 'activity' => LucideIcons.activity, 'wind' => LucideIcons.wind, 'calendar-heart' => LucideIcons.calendarHeart, 'cup-soda' => LucideIcons.cupSoda, 'smartphone' => LucideIcons.smartphone, 'soup' => LucideIcons.soup, 'thermometer' => LucideIcons.thermometer, 'timer' => LucideIcons.timer,

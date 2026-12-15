@@ -14,6 +14,7 @@ export const PAGES: PageDef[] = [
     { key: 'home.bell', name: l('Notifications bell', 'নোটিফিকেশন ঘণ্টা') },
     { key: 'home.daylist', name: l('Day list', 'দিনের তালিকা') },
     { key: 'home.add', name: l('Add a task', 'কাজ যোগ') },
+    { key: 'home.voice', name: l('Voice entry button', 'বলে লেখার বোতাম') },
   ] },
   { route: '/plan', name: l('Plan', 'পরিকল্পনা'), keys: [
     { key: 'plan.new', name: l('New plan button', 'নতুন পরিকল্পনা বোতাম') },
