@@ -13,7 +13,7 @@ import { dec } from './sealed';
 type L = { en: string; bn: string };
 const AREA_TABLES: Record<string, string[]> = {
   cycle: ['CycleSettings', 'CycleLog', 'QadaFast'],
-  health: ['HealthProfile', 'VitalLog', 'Prescription', 'MedicineStock', 'DoctorVisit', 'PlanDecision', 'FoodLog', 'Meal', 'WaterLog', 'SleepLog', 'MoodLog'],
+  health: ['HealthProfile', 'VitalLog', 'Prescription', 'MedicineStock', 'DoctorVisit', 'PlanDecision', 'FoodLog', 'Meal', 'WaterLog', 'SleepLog', 'MoodLog', 'PregnancyLog', 'AntenatalVisit', 'PregnancyProfile'],
   money: ['Transaction', 'Budget', 'Bill', 'SavingsGoal', 'SavingsDeposit', 'Account', 'Debt', 'OccasionBudget', 'RecurringRule', 'ZakatCalc', 'BazarPlan', 'PriceMemory', 'SmsImport', 'ShoppingItem', 'FinCategory'],
 };
 export const AREAS: { key: string; label: L; what: L }[] = [
@@ -22,7 +22,7 @@ export const AREAS: { key: string; label: L; what: L }[] = [
   { key: 'money', label: { en: 'Money', bn: 'হিসাব' }, what: { en: 'Transactions, budgets, bills, savings, debts, accounts, bazar lists and SMS imports.', bn: 'লেনদেন, বাজেট, বিল, সঞ্চয়, ধার, অ্যাকাউন্ট, বাজারের তালিকা ও SMS ইমপোর্ট।' } },
   { key: 'children', label: { en: 'Child data', bn: 'শিশুর তথ্য' }, what: { en: 'Child profiles you made, growth, vaccines, milestones, plans, stars and photos.', bn: 'আপনার তৈরি শিশু প্রোফাইল, বৃদ্ধি, টিকা, মাইলস্টোন, পরিকল্পনা, তারা ও ছবি।' } },
 ];
-const CHILD_ID_TABLES = ['GrowthReading', 'ChildVaccine', 'ChildMilestone'];
+const CHILD_ID_TABLES = ['GrowthReading', 'ChildVaccine', 'ChildMilestone', 'BabyLog'];
 const SUBJECT_TABLES = ['KidSettings', 'ChildTaskPlan', 'ChildTask', 'ChildTaskLog', 'StarLedger', 'Reward', 'RewardClaim', 'Praise', 'HomeworkItem', 'ExamDate', 'ReadingLog'];
 const HIDDEN_COLS = new Set(['refreshHash', 'pushToken', 'passwordHash', 'secretEnc', 'bytes']);
 const q = (t: string) => `"${t.replace(/"/g, '')}"`;
@@ -160,6 +160,8 @@ export class Privacy implements OnModuleInit {
       left = failed;
     }
     if (area === 'health') await this.db.privateBlob.deleteMany({ where: { ownerKey: { in: [`rx:${uid}`, `food:${uid}`] } } });
+    // M50: the family codes she gave out and the pregnancy items in her day list go with the pregnancy data.
+    if (area === 'health') { await this.db.pregnancyMember.deleteMany({ where: { ownerId: uid } }); await this.db.userTask.deleteMany({ where: { userId: uid, source: 'preg' } }); }
     if (left.length) this.log.warn(`deleteArea ${area}: could not clear ${left.join(', ')}`);
   }
 
@@ -167,6 +169,7 @@ export class Privacy implements OnModuleInit {
   async eraseUser(uid: string) {
     for (const c of await this.children(uid)) await this.deleteChild(c.id);
     for (const t of SUBJECT_TABLES) await this.db.$executeRawUnsafe(`DELETE FROM ${q(t)} WHERE "subjectKey" = $1`, `teen:${uid}`).catch(() => undefined);
+    await this.db.pregnancyMember.deleteMany({ where: { ownerId: uid } }).catch(() => undefined);
     await this.db.privateBlob.deleteMany({ where: { ownerKey: { in: [`rx:${uid}`, `food:${uid}`, `parent:${uid}`, `teen:${uid}`] } } });
     let left = (await this.userTables()).map((t) => t.name).filter((n) => n !== 'User');
     for (let pass = 0; pass < 5 && left.length; pass++) {

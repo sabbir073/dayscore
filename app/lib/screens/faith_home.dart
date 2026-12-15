@@ -1,6 +1,7 @@
 import '../ui/popup_host.dart';
 import '../ui/kit.dart';
 import 'lifeq.dart' show LifePlanBanner;
+import 'pregnancy.dart' show PregnancyHomeCard;
 import 'loop.dart' show NowStack;
 import 'home.dart' show logTask;
 
@@ -183,6 +184,7 @@ class FaithHomeTop extends ConsumerWidget {
       Transform.translate(offset: const Offset(0, -24), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: [
         ritual,
         const Padding(padding: EdgeInsets.only(top: 6), child: NowStack()),
+        const Padding(padding: EdgeInsets.only(top: 14), child: PregnancyHomeCard()),
         if (h['lifePlan'] == false && ref.on('core.onboarding')) ...[const SizedBox(height: 14), const LifePlanBanner()],
         if (verse != null) ...[const SizedBox(height: 14), verse],
         const SizedBox(height: 14),

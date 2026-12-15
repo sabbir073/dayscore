@@ -15,7 +15,7 @@ List<(IconData, String, String)> moduleRows() {
       (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
       (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
       (LucideIcons.medal, t('Badges', 'ব্যাজ'), '/badges'), (LucideIcons.chartLine, t('Progress', 'অগ্রগতি'), '/progress'), (LucideIcons.sparkle, t('Motivation and coach', 'অনুপ্রেরণা ও কোচ'), '/me/coach'),
-      (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.layoutGrid, t('Life areas and Easy Mode', 'জীবনের দিক ও সহজ মোড'), '/areas'),
+      (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.baby, t('Pregnancy', 'গর্ভকাল'), '/pregnancy'), (LucideIcons.layoutGrid, t('Life areas and Easy Mode', 'জীবনের দিক ও সহজ মোড'), '/areas'),
       (LucideIcons.heartHandshake, t('My people', 'আমার মানুষেরা'), '/people'), (LucideIcons.luggage, t('Trips', 'ভ্রমণ'), '/trips'), (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
       (LucideIcons.house, t('Home chores', 'ঘরের কাজ'), '/chores'), (LucideIcons.sunrise, t('Daily routines', 'দৈনিক রুটিন'), '/routine-templates'), (LucideIcons.bookOpen, t('Read and learn', 'পড়ুন ও শিখুন'), '/articles'),
       (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),

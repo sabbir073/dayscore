@@ -69,13 +69,13 @@ export class SettingsAdminController {
     if (!a || !c) throw new NotFoundException('This change cannot be rolled back here');
     if (c.editors && !c.editors.includes(me.role)) throw new ForbiddenException('Admins only');
     const m = (this.db as any)[c.model], before = a.before as Record<string, any> | null;
-    const now = await m.findUnique({ where: { [c.id]: a.entityId } });
+    const now = await m.findUnique({ where: { [c.id]: (c as any).num ? Number(a.entityId) : a.entityId } });
     if (!before) {
       // The change was "created": rolling back removes the row again.
-      if (now) await m.delete({ where: { [c.id]: a.entityId } });
+      if (now) await m.delete({ where: { [c.id]: (c as any).num ? Number(a.entityId) : a.entityId } });
     } else {
       const { createdAt: _c, updatedAt: _u, ...data } = before;
-      if (now) { const { [c.id]: _id, ...rest } = data; await m.update({ where: { [c.id]: a.entityId }, data: rest }); } else await m.create({ data });
+      if (now) { const { [c.id]: _id, ...rest } = data; await m.update({ where: { [c.id]: (c as any).num ? Number(a.entityId) : a.entityId }, data: rest }); } else await m.create({ data });
     }
     await this.db.auditLog.create({ data: { actorId: me.id, action: 'rollback', entity: a.entity, entityId: a.entityId, before: (now ?? undefined) as any, after: (before ?? undefined) as any } });
     this.features.invalidate();

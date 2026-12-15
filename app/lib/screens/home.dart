@@ -5,6 +5,7 @@ import '../core/p4.dart' show updateScoreWidget;
 import '../ui/ads.dart';
 import '../ui/kit.dart';
 import 'lifeq.dart' show LifePlanBanner;
+import 'pregnancy.dart' show PregnancyHomeCard;
 import 'loop.dart';
 import '../ui/more.dart' show shareCard;
 import 'tasks.dart';
@@ -239,6 +240,7 @@ class _Home extends ConsumerWidget {
     final easy = h['easyMode'] == true;
     final circles = (h['circles'] as List?) ?? const [];
     final banners = <Widget>[
+      const PregnancyHomeCard(),
       if (h['lifePlan'] == false && ref.on('core.onboarding')) const LifePlanBanner(),
       if (h['sick'] == true) Box(color: ds.infoSoft, shadow: false, onTap: () => context.push(ref.routeShown('/sick') ? '/sick' : '/me/health/plan'), child: Row(children: [
         const Icon(LucideIcons.thermometer, color: Ds.info), gap12,

@@ -53,6 +53,8 @@ const PAGES: Page[] = [
   { key: 'conditions', label: ['Health rules', 'স্বাস্থ্য নিয়ম'], icon: HeartPulse, content: 'conditions', sub: ['What the app changes for each condition. Must be approved by a medical reviewer.', 'প্রতিটি রোগে অ্যাপ কী বদলায়। চিকিৎসা-যাচাইকারীর অনুমোদন লাগবে।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'care-guides', label: ['Care guides', 'যত্নের গাইড'], icon: HeartPulse, content: 'care-guides', sub: ['Sick-day guides: hospital signs first, then home care, food and when to see a doctor.', 'অসুস্থ দিনের গাইড: আগে হাসপাতালের লক্ষণ, তারপর ঘরের যত্ন, খাবার ও কখন ডাক্তার।'] },
   { key: 'generic-info', label: ['Medicine notes', 'ওষুধের তথ্য'], icon: HeartPulse, content: 'generic-info', sub: ['The short "what it is for" line shown for each medicine generic. A medical reviewer should check each one.', 'প্রতিটি জেনেরিকের জন্য দেখানো ছোট "কী কাজে লাগে" লাইন। চিকিৎসা-যাচাইকারীর দেখা দরকার।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
+  { key: 'pregnancy-weeks', label: ['Pregnancy weeks', 'গর্ভকালের সপ্তাহ'], icon: HeartPulse, content: 'pregnancy-weeks', sub: ['Week-by-week notes for weeks 4 to 42: size comparison, the baby, the mother. A medical reviewer should check each one.', 'সপ্তাহ ৪ থেকে ৪২-এর খবর: আকারের তুলনা, বাচ্চা, মা। চিকিৎসা-যাচাইকারীর দেখা দরকার।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
+  { key: 'pregnancy-content', label: ['Pregnancy guides', 'গর্ভকালের গাইড'], icon: HeartPulse, content: 'pregnancy-content', sub: ['Danger signs, symptoms, food check, exercise, hospital bag, after-birth care and faith notes. A row with tag DANGER opens the red card with 999. Faith rows stay hidden until published.', 'বিপদচিহ্ন, উপসর্গ, খাবার, ব্যায়াম, হাসপাতালের ব্যাগ, প্রসবের পরের যত্ন ও ধর্মীয় নোট। DANGER ট্যাগের সারি ৯৯৯-সহ লাল কার্ড খোলে। ধর্মীয় সারি প্রকাশ না করা পর্যন্ত লুকানো থাকে।'], filter: { field: 'kind', values: ['DANGER', 'MOTHER_DANGER', 'NEWBORN_DANGER', 'SYMPTOM', 'FOOD', 'EXERCISE', 'BAG', 'POSTPARTUM', 'SPACING', 'FAITH'] } },
   { key: 'duas', label: ['Dua book', 'দোয়ার বই'], icon: Moon, content: 'duas', sub: ['Duas with Arabic, meaning and a reference.', 'আরবি, অর্থ ও সূত্রসহ দোয়া।'], filter: { field: 'status', values: ['PUBLISHED', 'REVIEW', 'DRAFT'] } },
   { key: 'circle-templates', label: ['Circle plans', 'সার্কেল প্ল্যান'], icon: UsersIcon, content: 'circle-templates', sub: ['Ready plans people pick when they start a circle.', 'সার্কেল শুরুর সময় বাছাইয়ের তৈরি প্ল্যান।'] },
   { key: 'personas', label: ['Life templates', 'জীবনের টেমপ্লেট'], icon: LayoutGrid, content: 'personas', sub: ['Starter days for homemakers, students, office workers and more.', 'গৃহিণী, শিক্ষার্থী, অফিসকর্মী ও অন্যদের শুরুর দিন।'] },
@@ -299,7 +301,7 @@ function Content({ name, title, sub, filter, toast, embedded }: { name: string; 
   useEffect(() => { setF(''); setQ(''); setEdit(undefined); }, [name]);
   const rows = (data ?? []).filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase()));
   const first = data?.[0];
-  const idKey = first ? (['id', 'code', 'key'].find((k) => k in first) ?? 'id') : 'id';
+  const idKey = first ? (['id', 'code', 'key', 'week'].find((k) => k in first) ?? 'id') : 'id';
   const cols = useMemo(() => {
     if (!first) return [];
     const keys = Object.keys(first).filter((k) => !HIDE.includes(k) && k !== 'id' && !/Id$/.test(k));

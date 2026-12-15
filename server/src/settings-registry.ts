@@ -3,6 +3,7 @@
  * an editor for each entry; settings.spec.ts (`admin:coverage`) fails when code reads a key that is not listed here.
  * `def` is what applies while the row is missing. `owner: true` needs SUPER_ADMIN (prices, budgets, eligibility, AI).
  */
+import { PREG_RULES } from './pregnancy';
 import { BENEFIT_DEFAULTS } from './diet-chart';
 import { LOOP_DEFAULTS } from './loop';
 import { BMI_CUTS } from './lifeplan';
@@ -27,6 +28,7 @@ export const SETTINGS: Setting[] = [
   { key: 'theme', page: 'Design', label: 'Brand colours', note: 'Main colours the app reads at launch.' },
   { key: 'texts', page: 'Texts', label: 'App texts', note: 'Short texts by key, Bangla and English.' },
   { key: 'popups', page: 'Popups', label: 'Popup limits', note: 'How many admin popups one person may see in a day.', def: { maxPerDay: 2 } },
+  { key: 'pregnancy.rules', page: 'Pregnancy', label: 'Pregnancy rules', note: 'Kick-count target, contraction rule, weight-gain ranges, BP and sugar limits, visit weeks and Td doses. Change only with a doctor\'s advice.', def: PREG_RULES },
   { key: 'loop.defaults', page: 'Daily loop', label: 'Reminders, deadlines and late credit', note: 'Daily push budget, early-reminder lead times (minutes), window deadlines, repeat policy and the share of points for a late tick.', def: LOOP_DEFAULTS },
   { key: 'streak.freezes', page: 'Daily loop', label: 'Streak freezes', note: 'Free and premium freezes per month.', def: { free: 2, premium: 4 } },
   { key: 'whyByCategory', page: 'Messages', label: '"Why this matters" lines', note: 'One line per plan category.' },

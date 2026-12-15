@@ -45,6 +45,7 @@ import '../screens/diet.dart';
 import '../screens/chart.dart';
 import '../screens/medphoto.dart';
 import '../screens/care.dart';
+import '../screens/pregnancy.dart';
 import '../screens/gymplan.dart';
 import '../screens/life2.dart';
 import '../screens/review.dart';
@@ -336,6 +337,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/focus', (s) => FocusScreen(label: q(s, 'label'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25, kind: q(s, 'kind') ?? 'STUDY')),
       full('/sleep', (_) => const SleepScreen()),
       full('/sick', (_) => const SickScreen()),
+      full('/pregnancy', (_) => const PregnancyScreen()),
+      full('/pregnancy/kicks', (_) => const KickScreen()),
+      full('/pregnancy/contractions', (_) => const ContractionScreen()),
+      full('/pregnancy/labour', (_) => const LabourScreen()),
+      full('/pregnancy/visits', (_) => const PregVisitsScreen()),
+      full('/pregnancy/guide', (s) => PregGuideScreen(s.uri.queryParameters['kind'] ?? 'FOOD')),
+      full('/pregnancy/plan', (_) => const DeliveryPlanScreen()),
+      full('/pregnancy/family', (_) => const PregFamilyScreen()),
       full('/gym/setup', (_) => const GymSetupScreen()),
       full('/gym/session', (s) => GymSessionScreen(start: q(s, 'start'))),
       full('/bad-day', (_) => const BadDayScreen()),

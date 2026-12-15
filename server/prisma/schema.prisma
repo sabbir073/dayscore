@@ -3521,3 +3521,134 @@ model PopupVersion {
 
   @@index([popupId, version])
 }
+
+// =====================================================================================================================
+// M50 (Master Part G): pregnancy, birth and the first year. Personal values are sealed (AES-256-GCM, sealed.ts).
+// =====================================================================================================================
+
+model PregnancyProfile {
+  userId        String    @id
+  /// PREGNANT | POSTPARTUM | ENDED
+  status        String    @default("PREGNANT")
+  lmp           DateTime  @db.Date
+  dueDate       DateTime  @db.Date
+  /// LMP | DOCTOR
+  dueSource     String    @default("LMP")
+  startWeightKg Float?
+  startBmi      Float?
+  /// Td doses she already had before this pregnancy (0-5) and the date of the first dose counted from
+  tdHad         Int       @default(0)
+  tdFirst       DateTime? @db.Date
+  /// sealed JSON: {facility, facilityPhone, mapUrl, budget, transport, transportPhone, bloodGroup, donor, donorPhone, documents, calls:[{name, phone, role}], notes}
+  planEnc       String?
+  planDone      String[]  @default([])
+  bagDone       String[]  @default([])
+  /// which trackers the doctor asked for: {bp: bool, sugar: bool}
+  watch         Json      @default("{}")
+  /// {week, visits, tasks, logs}: what invited family may see
+  share         Json      @default("{}")
+  /// fasting is her and her doctor's choice: {choice: FAST | NOT | ASK, missed: ["YYYY-MM-DD"]}
+  fasting       Json?
+  spacingOptIn  Boolean   @default(false)
+  bornAt        DateTime? @db.Date
+  /// NORMAL | CAESAREAN
+  deliveryType  String?
+  babyId        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model PregnancyLog {
+  id      String   @id @default(cuid())
+  userId  String
+  /// KICK | CONTRACTION | WEIGHT | BP | SUGAR | SYMPTOM | MOOD
+  kind    String
+  date    DateTime @db.Date
+  at      DateTime @default(now())
+  /// sealed JSON, by kind
+  dataEnc String
+
+  @@index([userId, kind, date])
+}
+
+model AntenatalVisit {
+  id         String    @id @default(cuid())
+  userId     String
+  /// anc-1..8, td-1..5, pnc-1..4, or own-<n> for a visit she added
+  key        String
+  /// ANC | TD | PNC
+  kind       String
+  n          Int       @default(1)
+  date       DateTime  @db.Date
+  /// true once she typed her doctor's actual date
+  ownDate    Boolean   @default(false)
+  doneAt     DateTime?
+  /// sealed JSON: {weight, sys, dia, hb, urine, ultrasound, notes}
+  resultsEnc String?
+
+  @@unique([userId, key])
+}
+
+model PregnancyMember {
+  id        String    @id @default(cuid())
+  ownerId   String
+  userId    String?
+  /// HUSBAND | MOTHER | OTHER
+  role      String    @default("HUSBAND")
+  name      String
+  code      String    @unique
+  joinedAt  DateTime?
+  tasksDone String[]  @default([])
+  createdAt DateTime  @default(now())
+
+  @@index([ownerId])
+  @@index([userId])
+}
+
+model BabyLog {
+  id      String    @id @default(cuid())
+  childId String
+  userId  String
+  /// FEED | SLEEP | NAPPY
+  kind    String
+  at      DateTime  @default(now())
+  endAt   DateTime?
+  /// FEED {side: LEFT | RIGHT | BOTTLE, minutes, ml}; NAPPY {wet, dirty}
+  data    Json      @default("{}")
+
+  @@index([childId, at])
+}
+
+/// Week-by-week text. Health content: published with sources, audited by the medical reviewer afterwards (Part F rule).
+model PregnancyWeek {
+  week       Int           @id
+  /// familiar Bangladeshi fruit or object, {bn, en}
+  size       Json
+  lengthCm   Float?
+  weightG    Float?
+  baby       Json
+  mother     Json
+  tip        Json?
+  sources    Json          @default("[]")
+  status     ContentStatus @default(PUBLISHED)
+  reviewedAt DateTime?
+}
+
+model PregnancyContent {
+  id           String        @id
+  /// DANGER | NEWBORN_DANGER | MOTHER_DANGER | SYMPTOM | FOOD | EXERCISE | FAITH | BAG | POSTPARTUM | SPACING
+  kind         String
+  /// 1-3, or null for all
+  trimester    Int?
+  title        Json
+  body         Json
+  /// FOOD: ALLOWED | LIMIT | AVOID; SYMPTOM: DANGER when it must open the red-flag card; POSTPARTUM: NORMAL | CAESAREAN
+  tag          String?
+  religionCode String?
+  order        Int           @default(0)
+  sources      Json          @default("[]")
+  status       ContentStatus @default(PUBLISHED)
+  reviewedAt   DateTime?
+
+  @@index([kind, order])
+}

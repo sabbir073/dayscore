@@ -5,7 +5,7 @@ import { Billing } from './api-billing';
 import { DayService } from './days';
 import { Db } from './db';
 
-type Content = { model: string; id: string; order?: Record<string, 'asc' | 'desc'>; editors?: string[] };
+type Content = { model: string; id: string; num?: boolean; order?: Record<string, 'asc' | 'desc'>; editors?: string[] };
 const EDIT = ['ADMIN', 'SUPER_ADMIN'];
 
 /** Admin-managed tables. Moderators can read everything and edit content; settings need an admin. */
@@ -79,6 +79,8 @@ export const CONTENT: Record<string, Content> = {
   // M54: health companion content (M48, M49)
   'care-guides': { model: 'careGuide', id: 'id', order: { order: 'asc' } },
   'generic-info': { model: 'genericInfo', id: 'key', order: { name: 'asc' } },
+  'pregnancy-weeks': { model: 'pregnancyWeek', id: 'week', num: true, order: { week: 'asc' } },
+  'pregnancy-content': { model: 'pregnancyContent', id: 'id', order: { order: 'asc' } },
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 
@@ -228,7 +230,7 @@ export class AdminController {
   @Patch('c/:name/:id') async update(@Me() me: AuthUser, @Param('name') name: string, @Param('id') id: string, @Body() body: Record<string, any>) {
     const { c, m } = this.content(name);
     this.canEdit(me, c);
-    const before = await m.findUnique({ where: { [c.id]: id } });
+    const before = await m.findUnique({ where: { [c.id]: c.num ? Number(id) : id } });
     if (!before) throw new NotFoundException('Not found');
     this.checkFaith(c, body, me, before);
     // Phase 4 P0: a routine or program cannot go live while any of its steps has no how-to media (animation, video or link).
@@ -237,16 +239,16 @@ export class AdminController {
       if (missing.length) throw new BadRequestException(`These steps need a demo first: ${missing.slice(0, 10).join(', ')}`);
     }
     delete body[c.id];
-    const row = await m.update({ where: { [c.id]: id }, data: body });
+    const row = await m.update({ where: { [c.id]: c.num ? Number(id) : id }, data: body });
     await this.audit(me.id, 'update', name, id, before, row);
     return row;
   }
   @Delete('c/:name/:id') async remove(@Me() me: AuthUser, @Param('name') name: string, @Param('id') id: string) {
     const { c, m } = this.content(name);
     this.canEdit(me, c);
-    const before = await m.findUnique({ where: { [c.id]: id } });
+    const before = await m.findUnique({ where: { [c.id]: c.num ? Number(id) : id } });
     if (!before) throw new NotFoundException('Not found');
-    await m.delete({ where: { [c.id]: id } });
+    await m.delete({ where: { [c.id]: c.num ? Number(id) : id } });
     await this.audit(me.id, 'delete', name, id, before, null);
     return { ok: true };
   }
