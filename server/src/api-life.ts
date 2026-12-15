@@ -7,7 +7,7 @@ import { keepFitting, whoOf } from './eligibility';
 import { DayService } from './days';
 import { Db } from './db';
 import { Ai } from './ai';
-import { coordsFor } from './bd-places';
+import { BD_PLACES, coordsFor } from './bd-places';
 
 const BYDAY = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
 
@@ -111,9 +111,13 @@ export class LifeController {
     return {
       read,
       religionCode: code, religion, layout: code === 'ISLAM' ? 'PRAYER_TIMES' : 'REFLECTION',
-      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: profile.city, ...coordsFor(profile.settings as any, profile.city) },
+      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: (profile.settings as any)?.lat != null && (profile.settings as any)?.placeName ? (profile.settings as any).placeName : profile.city, ...coordsFor(profile.settings as any, profile.city) },
       daily: daily.length ? daily[dayIdx % daily.length] : null, guides, practice, tasks,
     };
+  }
+  /** District towns for the prayer-time location picker (Prayer settings → Location). */
+  @Feature('faith.prayerTimes') @Get('faith/places') places() {
+    return BD_PLACES.map((p) => ({ en: p.en, bn: p.bn, lat: p.lat, lng: p.lng }));
   }
   /** Figma F1D "Read done": a daily reading streak for today's message (kept per person, last 90 days). */
   private async readState(uid: string, today: string) {

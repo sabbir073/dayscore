@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:adhan_dart/adhan_dart.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../core/p4.dart';
 import '../ui/kit.dart';
@@ -382,7 +383,7 @@ class PrayerSettingsScreen extends ConsumerWidget {
               ]))),
               RowTile(t('Calculation method', 'হিসাবের পদ্ধতি'), icon: LucideIcons.calendar, sub: t(methods[method]?.$1 ?? method, methods[method]?.$2 ?? method), chev: true, onTap: () => choose('prayerMethod', {for (final e in methods.entries) e.key: t(e.value.$1, e.value.$2)}, method)),
               RowTile(t('Asr method', 'আসরের পদ্ধতি'), icon: LucideIcons.moon, toneIndex: 3, sub: madhab == 'SHAFI' ? t('Shafi', 'শাফেয়ী') : t('Hanafi', 'হানাফী'), chev: true, onTap: () => choose('madhab', {'HANAFI': t('Hanafi', 'হানাফী'), 'SHAFI': t('Shafi', 'শাফেয়ী')}, madhab)),
-              RowTile(t('Location', 'অবস্থান'), icon: LucideIcons.house, toneIndex: 1, sub: '${cfg['city']}, ${t('Bangladesh', 'বাংলাদেশ')}'),
+              RowTile(t('Location', 'অবস্থান'), icon: LucideIcons.house, toneIndex: 1, sub: '${cfg['city']}, ${t('Bangladesh', 'বাংলাদেশ')}', chev: true, onTap: () => pickPrayerPlace(context, ref).then((_) => reschedule())),
             ])),
             Padding(padding: const EdgeInsets.only(left: 4, bottom: 0), child: Tx(t('Reminders', 'মনে করানো'), (ty) => ty.caption, color: context.ds.text2)),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
@@ -558,3 +559,41 @@ class VerseScreen extends ConsumerWidget {
       });
 }
 
+
+/// Prayer settings → Location: the phone's own location, or one of the 64 district towns. Prayer times, qibla and the
+/// day plan follow it (before, every place used Dhaka's times).
+Future<void> pickPrayerPlace(BuildContext context, WidgetRef ref) async {
+  final places = (await ref.api.get('/faith/places') as List).cast<Map>();
+  if (!context.mounted) return;
+  final q = ValueNotifier('');
+  final search = TextEditingController();
+  Future<void> done() async { ref.reload(['/faith/today', '/home', '/today']); }
+  await sheet(context, (c) => SizedBox(height: MediaQuery.sizeOf(c).height * .75, child: Column(children: [
+    RowTile(t('Use my location', 'আমার অবস্থান ব্যবহার করুন'), icon: LucideIcons.locateFixed, sub: t('Asked once; only the town-level position is kept.', 'একবার অনুমতি চাওয়া হবে; শুধু এলাকার অবস্থান রাখা হয়।'), onTap: () async {
+      try {
+        var p = await Geolocator.checkPermission();
+        if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+        if (p == LocationPermission.denied || p == LocationPermission.deniedForever) throw t('Location permission is off.', 'অবস্থানের অনুমতি বন্ধ আছে।');
+        final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 20)));
+        double r(double v) => (v * 100).round() / 100; // about 1 km: enough for prayer times
+        await ref.read(authProvider.notifier).saveSettings({'lat': r(pos.latitude), 'lng': r(pos.longitude), 'placeName': t('My location', 'আমার অবস্থান')});
+        await done();
+        if (c.mounted) Navigator.pop(c);
+      } catch (e) {
+        if (c.mounted) toast(c, '$e'.replaceFirst('Exception: ', ''), kind: ToastKind.error);
+      }
+    }),
+    Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 8), child: Field(t('District', 'জেলা'), search, hint: t('Search a district', 'জেলা খুঁজুন'), onChanged: (v) => q.value = v.trim().toLowerCase())),
+    Expanded(child: ValueListenableBuilder<String>(valueListenable: q, builder: (c2, s, _) {
+      final rows = places.where((p) => s.isEmpty || '${p['en']} ${p['bn']}'.toLowerCase().contains(s)).toList();
+      return ListView(children: [for (final p in rows) RowTile(lx({'en': p['en'], 'bn': p['bn']}), onTap: () async {
+        await ref.read(authProvider.notifier).saveSettings({'lat': null, 'lng': null, 'placeName': null});
+        await attempt(c2, () => ref.read(authProvider.notifier).saveProfile({'profile': {'city': p['en']}}));
+        await done();
+        if (c.mounted) Navigator.pop(c);
+      })]);
+    })),
+  ])));
+  q.dispose();
+  search.dispose();
+}
