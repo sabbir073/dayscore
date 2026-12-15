@@ -1,3 +1,4 @@
+import 'package:lottie/lottie.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -464,7 +465,8 @@ class _Rich extends StatelessWidget {
   }
 }
 
-/// "pose:<mood>" is the person's own companion; a link is a picture, or a short silent looping video when it ends in .mp4.
+/// "pose:<mood>" is the person's own companion; a link is a picture, a short silent looping video when it ends in .mp4,
+/// or a Lottie animation when it ends in .json or .lottie (a still first frame when the phone asks for less motion).
 class _Media extends StatefulWidget {
   const _Media(this.src, {this.small = false});
   final String src;
@@ -492,6 +494,11 @@ class _MediaState extends State<_Media> {
     if (s.startsWith('pose:')) return ExcludeSemantics(child: Center(child: Companion(mood: s.substring(5), size: widget.small ? 72 : 130)));
     if (!s.startsWith('https://')) return const SizedBox.shrink();
     final h = widget.small ? 90.0 : 160.0;
+    if (RegExp(r'\.(json|lottie)(\?|$)', caseSensitive: false).hasMatch(s)) {
+      final still = MediaQuery.disableAnimationsOf(context);
+      return ExcludeSemantics(child: Center(child: Lottie.network(s, height: h, fit: BoxFit.contain, animate: !still, repeat: true,
+          decoder: s.toLowerCase().contains('.lottie') ? LottieComposition.decodeZip : null, errorBuilder: (_, _, _) => const SizedBox.shrink())));
+    }
     if (_isVideo) {
       final v = _video;
       return ClipRRect(borderRadius: BorderRadius.circular(14), child: v != null && v.value.isInitialized ? AspectRatio(aspectRatio: v.value.aspectRatio, child: VideoPlayer(v)) : SizedBox(height: h));

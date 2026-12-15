@@ -2,6 +2,7 @@
 // "my plate", what the body gets this week, eat less / avoid with swaps, and "can I eat this?".
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import '../ui/kit.dart';
@@ -44,6 +45,15 @@ Widget benefitChip(BuildContext context, Map b, {VoidCallback? onTap}) => Gestur
 Widget _foodDot(BuildContext context, String? group, {double size = 48}) {
   final (icon, color) = foodIcon(group);
   return Container(width: size, height: size, decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(size * .33)), child: Icon(icon, size: size * .46, color: color));
+}
+
+/// The dish photo an admin added, or the food group icon when there is none (or it cannot load).
+Widget _foodPic(BuildContext context, Map m, {double size = 48}) {
+  final key = m['image'] as String?;
+  if (key == null || key.isEmpty) return _foodDot(context, m['group'], size: size);
+  final dot = _foodDot(context, m['group'], size: size);
+  return ClipRRect(borderRadius: BorderRadius.circular(size * .33), child: CachedNetworkImage(imageUrl: mediaUrl(key), width: size, height: size, fit: BoxFit.cover,
+      memCacheWidth: (size * 3).round(), fadeInDuration: const Duration(milliseconds: 150), placeholder: (_, _) => dot, errorWidget: (_, _, _) => dot));
 }
 
 // ---- Today's plate -----------------------------------------------------------------------------------------------------
@@ -185,7 +195,7 @@ class _MealCard extends ConsumerWidget {
     final done = m['done'] == true;
     return Box(onTap: () => sheet(context, (c) => MealDetail(id: m['id'], slot: m['slot'], onChanged: onChanged)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _foodDot(context, m['group']), gap12,
+        _foodPic(context, m, size: m['image'] == null ? 48 : 64), gap12,
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Tx(_slot(m['slot']), (ty) => ty.caption, color: ds.brand), if (m['time'] != null) Tx(' · ${clock(m['time'])}', (ty) => ty.caption, color: ds.text2),
@@ -211,7 +221,7 @@ class MealDetail extends ConsumerWidget {
         final ds = context.ds;
         final nu = m['nutrients'] as Map?;
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [_foodDot(context, m['group'], size: 56), gap12, Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [_foodPic(context, m, size: m['image'] == null ? 56 : 88), gap12, Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(lx(m['name']), (ty) => ty.titleM, max: 3), if (m['portion'] != null) Tx(lx(m['portion']), (ty) => ty.bodyS, color: ds.text2),
           ]))]),
           gap12,

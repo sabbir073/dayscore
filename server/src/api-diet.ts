@@ -145,12 +145,12 @@ export class DietController {
   }
   private async dishes() {
     const rows = await this.db.dish.findMany({ where: { status: 'PUBLISHED' } });
-    return rows.map((d) => ({ id: d.id, name: d.name as L, kcal: Math.round((((d.per100g as any)?.kcal ?? 120) * d.servingG) / 100), price: META[d.id]?.price ?? null, tags: META[d.id]?.tags ?? [], slots: META[d.id]?.slots ?? [] }));
+    return rows.map((d) => ({ id: d.id, name: d.name as L, kcal: Math.round((((d.per100g as any)?.kcal ?? 120) * d.servingG) / 100), price: META[d.id]?.price ?? null, tags: META[d.id]?.tags ?? [], slots: META[d.id]?.slots ?? [], image: d.imageKey ?? null }));
   }
   /** Dishes with their ingredients as the pure rules need them. */
   private async kitchen() {
     const rows = await this.db.dish.findMany({ where: { status: 'PUBLISHED' } });
-    const list: (DishIn & { name: L })[] = rows.map((d) => ({ id: d.id, name: d.name as L, servingG: d.servingG, components: ((d.components as any[]) ?? []).map((c) => ({ foodId: String(c?.foodItemId ?? c?.foodId ?? c?.id ?? ''), grams: Number(c?.grams ?? 0) })).filter((c) => c.foodId) }));
+    const list: (DishIn & { name: L; image?: string | null })[] = rows.map((d) => ({ id: d.id, name: d.name as L, image: d.imageKey, servingG: d.servingG, components: ((d.components as any[]) ?? []).map((c) => ({ foodId: String(c?.foodItemId ?? c?.foodId ?? c?.id ?? ''), grams: Number(c?.grams ?? 0) })).filter((c) => c.foodId) }));
     const ids = [...new Set([...list.flatMap((d) => d.components.map((c) => c.foodId)), SIDE.RICE.foodId, SIDE.RUTI.foodId, SIDE.DAL.foodId])];
     const foods = new Map<string, Food>((await this.db.foodItem.findMany({ where: { id: { in: ids } }, select: { id: true, group: true, per100g: true, gi: true, conditionTags: true, name: true } })).map((f) => [f.id, f as unknown as Food]));
     return { list, foods };
@@ -265,7 +265,7 @@ export class DietController {
     const key = { userId_code: { userId: uid, code: 'DIET_PREFS' } };
     await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'DIET_PREFS', context: next }, update: { context: next } });
   }
-  private mealView(m: { id: string; slot: string; dishId: string | null; title: string; kcal: number | null; cost: number | null; portion: number; hungry: boolean | null; sides?: unknown }, k: { list: (DishIn & { name: L })[]; foods: Map<string, Food> }, person: Person, hide: boolean, time: string | null, cfg: Record<string, number>) {
+  private mealView(m: { id: string; slot: string; dishId: string | null; title: string; kcal: number | null; cost: number | null; portion: number; hungry: boolean | null; sides?: unknown }, k: { list: (DishIn & { name: L; image?: string | null })[]; foods: Map<string, Food> }, person: Person, hide: boolean, time: string | null, cfg: Record<string, number>) {
     const base = k.list.find((x) => x.id === m.dishId);
     const sides = (Array.isArray(m.sides) ? m.sides : []) as { foodId: string; grams: number }[];
     const d = base ? { ...base, components: [...base.components, ...sides], name: sides.length ? { en: `${base.name.en} with ${sides.map((x) => k.foods.get(x.foodId)?.name?.en ?? '').join(', ').toLowerCase()}`, bn: `${base.name.bn}, ${sides.map((x) => k.foods.get(x.foodId)?.name?.bn ?? '').join(', ')}` } : base.name } : undefined;
@@ -278,7 +278,7 @@ export class DietController {
     const v = d ? dishVerdict(d, k.foods, person) : { verdict: 'OK' as const, reasons: [] };
     return {
       id: m.id, slot: m.slot, time, dishId: m.dishId, name: d?.name ?? { en: m.title, bn: m.title }, portion: d ? portionLabel(d, m.portion, k.foods) : null, factor: m.portion,
-      kcal: hide ? null : Math.round(n.kcal ?? m.kcal ?? 0), cost: m.cost ?? 0, group, hungry: m.hungry,
+      kcal: hide ? null : Math.round(n.kcal ?? m.kcal ?? 0), cost: m.cost ?? 0, group, image: base?.image ?? null, hungry: m.hungry,
       nutrients: hide ? null : n, benefits: benefits.slice(0, 3).map((b) => ({ key: b.key, label: b.label, icon: b.icon })),
       note: v.verdict === 'LIMIT' ? v.reasons[0]?.text ?? null : null,
       ingredients: d ? d.components.map((c) => ({ id: c.foodId, name: k.foods.get(c.foodId)?.name ?? { en: c.foodId, bn: c.foodId }, grams: Math.round(c.grams * m.portion) })) : [],

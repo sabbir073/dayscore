@@ -1383,6 +1383,8 @@ model Dish {
   components Json
   per100g    Json          @default("{}")
   servingG   Int           @default(250)
+  /// Photo added by an admin (media key such as d/<id>.webp?v=...). Empty: the app shows the food group icon.
+  imageKey   String?
   status     ContentStatus @default(PUBLISHED)
 }
 

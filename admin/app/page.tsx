@@ -13,7 +13,7 @@ import { SmsPatternsPage } from './p3/sms';
 import { OnboardingPage } from './p3/onboarding';
 import { PopupsPage } from './p3/popups';
 import { ControlsPage } from './p3/controls';
-import { ChatPhotosPage, VideosPage } from './p3/media';
+import { ChatPhotosPage, DishPhotosPage, VideosPage } from './p3/media';
 import { ExperimentsPage, LanguagesPage } from './p3/platform';
 import { CoveragePage, QaPage, ShareFunnelPage } from './p3/qa';
 import { Cell, Drawer, Header, LANG, StatusPill, isText, lx, nice, setLang as setUiLang, t, useLoad, when } from '@/lib/ui';
@@ -43,6 +43,7 @@ const PAGES: Page[] = [
   { reviewer: true, key: 'review', label: ['Review queue', 'যাচাইয়ের সারি'], icon: ShieldCheck },
   { key: 'routines', label: ['Guided routines', 'গাইডেড রুটিন'], icon: PlayCircle, content: 'routines', sub: ['Routines the player runs, step by step. Steps live under Settings → Routine steps.', 'প্লেয়ারে চলা রুটিন। ধাপগুলো সেটিংস → রুটিনের ধাপে।'], filter: { field: 'type', values: ['EXERCISE', 'STRETCH', 'BREATHING', 'PRAYER', 'FACE', 'KIDS', 'RECOVERY'] } },
   { key: 'videos', label: ['Activity videos', 'অ্যাক্টিভিটির ভিডিও'], icon: Film },
+  { key: 'dish-photos', label: ['Dish photos', 'রান্নার ছবি'], icon: ImageIcon },
   { key: 'chat-photos', label: ['Chat photos', 'চ্যাটের ছবি'], icon: ImageIcon },
   { key: 'coverage', label: ['How-to media', 'কীভাবে-করবেন মিডিয়া'], icon: Film },
   { key: 'share-funnel', label: ['Share funnel', 'শেয়ার ফানেল'], icon: Sparkles },
@@ -417,6 +418,7 @@ export default function Admin() {
         {p.key === 'popups' && <PopupsPage toast={toast} />}
         {p.key === 'controls' && <ControlsPage me={session.user} toast={toast} />}
         {p.key === 'videos' && <VideosPage toast={toast} />}
+        {p.key === 'dish-photos' && <DishPhotosPage toast={toast} />}
         {p.key === 'experiments' && <ExperimentsPage toast={toast} />}
         {p.key === 'languages' && <LanguagesPage toast={toast} />}
         {p.key === 'chat-photos' && <ChatPhotosPage toast={toast} />}

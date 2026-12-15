@@ -361,3 +361,63 @@ export class FoodPhotoController {
     return { items, note: { en: 'Check and confirm. The photo is deleted after 24 hours.', bn: 'দেখে নিশ্চিত করুন। ছবিটি ২৪ ঘণ্টা পর মুছে যাবে।' } };
   }
 }
+
+// ---- Dish photos (admin adds a picture per dish; the diet chart shows it instead of the food group icon) -----------------
+
+const DISH_FILE = /^[a-z0-9_-]{1,60}\.webp$/;
+const dishDir = () => join(UPLOAD_DIR, 'dishes');
+
+@FeatureExempt('public media')
+@Controller('media/d')
+export class DishFilesController {
+  @Public() @Get(':file') file(@Param('file') file: string, @Res() res: Response) {
+    const path = join(dishDir(), file);
+    if (!DISH_FILE.test(file) || !existsSync(path)) throw new NotFoundException('No such photo');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path);
+  }
+}
+
+@FeatureExempt('admin')
+@Roles('SUPER_ADMIN', 'ADMIN', 'PRODUCT_ADMIN')
+@Controller('admin/dish-photos')
+export class DishPhotosAdminController {
+  constructor(private db: Db) {}
+
+  @Get() async list() {
+    const rows = await this.db.dish.findMany({ select: { id: true, name: true, imageKey: true, status: true }, orderBy: { id: 'asc' } });
+    return { dishes: rows.map((d) => ({ ...d, src: d.imageKey ? `/media/${d.imageKey}` : null })), withPhoto: rows.filter((d) => d.imageKey).length };
+  }
+
+  /** Raw image body (Content-Type image/jpeg, png or webp), up to 12 MB. Saved as a 640 px square WebP, usually under 60 KB. */
+  @Post(':id') async upload(@Me() me: AuthUser, @Param('id') id: string, @Req() req: Request) {
+    if (!DISH_FILE.test(`${id}.webp`)) throw new BadRequestException('This dish id cannot hold a photo');
+    const dish = await this.db.dish.findUnique({ where: { id } });
+    if (!dish) throw new NotFoundException('Dish not found');
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the picture as the request body (JPEG, PNG or WebP)');
+    let out: Buffer;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      out = await require('sharp')(body, { failOn: 'error' }).rotate().resize(640, 640, { fit: 'cover', position: 'attention' }).webp({ quality: 78 }).toBuffer();
+    } catch { throw new BadRequestException('This file is not a picture we can read. Use JPEG, PNG or WebP.'); }
+    mkdirSync(dishDir(), { recursive: true });
+    writeFileSync(join(dishDir(), `${id}.webp`), out);
+    // The version makes phones fetch the new picture although the file name stays the same.
+    const imageKey = `d/${id}.webp?v=${Date.now().toString(36)}`;
+    await this.db.dish.update({ where: { id }, data: { imageKey } });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'dish.photo', entity: 'Dish', entityId: id, after: { imageKey, bytes: out.length } } }).catch(() => undefined);
+    return { id, imageKey, src: `/media/${imageKey}`, bytes: out.length };
+  }
+
+  @Delete(':id') async remove(@Me() me: AuthUser, @Param('id') id: string) {
+    const dish = await this.db.dish.findUnique({ where: { id } });
+    if (!dish) throw new NotFoundException('Dish not found');
+    await this.db.dish.update({ where: { id }, data: { imageKey: null } });
+    if (DISH_FILE.test(`${id}.webp`)) rmSync(join(dishDir(), `${id}.webp`), { force: true });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'dish.photo.remove', entity: 'Dish', entityId: id } }).catch(() => undefined);
+    return { id, imageKey: null };
+  }
+}

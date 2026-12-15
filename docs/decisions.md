@@ -136,3 +136,13 @@
 | P.2 | The week chart to print (/diet/print) lists only days that have a plan. | Days already gone have nothing to print. |
 | P.3 | The pregnancy summary sheet for the doctor has PDF and picture buttons. | G "a summary to show the doctor". |
 | P.4 | tools/lint-strings.py reports text handed to a widget without t('English', 'বাংলা'); it runs inside the server test suite (strings.spec.ts). Six accepted exceptions are in tools/strings-baseline.json. | L.2 admin:coverage string rule. |
+
+## Small items — settings drafts, popup animations, dish photos
+
+| # | Decision | Why |
+| --- | --- | --- |
+| S.1 | A setting can be saved as a draft (table SettingDraft). Only SUPER_ADMIN, ADMIN and QA_TESTER accounts get the draft value from `/config` on their own phone; everyone else keeps the live value until "Publish draft". | J.11 "preview before it goes live", without a second server. |
+| S.2 | Saving a setting live removes its draft. One draft per setting. | Two pending versions of one value would be confusing. |
+| S.3 | A popup's media link ending in `.json` or `.lottie` plays as a Lottie animation (package `lottie`). With "reduce motion" on, the first frame is shown still. | J.11 popups; accessibility rule in Part A. |
+| S.4 | Dish photos are added by an admin (Admin → Dish photos). The server crops to a 640 px square WebP and keeps it in the uploads volume; the diet chart shows it and falls back to the food group icon. | Small files for slow phones; no photo is shipped that we do not have a licence for. |
+| S.5 | No stock or AI food pictures were added by the build. | Pictures must be ones the owner owns or licensed. |
