@@ -223,6 +223,7 @@ class _Home extends ConsumerWidget {
         RowTile(t('Can I eat this?', 'এটা কি খেতে পারি?'), icon: LucideIcons.utensils, chev: true, onTap: () => context.push('$_p/guide?kind=FOOD')),
         RowTile(t('Safe exercise', 'নিরাপদ ব্যায়াম'), icon: LucideIcons.footprints, toneIndex: 1, chev: true, onTap: () => context.push('$_p/guide?kind=EXERCISE')),
         RowTile(t('Danger signs', 'বিপদচিহ্ন'), icon: LucideIcons.siren, toneIndex: 3, chev: true, onTap: () => context.push('$_p/guide?kind=DANGER')),
+        if (ref.watch(lookProvider).faith != Faith.general) RowTile(fastWord(ref.watch(lookProvider).faith), sub: t('Your choice, and a list of missed days', 'আপনার সিদ্ধান্ত ও ছুটে যাওয়া দিনের তালিকা'), icon: LucideIcons.moonStar, toneIndex: 4, chev: true, onTap: () => context.push('$_p/fasting')),
         if (ref.on('pregnancy.visits')) RowTile(t('Check-ups and Td vaccine', 'চেকআপ ও টিডি টিকা'), icon: LucideIcons.calendarCheck, toneIndex: 2, chev: true, onTap: () => context.push('$_p/visits')),
         if (ref.on('pregnancy.family')) RowTile(t('Share with family', 'পরিবারের সাথে ভাগ'), icon: LucideIcons.users, sub: t('${(s['family'] as List).length} invited', '${n((s['family'] as List).length)} জনকে দেওয়া হয়েছে'), chev: true, onTap: () => context.push('$_p/family')),
       ]),
@@ -730,4 +731,62 @@ class _After extends ConsumerWidget {
       ])),
     ]);
   }
+}
+
+
+// ---- Fasting in pregnancy (Part G: "fasting is the woman's and her doctor's decision, with a reviewed note and a
+// missed-fast tracker if she chooses") ---------------------------------------------------------------------------------
+
+String fastWord(Faith f) => f == Faith.islam ? t('Fasting (roza)', 'রোজা') : t('Fasts and vows', 'উপবাস ও ব্রত');
+
+class PregFastingScreen extends ConsumerWidget {
+  const PregFastingScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load(_p, (s) {
+        final ds = context.ds;
+        final islam = ref.watch(lookProvider).faith == Faith.islam;
+        final f = (s['fasting'] as Map?) ?? const {};
+        final choice = f['choice'] as String?;
+        final missed = [...((f['missed'] as List?) ?? const []).map((e) => '$e')]..sort();
+        final notes = ((s['faith'] as List?) ?? const []).where((x) => '${x['id']}'.contains('fast') || '${lx(x['title'])}'.toLowerCase().contains('fast') || lx(x['title']).contains('রোজা') || lx(x['title']).contains('উপবাস')).toList();
+        Future<void> save({String? c, List<String>? m}) async {
+          if (await attempt(context, () => ref.api.patch(_p, {'fasting': {'choice': c ?? choice ?? 'ASK', 'missed': m ?? missed}}))) ref.invalidate(getProvider(_p));
+        }
+        Future<void> addDay() async {
+          final now = DateTime.now();
+          final d = await showDatePicker(context: context, initialDate: now, firstDate: now.subtract(const Duration(days: 300)), lastDate: now);
+          if (d == null) return;
+          final k = ymd(d);
+          if (missed.contains(k)) { if (context.mounted) toast(context, t('That day is already on the list', 'ওই দিনটি আগে থেকেই তালিকায় আছে')); return; }
+          if (missed.length >= 60) { if (context.mounted) toast(context, t('The list holds up to 60 days', 'তালিকায় সর্বোচ্চ ৬০ দিন রাখা যায়')); return; }
+          await save(m: [...missed, k]);
+        }
+        const keys = ['FAST', 'NOT', 'ASK'];
+        return Screen(back: true, title: fastWord(ref.watch(lookProvider).faith), children: [
+          Tx(islam ? t('Fasting is your decision with your doctor. The app does not decide for you.', 'রোজা রাখা আপনার ও আপনার ডাক্তারের সিদ্ধান্ত। অ্যাপ আপনার হয়ে ঠিক করে না।')
+              : t('A fast or a vow is your decision with your doctor. The app does not decide for you.', 'উপবাস বা ব্রত আপনার ও আপনার ডাক্তারের সিদ্ধান্ত। অ্যাপ আপনার হয়ে ঠিক করে না।'), (ty) => ty.bodyM, color: ds.text2),
+          gap16, Tx(t('What have you decided for now?', 'এখন কী ঠিক করেছেন?'), (ty) => ty.label), gap8,
+          Chips([islam ? t('I am fasting', 'রোজা রাখছি') : t('I am keeping fasts', 'উপবাস রাখছি'), islam ? t('Not fasting now', 'এখন রাখছি না') : t('Not now', 'এখন রাখছি না'), t('I will ask my doctor', 'ডাক্তারকে জিজ্ঞেস করব')],
+              isOn: (i) => keys[i] == choice, onTap: (i) => save(c: keys[i])),
+          if (choice == 'FAST') ...[
+            gap16,
+            NoteCard(t('Listen to your body', 'শরীরের কথা শুনুন'), t('If you feel unwell, the baby moves less than usual, or you notice any danger sign, stop the fast and contact your doctor or the nearest health centre.', 'অসুস্থ লাগলে, বাচ্চার নড়াচড়া স্বাভাবিকের চেয়ে কমে গেলে, বা কোনো বিপদচিহ্ন দেখলে রোজা ভেঙে ডাক্তার বা কাছের স্বাস্থ্যকেন্দ্রে যোগাযোগ করুন।'),
+                icon: LucideIcons.heartPulse, color: ds.warningSoft, foot: t('See the danger signs', 'বিপদচিহ্ন দেখুন'), onTap: () => context.push('$_p/guide?kind=DANGER')),
+          ],
+          if (choice == 'ASK') ...[gap16, NoteCard(t('For your next visit', 'পরের চেকআপের জন্য'), t('Ask whether fasting is safe for you this trimester, and what to do about your medicines and meal times.', 'এই সময়ে রোজা বা উপবাস আপনার জন্য নিরাপদ কি না, আর ওষুধ ও খাবারের সময় কীভাবে মিলাবেন, তা জিজ্ঞেস করুন।'), icon: LucideIcons.stethoscope, color: ds.infoSoft)],
+          for (final x in notes) ...[gap12, NoteCard(lx(x['title']), lx(x['body']), icon: LucideIcons.moonStar, color: ds.primarySoft)],
+          gap24,
+          Row(children: [Expanded(child: Tx(islam ? t('Missed fasts', 'ছুটে যাওয়া রোজা') : t('Missed days', 'ছুটে যাওয়া দিন'), (ty) => ty.titleS)), Tx(t('${missed.length} days', '${n(missed.length)} দিন'), (ty) => ty.label, color: ds.brand)]),
+          gap4, Tx(t('Only you see this list. Add a day you left, and take it off when you have made it up.', 'এই তালিকা শুধু আপনি দেখেন। যে দিনটি ছেড়েছেন সেটি যোগ করুন, আদায় হলে তুলে দিন।'), (ty) => ty.caption, color: ds.text2), gap12,
+          if (missed.isEmpty) Tx(t('No days on the list.', 'তালিকায় কোনো দিন নেই।'), (ty) => ty.bodyS, color: ds.text2),
+          for (final (i, d) in missed.indexed) RowTile(longDate(parseDay(d)!), icon: LucideIcons.calendar, toneIndex: i, trailText: t('Made up', 'আদায় হয়েছে'), trailColor: Ds.success, onTap: () async {
+            if (await confirm(context, t('Made up this day?', 'এই দিনটি আদায় হয়েছে?'), t('It will be taken off the list.', 'এটি তালিকা থেকে উঠে যাবে।'), t('Yes, take it off', 'হ্যাঁ, তুলে দিন'))) await save(m: [...missed]..remove(d));
+          }),
+          gap12,
+          Row(children: [
+            Expanded(child: Btn(t('Add today', 'আজকের দিন যোগ'), kind: BtnKind.soft, onTap: missed.contains(ymd(DateTime.now())) ? null : () => save(m: [...missed, ymd(DateTime.now())]))), gap8,
+            Expanded(child: Btn(t('Pick a date', 'তারিখ বেছে নিন'), kind: BtnKind.secondary, onTap: addDay)),
+          ]),
+        ]);
+      });
 }

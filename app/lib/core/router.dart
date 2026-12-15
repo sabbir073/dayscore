@@ -353,6 +353,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/pregnancy/contractions', (_) => const ContractionScreen()),
       full('/pregnancy/labour', (_) => const LabourScreen()),
       full('/pregnancy/visits', (_) => const PregVisitsScreen()),
+      full('/pregnancy/fasting', (_) => const PregFastingScreen()),
       full('/pregnancy/guide', (s) => PregGuideScreen(s.uri.queryParameters['kind'] ?? 'FOOD')),
       full('/pregnancy/plan', (_) => const DeliveryPlanScreen()),
       full('/pregnancy/family', (_) => const PregFamilyScreen()),
