@@ -197,6 +197,7 @@ class _FaithHubState extends ConsumerState<FaithHub> {
       if (islam) ...[(LucideIcons.bookOpenText, t('Quran', 'কুরআন'), '/quran'), (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'),
         (LucideIcons.graduationCap, t('Learn to pray', 'নামাজ শিখুন'), '/routines?type=PRAYER'), (LucideIcons.bookHeart, t('Dua book', 'দোয়ার বই'), '/dua-book'),
         (LucideIcons.scrollText, t('Hadith', 'হাদিস'), '/hadith'), (LucideIcons.compass, t('Qibla', 'কিবলা'), '/qibla'), (LucideIcons.heart, t('Duas', 'দোয়া'), '/duas')],
+      if (const {'HINDUISM', 'CHRISTIANITY', 'BUDDHISM'}.contains(f['religionCode']) && ref.routeShown('/reading-plans')) (LucideIcons.calendarCheck, t('Reading plans', 'পড়ার পরিকল্পনা'), '/reading-plans'),
       (LucideIcons.circleDot, words.tool, '/dhikr'), (LucideIcons.sparkles, t('Days ahead', 'সামনের দিন'), '/festivals'), (LucideIcons.lightbulb, t('Learning library', 'শেখার লাইব্রেরি'), '/faith/learn'),
       if (ref.routeShown('/stories')) (LucideIcons.bookHeart, t('Good people', 'ভালো মানুষ'), '/stories'), (LucideIcons.bookOpen, t('Today’s message', 'আজকের বাণী'), '/verse'), (LucideIcons.notebookPen, t('Daily lesson', 'দিনের পাঠ'), '/faith/lesson/today'),
       if (islam && ref.on('faith.quran.audio')) (LucideIcons.headphones, t('Listen', 'শুনুন'), '/quran/listen/1'),

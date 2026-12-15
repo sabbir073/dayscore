@@ -7,7 +7,7 @@ import { seedOnboarding } from './seed-onboarding';
 import { seedHealth } from './seed-health';
 import { seedMeds } from './seed-meds';
 import { seedPregnancy } from './seed-pregnancy';
-import { seedStories } from './seed-stories';
+import { seedReadingPlans, seedStories } from './seed-stories';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { addDays, dow, l, toDate, todayStr } from '../common';
@@ -136,6 +136,7 @@ async function main() {
   await seedMeds(db as any);
   await seedPregnancy(db as any);
   await seedStories(db as any);
+  await seedReadingPlans(db as any);
   await phase3Quran(db);
   await phase3Tafsir(db);
   await phase3Cycle(db);

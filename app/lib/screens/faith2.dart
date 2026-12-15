@@ -14,16 +14,28 @@ class ReadingPlansScreen extends ConsumerWidget {
         final list = rows as List;
         final mine = list.where((x) => x['mine']?['active'] == true).toList(), rest = list.where((x) => x['mine']?['active'] != true).toList();
         return Screen(back: true, title: t('Reading plans', 'পড়ার পরিকল্পনা'), sub: t('A little every day adds up.', 'প্রতিদিন একটু করে অনেক হয়।'), children: [
+          if (list.isEmpty) Empty(t('No reading plan yet', 'এখনো পড়ার পরিকল্পনা নেই'), t('There is no plan for your faith setting yet. More will be added.', 'আপনার ধর্মের সেটিংয়ের জন্য এখনো পরিকল্পনা নেই। সামনে যোগ হবে।'), icon: LucideIcons.bookOpen),
           for (final x in mine) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [Expanded(child: Tx(lx(x['title']), (ty) => ty.titleS)), CircleBtn(LucideIcons.x, size: 32, onTap: () async {
               if (await confirm(context, t('Stop this plan?', 'প্ল্যান বন্ধ করবেন?'), t('Your place is not kept.', 'আপনার অবস্থান থাকবে না।'), t('Stop', 'বন্ধ'))) { await ref.api.delete('/reading-plans/${x['id']}'); ref.reload(['/reading-plans', '/home']); }
             })]),
             gap4, Tx(t('Day ${x['mine']['dayIndex'] + 1} of ${x['days']}', '${n(x['days'])} দিনের ${n(x['mine']['dayIndex'] + 1)}তম দিন'), (ty) => ty.caption, color: context.ds.text2), gap8,
             Bar((num0(x['mine']['dayIndex']) / num0(x['days'])).clamp(0, 1).toDouble()), gap12,
+            if (x['portion'] != null) ...[
+              Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: context.ds.primarySoft, borderRadius: BorderRadius.circular(14)), child: Row(children: [
+                Icon(LucideIcons.bookOpen, size: 18, color: context.ds.brand), gap8,
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(x['readToday'] == true ? t('Next reading', 'পরের পাঠ') : t('Today\'s reading', 'আজকের পাঠ'), (ty) => ty.caption, color: context.ds.text2),
+                  Tx(lx(x['portion']), (ty) => ty.label, max: 2),
+                ])),
+              ])),
+              gap4, Tx(t('Read it from your own book or a translation you trust.', 'নিজের বই বা আস্থার অনুবাদ থেকে পড়ুন।'), (ty) => ty.caption, color: context.ds.text2), gap12,
+            ],
             Btn(parseDay(x['mine']['lastAt']) != null && ymd(parseDay(x['mine']['lastAt'])!) == ymd(DateTime.now()) ? t('Read today ✓', 'আজ পড়া হয়েছে ✓') : t('Mark today as read', 'আজ পড়া হয়েছে'), kind: BtnKind.secondary, onTap: () async {
               final r = await ref.api.post('/reading-plans/${x['id']}/read');
               ref.reload(['/reading-plans', '/home']);
               if (context.mounted) celebrate(context, r);
+              if (context.mounted && r is Map && r['finished'] == true) toast(context, t('You finished this plan. Well done.', 'আপনি এই পরিকল্পনা শেষ করেছেন। অভিনন্দন।'));
             }),
           ])),
           if (rest.isNotEmpty) Sec(t('More plans', 'আরও পরিকল্পনা')),
@@ -31,6 +43,7 @@ class ReadingPlansScreen extends ConsumerWidget {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [Flexible(child: Tx(lx(x['title']), (ty) => ty.titleS)), if (x['forYou'] == true) ...[gap8, Tag(t('For you', 'আপনার জন্য'), i: 2)]]), gap4,
               Tx(lx(x['summary']), (ty) => ty.caption, color: context.ds.text2),
+              if (x['finished'] == true) Tx(t('Finished. You can start again.', 'শেষ হয়েছে। আবার শুরু করতে পারেন।'), (ty) => ty.caption, color: Ds.success),
             ])),
             gap8, Btn(t('Start', 'শুরু'), wide: false, kind: BtnKind.soft, onTap: () async { if (await attempt(context, () => ref.api.post('/reading-plans/${x['id']}/start'))) ref.reload(['/reading-plans', '/home']); }),
           ])),

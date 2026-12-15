@@ -115,6 +115,16 @@ const CARDS: Card[] = [
   { id: 'c-any-1', religionCode: 'CHRISTIANITY', situation: 'ANY', text: l('Let us not become weary in doing good, for at the proper time we will reap a harvest if we do not give up.', 'এসো, ভালো কাজ করতে করতে আমরা ক্লান্ত না হই; হাল না ছাড়লে ঠিক সময়ে আমরা ফসল কাটব।'), reference: 'Galatians 6:9' },
 ];
 
+/** Reading plans of other faiths: adds the new plan and fills the day-by-day list on rows that do not have one yet (create-only otherwise). */
+import { NEW_PLANS, PLAN_LISTS } from '../reading-plans';
+export async function seedReadingPlans(db: any) {
+  for (const p of NEW_PLANS) await db.readingPlan.upsert({ where: { id: p.id }, create: p, update: {} });
+  for (const [id, make] of Object.entries(PLAN_LISTS)) {
+    const row = await db.readingPlan.findUnique({ where: { id } });
+    if (row && !Array.isArray((row.units as any)?.list)) await db.readingPlan.update({ where: { id }, data: { units: { ...(row.units as object), list: make() } } });
+  }
+}
+
 export async function seedStories(db: any) {
   const haveS = new Set((await db.faithStory.findMany({ select: { id: true } })).map((r: { id: string }) => r.id));
   let i = 0;
