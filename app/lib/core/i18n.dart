@@ -40,7 +40,11 @@ class Lang {
   }
 }
 
-String t(String en, String bn) => Lang.bn ? bn : Lang.dict.isEmpty ? en : (Lang.dict[en] ?? Lang.fill(en));
+String t(String en, String bn) => Lang.bn ? bn : Lang.dict.isEmpty ? _one(en) : (Lang.dict[en] ?? Lang.fill(en));
+
+/// English counts of one read "1 day", not "1 days" (Bangla has no plural, so only English needs this).
+final _oneRe = RegExp(r'(^|[^\d.,])1 (day|hour|minute|month|week|year|item|time|member|glass|page|task|ayah|step|book|session|reminder|bill|surah|point|night|people)(s|es)?\b');
+String _one(String s) => !s.contains('1 ') ? s : s.replaceAllMapped(_oneRe, (m) => m[3] == null && m[2] != 'people' ? m[0]! : '${m[1]}1 ${switch (m[2]) { 'people' => 'person', final w => w }}');
 
 /// Picks the right language from a server text. Accepts a plain string too.
 String lx(dynamic v) {

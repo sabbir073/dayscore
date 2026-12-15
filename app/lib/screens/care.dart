@@ -93,7 +93,7 @@ class _SickState extends ConsumerState<SickScreen> {
             const Icon(LucideIcons.stethoscope, size: 22, color: Ds.warning), gap12,
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Tx(t('See a doctor', 'ডাক্তার দেখান'), (ty) => ty.titleS), gap4, Tx(lx(doc['text']), (ty) => ty.bodyM),
-              if (ref.routeShown('/visits')) Padding(padding: const EdgeInsets.only(top: 8), child: Btn(t('Questions for the doctor', 'ডাক্তারকে যা জিজ্ঞেস করব'), kind: BtnKind.secondary, wide: false, onTap: () => context.push('/visits'))),
+              if (ref.routeShown('/health/visits')) Padding(padding: const EdgeInsets.only(top: 8), child: Btn(t('Questions for the doctor', 'ডাক্তারকে যা জিজ্ঞেস করব'), kind: BtnKind.secondary, wide: false, onTap: () => context.push('/health/visits'))),
             ])),
           ])),
           if (s['ask'] != null) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

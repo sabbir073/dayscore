@@ -20,8 +20,9 @@ class QPrefs {
   const QPrefs(this.m);
   final Map m;
   bool get wbw => m['wbw'] != false;
-  String get tr => (m['tr'] as String?) ?? 'auto'; // auto | bn | en | both | none
-  double get size => ((m['size'] as num?) ?? 26).toDouble();
+  // auto | bn | en | both | none. The admin default may be saved as true/false: true means "my language", false means off.
+  String get tr => switch (m['tr']) { final String s => s, false => 'none', _ => 'auto' };
+  double get size => ((m['size'] is num ? m['size'] as num : num.tryParse('${m['size'] ?? ''}')) ?? 26).toDouble();
   String? get reciter => m['reciter'] as String?;
   double get speed => ((m['speed'] as num?) ?? 1).toDouble();
   int get repeat => ((m['repeat'] as num?) ?? 1).toInt();

@@ -303,7 +303,9 @@ class Look {
   /// Asset path of the companion in a mood: wave, joy, calm, worried or sad.
   String companion(String mood) {
     final f = hijab ? faith.name : Faith.general.name;
-    return 'assets/character/$f-${female ? 'f' : 'm'}-$mood.webp';
+    // Only these five pictures exist for each look; other names fall back to the nearest one.
+    final m = switch (mood) { 'calm' || 'joy' || 'sad' || 'wave' || 'worried' => mood, 'happy' => 'joy', 'think' => 'calm', _ => 'wave' };
+    return 'assets/character/$f-${female ? 'f' : 'm'}-$m.webp';
   }
 }
 

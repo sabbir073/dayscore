@@ -173,8 +173,8 @@ class SafetyScreen extends ConsumerWidget {
         return Screen(back: true, title: t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), children: [
           for (final e in (s['emergency'] as List)) Box(color: ds.dangerSoft, shadow: false, onTap: () => launchUrl(Uri.parse('tel:${e['number']}')), child: Row(children: [
             const IconBadge(LucideIcons.phone, bg: Ds.danger, fg: Colors.white), gap12,
-            Expanded(child: Tx(lx(e['label']), (ty) => ty.label)),
-            Tx(e['number'], (ty) => ty.titleM, color: Ds.danger),
+            Expanded(child: Tx(lx(e['label']), (ty) => ty.label)), gap8,
+            Tx(e['number'], (ty) => '${e['number']}'.length > 6 ? ty.label : ty.titleM, color: Ds.danger),
           ])),
           Sec(t('Warning signs', 'সতর্কতার লক্ষণ')),
           Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final x in (s['redFlags'] as List)) Padding(padding: const EdgeInsets.only(bottom: 6), child: Tx('• ${lx(x)}', (ty) => ty.bodyM))])),

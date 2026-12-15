@@ -1,5 +1,5 @@
 import '../ui/kit.dart';
-import 'ownlists.dart' show ownIcon;
+import 'ownlists.dart' show ownIcon, catsPath, groupId;
 import 'money_ui.dart' show reloadMoney;
 
 const _fin = '/finance/summary';
@@ -172,8 +172,11 @@ class MarketScreen extends ConsumerWidget {
         final bought = list.where((x) => x['done'] == true);
         final spent = bought.fold<num>(0, (a, x) => a + num0(x['price']));
         final total = list.fold<num>(0, (a, x) => a + num0(x['price']));
+        // Same group names as the shopping list: ids like bz_fish come from the bazar categories.
+        final cats = ((ref.watch(getProvider('$catsPath?kind=BAZAR')).value as Map?)?['categories'] as List?) ?? const [];
+        String name(dynamic g) { final id = groupId(g); final c = cats.where((c) => c['id'] == id).firstOrNull; return c != null ? lx(c['name']) : id.startsWith('bz_') ? t('Other', 'অন্যান্য') : _groupName(g as String?); }
         final groups = <String, List>{};
-        for (final x in list) { groups.putIfAbsent(_groupName(x['group']), () => []).add(x); }
+        for (final x in list) { groups.putIfAbsent(name(x['group']), () => []).add(x); }
         return Screen(back: true, title: t('At the market', 'বাজারে'), action: t('Done', 'শেষ'), onAction: () => context.pop(), children: [
           Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('${bought.length} of ${list.length} items', '${n(list.length)}টির মধ্যে ${n(bought.length)}টি'), (ty) => ty.titleM), gap8,

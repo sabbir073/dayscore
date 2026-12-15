@@ -154,6 +154,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           tab('/profile', (_) => const MeScreen()),
           // Older tab routes keep working (PRD rule: an old route redirects to its new one).
           GoRoute(path: '/me', redirect: (_, _) => '/profile'),
+          // Short names that older screens and server links used: never a "page not found".
+          GoRoute(path: '/meds', redirect: (_, _) => '/health/medicines'),
+          GoRoute(path: '/medicines', redirect: (_, _) => '/health/medicines'),
+          GoRoute(path: '/visits', redirect: (_, _) => '/health/visits'),
+          GoRoute(path: '/health', redirect: (_, _) => '/plan?t=2'),
           inner('/score', (_) => const ScoreScreen()),
           GoRoute(path: '/insights', redirect: (_, _) => '/report'),
           inner('/programs', (_) => const ProgramsScreen()),
@@ -246,7 +251,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
           inner('/hifz', (_) => const HifzScreen()),
           inner('/hajj-umrah', (s) => PilgrimageScreen(kind: s.uri.queryParameters['kind'] ?? 'UMRAH')),
-          inner('/hajj-umrah/rite', (s) => RiteScreen(data: s.extra as Map)),
+          GoRoute(path: '/hajj-umrah/rite', redirect: (_, s) => s.extra is Map ? null : '/hajj-umrah', builder: (c, s) => RiteScreen(data: s.extra as Map)),
           inner('/qada', (_) => const QadaScreen()),
           inner('/health/cycle', (_) => const CycleScreen()),
           // Phase 3 M34: medicines, prescriptions, doctor visits, caregiver view, SMS import

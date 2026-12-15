@@ -14,6 +14,7 @@ import { Who, whoOf, fits, audienceOfText } from './eligibility';
 import { Feature, Features } from './features';
 import { dec } from './sealed';
 import { prayerTimes, tzOffset } from './prayer-times';
+import { coordsFor } from './bd-places';
 
 export const AREAS = ['FAITH', 'HEALTH', 'FITNESS', 'FOOD', 'MONEY', 'MIND', 'PEOPLE', 'WORK', 'HOME'] as const;
 export type Area = (typeof AREAS)[number];
@@ -88,8 +89,8 @@ export const PROVIDERS: { key: string; area: Area; catalog: (c: Ctx) => Promise<
     I('cycle-log', 'HEALTH', 'health.cycle', 'Log how your body feels', 'শরীরের অবস্থা লিখে রাখা', 'calendar-heart', 'CUSTOM', 'SLEEP', -60, 3, { link: '/health/cycle', source: 'cycle' }),
   ] },
   { key: 'health.conditionRules', area: 'HEALTH', catalog: (c) => [
-    ...(c.who.conditions?.some((x) => /HYPERTENSION|BP/.test(x)) ? [I('bp-check', 'HEALTH', 'health.conditionRules', 'Check blood pressure', 'রক্তচাপ মাপা', 'heart-pulse', 'CUSTOM', 'WAKE', 30, 5, { link: '/health', source: 'vital:BP' })] : []),
-    ...(c.who.conditions?.some((x) => /DIABET/.test(x)) ? [I('sugar-check', 'HEALTH', 'health.conditionRules', 'Check blood sugar', 'সুগার মাপা', 'droplets', 'CUSTOM', 'BREAKFAST', -15, 5, { link: '/health', source: 'vital:SUGAR' }),
+    ...(c.who.conditions?.some((x) => /HYPERTENSION|BP/.test(x)) ? [I('bp-check', 'HEALTH', 'health.conditionRules', 'Check blood pressure', 'রক্তচাপ মাপা', 'heart-pulse', 'CUSTOM', 'WAKE', 30, 5, { link: '/plan?t=2', source: 'vital:BP' })] : []),
+    ...(c.who.conditions?.some((x) => /DIABET/.test(x)) ? [I('sugar-check', 'HEALTH', 'health.conditionRules', 'Check blood sugar', 'সুগার মাপা', 'droplets', 'CUSTOM', 'BREAKFAST', -15, 5, { link: '/plan?t=2', source: 'vital:SUGAR' }),
       I('walk-after-meal', 'HEALTH', 'health.conditionRules', '10-minute walk after lunch', 'দুপুরের খাবারের পর ১০ মিনিট হাঁটা', 'footprints', 'FITNESS', 'LUNCH', 30, 4, { link: '/fitness', source: 'steps' })] : []),
   ] },
   // ---- mind and sleep
@@ -248,9 +249,9 @@ export class PlanController {
     const added = new Set(mine.flatMap((t) => [t.catalogId, t.templateId ? `tpl:${t.templateId}` : null]).filter(Boolean) as string[]);
     const s = q?.trim().toLowerCase();
     const shown = s ? items.filter((i) => `${i.title.en} ${i.title.bn}`.toLowerCase().includes(s)) : items;
-    const prof = await this.db.profile.findUnique({ where: { userId: uid }, select: { timezone: true, settings: true } });
+    const prof = await this.db.profile.findUnique({ where: { userId: uid }, select: { timezone: true, settings: true, city: true } });
     const ps = (prof?.settings ?? {}) as any;
-    const pt = prayerTimes(c.today, { method: ps.prayerMethod, madhab: ps.madhab, lat: ps.lat, lng: ps.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', c.today) });
+    const pt = prayerTimes(c.today, { method: ps.prayerMethod, madhab: ps.madhab, ...coordsFor(ps, prof?.city), tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', c.today) });
     const timeOf = (i: CatalogItem) => (i as any).clock ?? (i.anchor === 'PRAYER' ? pt[i.source?.split(':')[1] as keyof typeof pt] ?? null : place(i.anchor, i.offset, a));
     const view = (i: CatalogItem) => ({ ...i, time: timeOf(i), added: added.has(i.id) });
     return {

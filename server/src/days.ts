@@ -8,6 +8,7 @@ import { Db } from './db';
 import { sickDays } from './sick';
 import { prayerKey, prayerTimes, tzOffset } from './prayer-times';
 import { CATEGORY_KEY, Features } from './features';
+import { coordsFor } from './bd-places';
 
 export type DayTask = {
   id: string; title: unknown; category: string; timeOfDay: string; time: string | null; weight: number; icon: string;
@@ -72,11 +73,11 @@ export class DayService {
     const rests = night?.acceptedAt ? restsFor(night.changes as Change[]) : new Set<string>();
     const nightRest = (t: { category: string; source: string | null }) => rests.has(t.category) || (!!t.source && rests.has(t.source.toUpperCase()));
     // K.2: the five prayers show at their real time for this date and place, never a fixed seed time.
-    const prof = await this.db.profile.findUnique({ where: { userId }, select: { timezone: true, settings: true, wakeTime: true } });
+    const prof = await this.db.profile.findUnique({ where: { userId }, select: { timezone: true, settings: true, wakeTime: true, city: true } });
     const ps = (prof?.settings ?? {}) as { prayerMethod?: string; madhab?: string; lat?: number; lng?: number };
     // M52 H.4 travel mode: on trip days the prayer times are those of the destination, and exercise rests.
     const trip = await tripFor(this.db, userId, date);
-    const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, lat: trip?.lat ?? ps.lat, lng: trip?.lng ?? ps.lng, tz: tzOffset(trip?.tz ?? prof?.timezone ?? 'Asia/Dhaka', date) });
+    const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, ...coordsFor(trip?.lat != null ? trip : ps, prof?.city), tz: tzOffset(trip?.tz ?? prof?.timezone ?? 'Asia/Dhaka', date) });
     const timeOf = (t: { anchor: string | null; time: string | null; templateId: string | null; title: unknown }) => {
       if (t.anchor !== 'PRAYER') return t.time;
       const k = prayerKey(t);

@@ -429,8 +429,13 @@ class VerseScreen extends ConsumerWidget {
         final d = f['daily'] as Map?;
         final islam = f['layout'] == 'PRAYER_TIMES';
         final quranOn = islam && ref.on('faith.quran.reader');
-        final q = quranOn ? ref.watch(getProvider('/quran/today')).value as Map? : null;
-        final ayah = q?['ayah'] as Map?;
+        // The page opens the same message the Home and Faith cards show: today's reading, with its Arabic and audio
+        // when it is a Qur'an verse ("Qur'an 94:5"). Only without a reading does it fall back to the ayah of the day.
+        final refM = RegExp(r'(\d{1,3})\s*:\s*(\d{1,3})').firstMatch('${d?['reference'] ?? ''}');
+        final quranRef = d != null && refM != null && RegExp(r'qur|কুরআন|কোরআন', caseSensitive: false).hasMatch('${d['reference']}') ? (int.parse(refM[1]!), int.parse(refM[2]!)) : null;
+        final q = quranOn && d == null ? ref.watch(getProvider('/quran/today')).value as Map? : null;
+        final surahRows = quranOn && quranRef != null && quranRef.$1 >= 1 && quranRef.$1 <= 114 ? ((ref.watch(getProvider('/quran/surahs/${quranRef.$1}?words=0')).value as Map?)?['ayahs'] as List?) : null;
+        final ayah = (q?['ayah'] as Map?) ?? surahRows?.cast<Map>().where((a) => a['ayah'] == quranRef!.$2).firstOrNull;
         if (d == null && ayah == null) return Screen(back: true, title: t('Today’s message', 'আজকের বাণী'), children: [Empty(t('Nothing for today', 'আজ কিছু নেই'), t('Please come back tomorrow.', 'আগামীকাল আবার দেখুন।'))]);
         final faith = ref.watch(lookProvider).faith == Faith.general ? (islam ? Faith.islam : Faith.general) : ref.watch(lookProvider).faith;
         final pal = FaithPalette.of(faith);
@@ -469,17 +474,17 @@ class VerseScreen extends ConsumerWidget {
         final cream = Color.lerp(Colors.white, pal.soft, .45)!;
 
         final arch = SizedBox(width: double.infinity, height: 520, child: Stack(clipBehavior: Clip.none, children: [
-          Positioned.fill(child: ArchWindow(faith: faith, fill: cream, child: Padding(padding: const EdgeInsets.fromLTRB(20, 64, 20, 24), child: SingleChildScrollView(child: Column(children: [
+          Positioned.fill(child: ArchWindow(faith: faith, fill: cream, child: Padding(padding: const EdgeInsets.fromLTRB(20, 64, 20, 0), child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 96), child: Column(children: [
             Container(width: 54, height: 54, decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.primary, pal.deep]),
                 boxShadow: [BoxShadow(color: pal.deep.withValues(alpha: .25), blurRadius: 14, offset: const Offset(0, 6))]), child: Icon(faithSymbol(faith), size: 28, color: pal.accent)),
             const SizedBox(height: 14),
             if (reference.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5), decoration: BoxDecoration(color: pal.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(999)),
                 child: Text(reference, textAlign: TextAlign.center, style: body2(12, FontWeight.w600, pal.primary))),
-            if (arabic != null) ...[const SizedBox(height: 14), Text(arabic, textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 30, height: 1.7, color: pal.deep))],
+            if (arabic != null) ...[const SizedBox(height: 14), Text(arabic, textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontSize: arabic.length > 90 ? 24 : 30, height: 1.7, color: pal.deep))],
             const SizedBox(height: 14),
             Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 54, height: 1.2, color: pal.accent), const SizedBox(width: 10), Icon(faithSymbol(faith), size: 14, color: pal.accent), const SizedBox(width: 10), Container(width: 54, height: 1.2, color: pal.accent)]),
             const SizedBox(height: 14),
-            Text(body, textAlign: TextAlign.center, style: body2(arabic == null ? 22 : 20, FontWeight.w500, Color.lerp(pal.deep, pal.primary, .3)!, h: 1.5)),
+            Text(body, textAlign: TextAlign.center, style: body2(arabic == null ? (body.length > 160 ? 18 : 22) : (body.length > 120 ? 16 : 20), FontWeight.w500, Color.lerp(pal.deep, pal.primary, .3)!, h: 1.5)),
             if (thought.isNotEmpty) ...[const SizedBox(height: 14), Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(color: pal.primary.withValues(alpha: .07), borderRadius: BorderRadius.circular(16)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -246,6 +246,6 @@ export const config: Record<string, unknown> = {
   texts: {
     'home.rest': l('Light days are rest days.', 'হালকা দিন মানে বিশ্রামের দিন।'),
     'premium.note': l("Cancel any time. Store plans renew until you cancel in Google Play or the App Store; bKash, Nagad and card plans don't renew by themselves.", 'যেকোনো সময় বাতিল করুন। স্টোরের প্ল্যান বাতিল না করা পর্যন্ত নবায়ন হয়; বিকাশ, নগদ ও কার্ডের প্ল্যান নিজে থেকে নবায়ন হয় না।'),
-    'comingSoon.body': l('We are still building this part. Community, groups, tours, family sharing and health tools arrive in a later update.', 'এই অংশটি এখনো তৈরি হচ্ছে। কমিউনিটি, গ্রুপ, ট্যুর, পরিবার ও স্বাস্থ্য টুল পরের আপডেটে আসবে।'),
+    'comingSoon.body': l('We are still building this part. It will arrive in a later update.', 'এই অংশটি এখনো তৈরি হচ্ছে। পরের কোনো আপডেটে আসবে।'),
   },
 };

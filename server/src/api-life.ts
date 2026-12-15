@@ -7,6 +7,7 @@ import { keepFitting, whoOf } from './eligibility';
 import { DayService } from './days';
 import { Db } from './db';
 import { Ai } from './ai';
+import { coordsFor } from './bd-places';
 
 const BYDAY = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
 
@@ -110,7 +111,7 @@ export class LifeController {
     return {
       read,
       religionCode: code, religion, layout: code === 'ISLAM' ? 'PRAYER_TIMES' : 'REFLECTION',
-      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: profile.city, lat: 23.8103, lng: 90.4125 },
+      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: profile.city, ...coordsFor(profile.settings as any, profile.city) },
       daily: daily.length ? daily[dayIdx % daily.length] : null, guides, practice, tasks,
     };
   }

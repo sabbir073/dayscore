@@ -12,6 +12,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { addDays, dow, l, toDate, todayStr } from '../common';
 import { DayService } from '../days';
+import { rebuildPlan } from '../anchors';
 import { DATABASE_URL } from '../db';
 import { PrismaClient } from '../generated/prisma/client';
 import * as c from './content';
@@ -50,6 +51,10 @@ async function content() {
   await upsertAll('helpResource', 'id', c.help);
   await upsertAll('achievement', 'code', c.achievements);
   for (const [key, value] of Object.entries(c.config)) await db.appConfig.upsert({ where: { key }, create: { key, value: value as any }, update: {} });
+  // The first "coming soon" text named parts that are built now (community, tours, family, health); replace it only if unchanged.
+  const texts = await db.appConfig.findUnique({ where: { key: 'texts' } });
+  const soon = (texts?.value as any)?.['comingSoon.body'];
+  if (typeof soon?.en === 'string' && soon.en.includes('Community, groups, tours')) await db.appConfig.update({ where: { key: 'texts' }, data: { value: { ...(texts!.value as any), 'comingSoon.body': (c.config.texts as any)['comingSoon.body'] } } });
   const year = Number(todayStr().slice(0, 4));
   await upsertAll('importantDate', 'id', [
     { id: 'date_victory', title: l('Victory Day', 'বিজয় দিবস'), date: toDate(`${year}-12-16`), kind: 'HOLIDAY' },
@@ -164,6 +169,8 @@ async function main() {
   await phase3MedsDemo(db, demo.user.id);
   await phase3FaithDemo(db, demo.user.id);
   await redesignDemo(db, demo.user.id);
+  // Demo tasks made before anchors existed: give them their anchors once, so prayers show at the real time (K.2).
+  if (await db.userTask.count({ where: { userId: demo.user.id, anchor: null } })) await rebuildPlan(db, demo.user.id);
   for (const u of await db.user.findMany({ where: { inviteCode: null }, select: { id: true } })) await db.user.update({ where: { id: u.id }, data: { inviteCode: inviteCode() } }).catch(() => undefined);
   console.log(`Seed finished. Content upserted; demo user ${demo.fresh ? 'created with history' : 'already present'}.`);
 }

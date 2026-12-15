@@ -146,7 +146,7 @@ class _ExerciseTab extends ConsumerWidget {
           (LucideIcons.utensils, t('Food and water', 'খাবার ও পানি'), t('Meals, diet chart, glasses of water', 'খাবার, ডায়েট চার্ট, পানির গ্লাস'), '/food'),
           (LucideIcons.bookOpen, t('Study', 'পড়াশোনা'), t('Focus timer and study log', 'ফোকাস টাইমার ও পড়ার হিসাব'), '/study'),
           (LucideIcons.bed, t('Sleep', 'ঘুম'), t('Bedtime and wake-up', 'ঘুমানো ও ওঠার সময়'), '/sleep'),
-          (LucideIcons.pill, t('Medicines', 'ওষুধ'), t('Doses, stock and refills', 'ডোজ, মজুদ ও রিফিল'), '/meds'),
+          (LucideIcons.pill, t('Medicines', 'ওষুধ'), t('Doses, stock and refills', 'ডোজ, মজুদ ও রিফিল'), '/health/medicines'),
         ].where((x) => ref.routeShown(x.$4)).toList();
         return _list(onRefresh: () => ref.refresh(getProvider('/programs').future), [
           if (hero != null)
