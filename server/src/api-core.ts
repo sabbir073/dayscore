@@ -361,7 +361,7 @@ export class CoreController {
       safety: decision?.safetyLevel ?? null, sick: hp?.sick ?? false,
       // M52 H.4: the trip day, for the travel-mode banner on Home.
       festival: await this.festival(uid, today),
-      trip: await tripFor(this.db, uid, today).then((t) => (t ? { id: t.id, title: t.title, destination: t.destination, day: t.day, days: t.days } : null)),
+      trip: await tripFor(this.db, uid, today).then((t) => (t ? { id: t.id, title: t.title, destination: t.destination, day: t.day, days: t.days, tz: t.tz ?? null } : null)),
     };
   }
 

@@ -49,7 +49,7 @@ export class LoopController {
     ]);
     const s = (prof?.settings ?? {}) as any;
     const trip = await tripFor(this.db, uid, date);
-    const pt = prayerTimes(date, { method: s.prayerMethod, madhab: s.madhab, lat: trip?.lat ?? s.lat, lng: trip?.lng ?? s.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
+    const pt = prayerTimes(date, { method: s.prayerMethod, madhab: s.madhab, lat: trip?.lat ?? s.lat, lng: trip?.lng ?? s.lng, tz: tzOffset(trip?.tz ?? prof?.timezone ?? 'Asia/Dhaka', date) });
     const food = new Map(((meds?.value ?? []) as any[]).map((m) => [`med:${m.id}`, m.food ?? null]));
     // M49: each picked time of a medicine is its own item; "before food" gets the earlier warning and the meal as its deadline.
     for (const m of await this.db.medicineStock.findMany({ where: { userId: uid, active: true }, select: { id: true, schedule: true } }))

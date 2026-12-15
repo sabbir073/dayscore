@@ -264,7 +264,7 @@ class _Home extends ConsumerWidget {
       ])),
       if (h['trip'] != null && ref.routeShown('/trips')) Box(color: ds.infoSoft, shadow: false, onTap: () => context.push('/trips/${h['trip']['id']}'), child: Row(children: [
         const Icon(LucideIcons.luggage, color: Ds.info), gap12,
-        Expanded(child: Tx(t('On the trip to ${h['trip']['destination']} · day ${h['trip']['day']} of ${h['trip']['days']}. Exercise rests and prayer times follow the place.', '${h['trip']['destination']} ভ্রমণে · দিন ${n(h['trip']['day'])}/${n(h['trip']['days'])}। ব্যায়াম বিশ্রামে, নামাজের সময় ওই জায়গা অনুযায়ী।'), (ty) => ty.label, max: 3)),
+        Expanded(child: Tx(t('On the trip to ${h['trip']['destination']} · day ${h['trip']['day']} of ${h['trip']['days']}. Exercise rests and prayer times follow the place.', '${h['trip']['destination']} ভ্রমণে · দিন ${n(h['trip']['day'])}/${n(h['trip']['days'])}। ব্যায়াম বিশ্রামে, নামাজের সময় ওই জায়গা অনুযায়ী।') + (h['trip']['tz'] == null ? '' : t(' Your day runs on the local time there.', ' আপনার দিন ওখানকার স্থানীয় সময়ে চলছে।')), (ty) => ty.label, max: 4)),
         const Icon(LucideIcons.chevronRight, size: 18),
       ])),
       if (h['recoveryUntil'] != null) Box(color: ds.successSoft, shadow: false, onTap: () => context.push('/me/coach'), child: Row(children: [

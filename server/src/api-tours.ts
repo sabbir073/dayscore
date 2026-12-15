@@ -12,6 +12,7 @@ import { Ai } from './ai';
 import { Db } from './db';
 import { Feature } from './features';
 import { P2 } from './p2';
+import { tourPlaceFor } from './travel-places';
 
 const P = (v: unknown) => Math.round(Number(v ?? 0) * 100);
 const T = (p: number) => (p / 100).toFixed(2);
@@ -242,7 +243,7 @@ export class ToursController {
     }
     const t = await this.db.tour.create({
       data: {
-        leaderId: uid, title: clip(b.title, 80) || (place ? (place.name as L).bn : clip(b.destination, 80)), destination: clip(b.destination, 80), placeSlug: place?.slug ?? null,
+        leaderId: uid, title: clip(b.title, 80) || (place ? (place.name as L).bn : clip(b.destination, 80)), destination: clip(b.destination, 80), placeSlug: place?.slug ?? null, ...tourPlaceFor(clip(b.destination, 80), place?.slug, b),
         startDate: toDate(b.startDate), endDate: toDate(b.endDate), perPersonCost: String(cost), tier, transport: TRANSPORT.includes(b.transport) ? b.transport : 'BUS',
         prefs: Array.isArray(b.prefs) ? b.prefs.slice(0, 10).map((x: unknown) => clip(x, 30)) : [], fundOn: b.fundOn !== false,
         fundMonthly: b.fundMonthly ? String(N(b.fundMonthly)) : null, payNumber: clip(b.payNumber, 30) || null, payName: clip(b.payName, 60) || null,
@@ -276,6 +277,8 @@ export class ToursController {
     const data: Record<string, unknown> = {};
     if (b.title !== undefined) data.title = clip(b.title, 80);
     if (b.destination !== undefined) data.destination = clip(b.destination, 80);
+    // A new destination, or a zone set by hand, moves the clock the trip days follow.
+    if (b.destination !== undefined || b.timezone !== undefined) Object.assign(data, tourPlaceFor(clip(b.destination ?? t.destination, 80), t.placeSlug, b.timezone !== undefined ? b : { timezone: undefined }));
     if (b.startDate) data.startDate = toDate(b.startDate);
     if (b.endDate) data.endDate = toDate(b.endDate);
     if (b.perPersonCost !== undefined) data.perPersonCost = String(N(b.perPersonCost));
@@ -604,7 +607,7 @@ export class ToursController {
     const end = addDays(start, this.days(t) - 1);
     const copy = await this.db.tour.create({
       data: {
-        leaderId: uid, title: t.title, destination: t.destination, placeSlug: t.placeSlug, startDate: toDate(start), endDate: toDate(end), perPersonCost: t.perPersonCost,
+        leaderId: uid, title: t.title, destination: t.destination, placeSlug: t.placeSlug, timezone: t.timezone, lat: t.lat, lng: t.lng, startDate: toDate(start), endDate: toDate(end), perPersonCost: t.perPersonCost,
         tier: t.tier, transport: t.transport, prefs: t.prefs, fundOn: t.fundOn, fundMonthly: t.fundMonthly, payNumber: t.payNumber, payName: t.payName,
         roadmap: t.roadmap ?? undefined, packing: ((t.packing as { title: L }[] | null) ?? []).map((p) => ({ ...p, done: false })),
         members: { create: t.members.map((m) => ({ userId: m.userId, name: m.name, role: m.userId === uid ? 'LEADER' : m.role === 'LEADER' ? 'ADMIN' : m.role })) },

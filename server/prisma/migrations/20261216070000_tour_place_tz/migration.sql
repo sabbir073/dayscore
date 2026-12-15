@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Tour" ADD COLUMN     "lat" DOUBLE PRECISION,
+ADD COLUMN     "lng" DOUBLE PRECISION,
+ADD COLUMN     "timezone" TEXT;
+

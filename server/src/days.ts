@@ -1,4 +1,4 @@
-import { tripFor } from './travel';
+import { tripClock, tripFor } from './travel';
 import { Change, LOOP_DEFAULTS, mergeCfg, pointsFor, restsFor } from './loop';
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Cycle } from './cycle-service';
@@ -27,8 +27,16 @@ export class DayService {
     if (!user) throw new NotFoundException('Account not found');
     const profile = user.profile ?? (await this.db.profile.create({ data: { userId } }));
     // QA center time travel (Phase 4 Part 5.2): only test accounts ever have an offset.
-    const today = todayStr(profile.timezone);
-    return { user, profile, today: user.qaDayOffset ? addDays(today, user.qaDayOffset) : today };
+    // A trip abroad: while the place's own date is inside the trip, the day and "now" follow the place's clock.
+    const home = todayStr(profile.timezone);
+    const abroad = await this.db.tour.findMany({
+      where: { timezone: { not: null }, members: { some: { userId } }, startDate: { lte: toDate(addDays(home, 1)) }, endDate: { gte: toDate(addDays(home, -1)) } },
+      select: { timezone: true, startDate: true, endDate: true }, orderBy: { startDate: 'desc' }, take: 3,
+    }).catch(() => []);
+    const clock = abroad.length ? tripClock(abroad.map((t) => ({ timezone: t.timezone, startDate: dstr(t.startDate), endDate: dstr(t.endDate) })), profile.timezone) : { tz: profile.timezone, today: home };
+    const today = clock.today;
+    const here = clock.tz === profile.timezone ? profile : { ...profile, timezone: clock.tz, homeTimezone: profile.timezone };
+    return { user, profile: here, today: user.qaDayOffset ? addDays(today, user.qaDayOffset) : today };
   }
 
   /** True on a logged period day (cycle tracking on): the coach speaks in its gentlest tone (Part 4.3). */
@@ -68,7 +76,7 @@ export class DayService {
     const ps = (prof?.settings ?? {}) as { prayerMethod?: string; madhab?: string; lat?: number; lng?: number };
     // M52 H.4 travel mode: on trip days the prayer times are those of the destination, and exercise rests.
     const trip = await tripFor(this.db, userId, date);
-    const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, lat: trip?.lat ?? ps.lat, lng: trip?.lng ?? ps.lng, tz: tzOffset(prof?.timezone ?? 'Asia/Dhaka', date) });
+    const pt = prayerTimes(date, { method: ps.prayerMethod, madhab: ps.madhab, lat: trip?.lat ?? ps.lat, lng: trip?.lng ?? ps.lng, tz: tzOffset(trip?.tz ?? prof?.timezone ?? 'Asia/Dhaka', date) });
     const timeOf = (t: { anchor: string | null; time: string | null; templateId: string | null; title: unknown }) => {
       if (t.anchor !== 'PRAYER') return t.time;
       const k = prayerKey(t);

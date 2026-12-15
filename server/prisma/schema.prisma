@@ -3256,6 +3256,10 @@ model Tour {
   title         String
   destination   String
   placeSlug     String?
+  /// A place abroad: its IANA time zone and coordinates, so the day and prayer times follow the place on trip days.
+  timezone      String?
+  lat           Float?
+  lng           Float?
   startDate     DateTime @db.Date
   endDate       DateTime @db.Date
   perPersonCost Decimal  @db.Decimal(12, 2)
