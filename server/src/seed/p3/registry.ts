@@ -190,6 +190,7 @@ const ROWS: Row[] = [
   ['money.shopping', 'Shopping list', 'কেনাকাটার তালিকা', 'Shopping list.'],
   ['money.savings', 'Savings goals', 'সঞ্চয়ের লক্ষ্য', 'Savings goals.'],
   ['money.reports', 'Reports', 'রিপোর্ট', 'Monthly reports.'],
+  ['money.ownLists', 'Own categories and items', 'নিজের ক্যাটাগরি ও জিনিস', 'Own money categories, bazar groups and bazar items beside the defaults.'],
   ['money.accounts', 'Accounts and transfers', 'অ্যাকাউন্ট ও ট্রান্সফার', 'Cash, bank and mobile wallets.', { ...P2, legacy: 'finance_v2' }],
   ['money.debts', 'Debts', 'ধার-দেনা', 'Money lent and borrowed.', P2],
   ['money.debts.reminders', 'Debt reminders', 'ধারের রিমাইন্ডার', 'Due-date reminders for debts.', P2],

@@ -242,7 +242,7 @@ export class LifeOsController {
     const m = (await this.p2.today(uid)).slice(0, 7);
     const plan = await this.db.bazarPlan.findUnique({ where: { userId_month: { userId: uid, month: m } }, include: { items: { where: { done: false, ...(b.run ? { run: b.run } : {}) } } } });
     if (!plan) return { added: 0 };
-    await this.db.shoppingItem.createMany({ data: plan.items.map((i) => ({ userId: uid, title: i.name, qty: `${i.qty} ${i.unit}`, group: i.run === 'WEEKLY' ? 'Fresh' : 'Groceries', price: i.price ? String(i.price) : null })) });
+    await this.db.shoppingItem.createMany({ data: plan.items.map((i) => ({ userId: uid, title: i.name, qty: String(i.qty), group: i.run === 'WEEKLY' ? 'bz_veg' : 'bz_rice', unit: i.unit, price: i.price ? String(i.price) : null })) });
     return { added: plan.items.length };
   }
 

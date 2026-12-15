@@ -149,7 +149,7 @@ export class MoneyController2 {
   async csv(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
     const [tx, cats, accs] = await Promise.all([
       this.db.transaction.findMany({ where: { userId: uid, ...(from || to ? { date: { ...(from ? { gte: toDate(from) } : {}), ...(to ? { lte: toDate(to) } : {}) } } : {}) }, orderBy: { date: 'asc' } }),
-      this.db.finCategory.findMany(), this.db.account.findMany({ where: { userId: uid } }),
+      this.db.finCategory.findMany({ where: { OR: [{ userId: null }, { userId: uid }] } }), this.db.account.findMany({ where: { userId: uid } }),
     ]);
     const c = new Map(cats.map((x) => [x.id, (x.name as any)?.en ?? x.id])); const a = new Map(accs.map((x) => [x.id, x.name]));
     const q = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;

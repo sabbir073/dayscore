@@ -12,6 +12,7 @@ import '../screens/faith2.dart';
 import '../screens/faith3.dart';
 import '../screens/privacy.dart';
 import '../screens/finance.dart';
+import '../screens/ownlists.dart';
 import '../screens/money_ui.dart';
 import '../screens/utility_ui.dart';
 import '../screens/tours.dart';
@@ -189,6 +190,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/finance', (_) => const FinanceScreen()),
           inner('/finance/transactions', (s) => TransactionsScreen(type: q(s, 'type'))),
           inner('/finance/budget', (_) => const BudgetScreen()),
+          inner('/finance/categories', (s) => CategoriesScreen(tab: q(s, 'tab'))),
+          inner('/finance/items', (_) => const MyItemsScreen()),
           inner('/finance/bills', (_) => const BillsScreen()),
           inner('/finance/savings', (_) => const SavingsScreen()),
           inner('/finance/reports', (_) => const ReportsScreen()),

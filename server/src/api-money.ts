@@ -3,6 +3,8 @@ import { Uid, addDays, dstr, need, toDate } from './common';
 import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
+import { OwnLists } from './api-own';
+import { rootOf } from './own-lists';
 
 const monthOf = (d: string) => d.slice(0, 7);
 function monthRange(month: string) {
@@ -12,7 +14,7 @@ function monthRange(month: string) {
 
 @Controller('finance')
 export class MoneyController {
-  constructor(private db: Db, private days: DayService) {}
+  constructor(private db: Db, private days: DayService, private own: OwnLists) {}
 
   /** All money maths happens in whole poisha (integers) so nothing is ever lost to rounding. */
   private poisha = (v: unknown) => Math.round(Number(v ?? 0) * 100);
@@ -26,7 +28,7 @@ export class MoneyController {
       this.db.budget.findUnique({ where: { userId_month: { userId: uid, month: m } } }),
       this.db.bill.findMany({ where: { userId: uid }, orderBy: { dueDay: 'asc' } }),
       this.db.savingsGoal.findMany({ where: { userId: uid } }),
-      this.db.finCategory.findMany({ where: { OR: [{ userId: null }, { userId: uid }] }, orderBy: { sortOrder: 'asc' } }),
+      this.own.cats(uid, 'MONEY'),
       this.db.savingsDeposit.findMany({ where: { userId: uid, date: monthRange(m) }, select: { amount: true } }),
     ]);
     let income = 0; let expense = 0;
@@ -34,10 +36,10 @@ export class MoneyController {
     for (const t of tx) {
       const p = this.poisha(t.amount);
       if (t.type === 'INCOME') income += p;
-      else if (t.type === 'EXPENSE') { expense += p; byCat.set(t.categoryId ?? '-', (byCat.get(t.categoryId ?? '-') ?? 0) + p); }
+      else if (t.type === 'EXPENSE') { expense += p; const top = rootOf(cats, t.categoryId) ?? '-'; byCat.set(top, (byCat.get(top) ?? 0) + p); }
     }
     const lines = ((budget?.lines ?? []) as { categoryId: string; amount: string | number }[]).map((x) => {
-      const planned = this.poisha(x.amount); const spent = byCat.get(x.categoryId) ?? 0;
+      const planned = this.poisha(x.amount); const spent = byCat.get(rootOf(cats, x.categoryId) ?? x.categoryId) ?? 0;
       return { categoryId: x.categoryId, planned: this.taka(planned), spent: this.taka(spent), percent: planned ? Math.round((spent / planned) * 100) : 0 };
     });
     const day = Number(today.slice(8, 10));
@@ -57,7 +59,9 @@ export class MoneyController {
     need(b, 'income');
     const { today } = await this.days.ctx(uid);
     const month = b.month ?? monthOf(today);
-    const data = { income: String(b.income), lines: Array.isArray(b.lines) ? b.lines : [] };
+    // The app's budget screen sends `planned`; older callers send `amount`. Both are stored as `amount`.
+    const lines = (Array.isArray(b.lines) ? b.lines : []).filter((l: any) => l?.categoryId).map((l: any) => ({ categoryId: String(l.categoryId), amount: Number(l.amount ?? l.planned ?? 0) || 0 }));
+    const data = { income: String(b.income), lines };
     await this.db.budget.upsert({ where: { userId_month: { userId: uid, month } }, create: { userId: uid, month, ...data }, update: data });
     return this.summary(uid, month);
   }

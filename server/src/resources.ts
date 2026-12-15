@@ -14,7 +14,7 @@ export const RESOURCES: Record<string, Res> = {
   transactions: { model: 'transaction', fields: ['type', 'amount', 'categoryId', 'note', 'date', 'accountId', 'tags', 'occasionId'], dates: ['date'], required: ['type', 'amount', 'date'], order: { date: 'desc' }, rangeOn: 'date' },
   bills: { model: 'bill', fields: ['title', 'amount', 'dueDay', 'paidMonth', 'remind', 'kind', 'icon', 'installments', 'paidCount'], required: ['title', 'amount', 'dueDay'], order: { dueDay: 'asc' } },
   savings: { model: 'savingsGoal', fields: ['title', 'target', 'saved', 'deadline', 'preset', 'icon'], dates: ['deadline'], required: ['title', 'target'], order: { title: 'asc' } },
-  shopping: { model: 'shoppingItem', fields: ['title', 'qty', 'group', 'price', 'done'], required: ['title'], order: { group: 'asc' } },
+  shopping: { model: 'shoppingItem', fields: ['title', 'qty', 'unit', 'group', 'price', 'done'], required: ['title'], order: { group: 'asc' } },
   meals: { model: 'meal', fields: ['date', 'slot', 'title', 'planned', 'kcal'], dates: ['date'], required: ['date', 'slot', 'title'], order: { date: 'asc' }, rangeOn: 'date' },
   moods: { model: 'moodLog', fields: ['date', 'mood', 'note'], dates: ['date'], required: ['date', 'mood'], order: { createdAt: 'desc' }, rangeOn: 'date' },
   study: { model: 'studySession', fields: ['date', 'subject', 'minutes', 'kind'], dates: ['date'], required: ['date', 'subject', 'minutes'], order: { date: 'desc' }, rangeOn: 'date' },

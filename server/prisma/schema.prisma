@@ -537,6 +537,40 @@ model FinCategory {
   share     Int     @default(0)
   type      TxType  @default(EXPENSE)
   sortOrder Int     @default(0)
+  /// H.6: MONEY = income and expense categories, BAZAR = shopping list groups
+  kind      String  @default("MONEY")
+  parentId  String?
+  color     String?
+
+  @@index([userId])
+}
+
+/// H.6: one person's changes to an admin default category (hide, order, icon, colour, own name)
+model UserCategoryPref {
+  id         String  @id @default(cuid())
+  userId     String
+  categoryId String
+  hidden     Boolean @default(false)
+  sortOrder  Int?
+  icon       String?
+  color      String?
+  name       String?
+
+  @@unique([userId, categoryId])
+}
+
+/// H.6: a person's own bazar item with its unit and usual price
+model UserItem {
+  id         String   @id @default(cuid())
+  userId     String
+  name       String
+  unit       String   @default("")
+  price      Decimal? @db.Decimal(12, 2)
+  categoryId String?
+  uses       Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Transaction {
@@ -608,6 +642,7 @@ model ShoppingItem {
   group  String   @default("Groceries")
   price  Decimal? @db.Decimal(12, 2)
   done   Boolean  @default(false)
+  unit   String   @default("")
 
   @@index([userId])
 }

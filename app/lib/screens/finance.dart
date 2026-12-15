@@ -1,4 +1,5 @@
 import '../ui/kit.dart';
+import 'ownlists.dart' show ownIcon;
 import 'money_ui.dart' show reloadMoney;
 
 const _fin = '/finance/summary';
@@ -34,7 +35,9 @@ class _BudgetSetupState extends ConsumerState<BudgetSetupScreen> {
   @override
   Widget build(BuildContext context) => Load(_fin, (s) {
         final ds = context.ds;
-        final cats = (s['categories'] as List).where((c) => c['type'] == 'EXPENSE' && ((c['share'] ?? 0) as num) > 0).toList();
+        // Defaults with a share, plus the person's own top categories and anything already in the budget.
+        final inBudget = {for (final l in ((s['budget'] as Map?)?['lines'] as List? ?? const [])) l['categoryId']};
+        final cats = (s['categories'] as List).where((c) => c['type'] == 'EXPENSE' && c['parentId'] == null && (inBudget.contains(c['id']) || (c['hidden'] != true && (((c['share'] ?? 0) as num) > 0 || c['own'] == true)))).toList();
         if (!init) {
           init = true;
           final b = s['budget'] as Map?;
@@ -56,7 +59,7 @@ class _BudgetSetupState extends ConsumerState<BudgetSetupScreen> {
           Field(t('Monthly income (৳)', 'মাসিক আয় (৳)'), income, kb: TextInputType.number, onChanged: (_) => setState(() => split(cats))),
           Sec(t('Categories', 'খাত'), action: t('Split for me', 'ভাগ করে দিন'), onAction: () => setState(() => split(cats))),
           Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final (i, c) in cats.indexed) RowTile(lx(c['name']), icon: ic(c['icon']), toneIndex: i, trailText: taka(plan[c['id']] ?? 0), onTap: () async {
+            for (final (i, c) in cats.indexed) RowTile(lx(c['name']), icon: ownIcon(c['icon']), toneIndex: i, trailText: taka(plan[c['id']] ?? 0), onTap: () async {
               final v = await askText(context, lx(c['name']), t('Planned amount (৳)', 'পরিকল্পিত পরিমাণ (৳)'), initial: '${(plan[c['id']] ?? 0).round()}', number: true);
               if (v != null) setState(() => plan[c['id']] = num.tryParse(v) ?? 0);
             }),
@@ -148,7 +151,7 @@ class ReportDetailScreen extends ConsumerWidget {
           Stats([(taka(s['income']), t('Income', 'আয়')), (taka(s['balance']), t('Saved', 'সঞ্চয়'))]),
           if (by.isNotEmpty) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('By category', 'খাত অনুযায়ী'), (ty) => ty.titleS), gap4,
-            for (final (i, c) in by.indexed) RowTile(lx(_cat(cats, c['categoryId'])?['name'] ?? t('Other', 'অন্যান্য')), icon: ic(_cat(cats, c['categoryId'])?['icon']), toneIndex: i, sub: taka(c['amount']), trailText: '${n(c['percent'])}%'),
+            for (final (i, c) in by.indexed) RowTile(lx(_cat(cats, c['categoryId'])?['name'] ?? t('Other', 'অন্যান্য')), icon: ownIcon(_cat(cats, c['categoryId'])?['icon']), toneIndex: i, sub: taka(c['amount']), trailText: '${n(c['percent'])}%'),
           ])),
           NoteCard('', num0(s['balance']) >= 0 ? t('You kept ${taka(s['balance'])} this month. Nice work.', 'এ মাসে ${taka(s['balance'])} বাঁচিয়েছেন। দারুণ।') : t('Spending was above income this month. A small plan helps.', 'এ মাসে আয়ের চেয়ে খরচ বেশি হয়েছে। ছোট একটি পরিকল্পনা কাজে দেবে।'), color: ds.successSoft),
         ]);

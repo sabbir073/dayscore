@@ -1,3 +1,4 @@
+import { OWN_LIMITS } from './own-lists';
 /**
  * M54 (Master L.2): the one list of every setting the server or the app reads from AppConfig. Admin → Settings draws
  * an editor for each entry; settings.spec.ts (`admin:coverage`) fails when code reads a key that is not listed here.
@@ -27,6 +28,7 @@ export const SETTINGS: Setting[] = [
   { key: 'app.version', page: 'App', label: 'App version and update notice', note: 'Latest and minimum version, store link and the note in the update dialog.', def: { latest: '1.0.0', min: '1.0.0', url: '', note: { bn: '', en: '' } } },
   { key: 'theme', page: 'Design', label: 'Brand colours', note: 'Main colours the app reads at launch.' },
   { key: 'texts', page: 'Texts', label: 'App texts', note: 'Short texts by key, Bangla and English.' },
+  { key: 'money.ownLists', page: 'Money', label: 'Own categories and items', note: 'How many categories and bazar items one person may add, and the units offered for a bazar item.', def: OWN_LIMITS },
   { key: 'popups', page: 'Popups', label: 'Popup limits', note: 'How many admin popups one person may see in a day.', def: { maxPerDay: 2 } },
   { key: 'pregnancy.rules', page: 'Pregnancy', label: 'Pregnancy rules', note: 'Kick-count target, contraction rule, weight-gain ranges, BP and sugar limits, visit weeks and Td doses. Change only with a doctor\'s advice.', def: PREG_RULES },
   { key: 'loop.defaults', page: 'Daily loop', label: 'Reminders, deadlines and late credit', note: 'Daily push budget, early-reminder lead times (minutes), window deadlines, repeat policy and the share of points for a late tick.', def: LOOP_DEFAULTS },

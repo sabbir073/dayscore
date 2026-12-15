@@ -14,7 +14,7 @@ type L = { en: string; bn: string };
 const AREA_TABLES: Record<string, string[]> = {
   cycle: ['CycleSettings', 'CycleLog', 'QadaFast'],
   health: ['HealthProfile', 'VitalLog', 'Prescription', 'MedicineStock', 'DoctorVisit', 'PlanDecision', 'FoodLog', 'Meal', 'WaterLog', 'SleepLog', 'MoodLog', 'PregnancyLog', 'AntenatalVisit', 'PregnancyProfile'],
-  money: ['Transaction', 'Budget', 'Bill', 'SavingsGoal', 'SavingsDeposit', 'Account', 'Debt', 'OccasionBudget', 'RecurringRule', 'ZakatCalc', 'BazarPlan', 'PriceMemory', 'SmsImport', 'ShoppingItem', 'FinCategory'],
+  money: ['Transaction', 'Budget', 'Bill', 'SavingsGoal', 'SavingsDeposit', 'Account', 'Debt', 'OccasionBudget', 'RecurringRule', 'ZakatCalc', 'BazarPlan', 'PriceMemory', 'SmsImport', 'ShoppingItem', 'FinCategory', 'UserCategoryPref', 'UserItem'],
 };
 export const AREAS: { key: string; label: L; what: L }[] = [
   { key: 'cycle', label: { en: 'Cycle', bn: 'পিরিয়ড' }, what: { en: 'Cycle settings, daily logs and missed fasts.', bn: 'পিরিয়ডের সেটিংস, দৈনিক লগ ও কাজা রোজা।' } },

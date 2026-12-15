@@ -1,5 +1,6 @@
 // Figma 56–64: money home, add with keypad, transactions, budget, bills & EMI, shopping list, savings, report, wallets.
 import '../ui/popup_host.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../ui/kit.dart';
 import 'finance.dart' show askText, BudgetSetupScreen;
 import 'life.dart' show today;
+import 'ownlists.dart';
 import 'money2.dart' show MoneyMoreGrid, accountIcon, accountKind, exportCsv, reloadMoney2;
 
 const _fin = '/finance/summary';
@@ -26,11 +28,6 @@ String? _accName(List accs, dynamic id) => accs.where((a) => a['id'] == id).map(
 String walletName(Map a) => switch ((a['name'] as String).toLowerCase()) {
       'cash' => t('Cash', 'নগদ'), 'bkash' => t('bKash', 'বিকাশ'), 'nagad' => t('Nagad', 'নগদ (মোবাইল)'), 'rocket' => t('Rocket', 'রকেট'),
       'bank (dbbl)' => t('Dutch-Bangla Bank', 'ডাচ-বাংলা ব্যাংক'), _ => a['name'] as String,
-    };
-
-/// Category icon tint: food orange, rent teal, the rest brand.
-Color catTint(BuildContext context, String? id) => switch (id) {
-      'cat_food' || 'cat_shopping' => _orange, 'cat_rent' || 'cat_savings' || 'cat_salary' => _teal, _ => context.ds.brand,
     };
 
 class IconDot extends StatelessWidget {
@@ -63,9 +60,9 @@ class TxLine extends StatelessWidget {
     final title = (x['note'] ?? '').toString().isNotEmpty ? x['note'] as String : transfer ? t('Transfer', 'স্থানান্তর') : c == null ? (income ? t('Income', 'আয়') : t('Expense', 'খরচ')) : lx(c['name']);
     final wallet = transfer ? [_accName(accs, x['accountId']), _accName(accs, x['toAccountId'])].nonNulls.join(' → ') : _accName(accs, x['accountId']);
     final sub = [if (showDay) relDay(parseDay(x['date'])!), ?wallet, if (wallet == null && c != null && !showDay) lx(c['name'])].join(' · ');
-    final tint = transfer ? ds.brand : income ? _teal : catTint(context, x['categoryId']);
+    final tint = transfer ? ds.brand : income && c?['color'] == null ? _teal : catColor(context, c);
     return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [
-      IconDot(transfer ? LucideIcons.arrowLeftRight : income ? LucideIcons.coins : ic(c?['icon']), tint), gap12,
+      IconDot(transfer ? LucideIcons.arrowLeftRight : income ? LucideIcons.coins : ownIcon(c?['icon']), tint), gap12,
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(title, (ty) => ty.titleS, max: 1),
         if (sub.isNotEmpty) Tx(sub, (ty) => ty.caption, color: ds.text2, max: 1),
@@ -159,7 +156,23 @@ class _AddMoneyState extends ConsumerState<AddMoneyScreen> {
   String amount = '';
   String? cat, from, to;
   final note = TextEditingController();
-  bool busy = false;
+  bool busy = false, picked = false;
+  Timer? _guess;
+
+  @override
+  void dispose() { _guess?.cancel(); super.dispose(); }
+
+  /// "চা-নাস্তা" in the note picks the matching category, unless the person already chose one.
+  void guess(String text) {
+    _guess?.cancel();
+    if (picked || text.trim().length < 2 || !ref.on('money.ownLists')) return;
+    _guess = Timer(const Duration(milliseconds: 500), () async {
+      try {
+        final r = await ref.api.post('/finance/categories/guess', {'text': text, 'type': types[tab]}) as Map;
+        if (mounted && !picked && r['categoryId'] != null) setState(() => cat = r['categoryId'] as String);
+      } catch (_) {/* a guess is optional */}
+    });
+  }
 
   void key(String k) => setState(() {
         HapticFeedback.selectionClick();
@@ -212,7 +225,7 @@ class _AddMoneyState extends ConsumerState<AddMoneyScreen> {
             const SizedBox(width: 40),
           ]))),
           Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), children: [
-            SoftTabs([t('Expense', 'খরচ'), t('Income', 'আয়'), if (accs.length > 1) t('Transfer', 'স্থানান্তর')], index: tab, onChanged: (i) => setState(() { tab = i; cat = null; })),
+            SoftTabs([t('Expense', 'খরচ'), t('Income', 'আয়'), if (accs.length > 1) t('Transfer', 'স্থানান্তর')], index: tab, onChanged: (i) => setState(() { tab = i; cat = null; picked = false; })),
             const SizedBox(height: 28),
             Center(child: FittedBox(fit: BoxFit.scaleDown, child: Tx('৳${n(shown)}', (ty) => ty.number.copyWith(fontSize: 60)))),
             gap4,
@@ -221,12 +234,12 @@ class _AddMoneyState extends ConsumerState<AddMoneyScreen> {
                 : fromName == null ? const SizedBox.shrink() : walletLink(type == 'INCOME' ? t('Into $fromName', '$fromName-এ') : t('From $fromName', '$fromName থেকে'), () => pickWallet(accs, false))),
             gap24,
             if (type != 'TRANSFER') ...[
-              Chips([for (final x in cats) lx(x['name'])], isOn: (i) => cats[i]['id'] == cat, onTap: (i) => setState(() => cat = cats[i]['id'])),
+              CategoryChips(cats: cats, value: cat, type: type == 'INCOME' ? 'INCOME' : 'EXPENSE', onChanged: (id) => setState(() { cat = id; picked = true; })),
               gap16,
             ],
             Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(14)), child: Row(children: [
               Icon(LucideIcons.pencil, size: 16, color: ds.text2), gap8,
-              Expanded(child: TextField(controller: note, style: context.ty.bodyM, decoration: InputDecoration(isDense: true, filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none,
+              Expanded(child: TextField(controller: note, onChanged: guess, style: context.ty.bodyM, decoration: InputDecoration(isDense: true, filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none,
                   hintText: t('Add a note (optional)', 'নোট যোগ করুন (ঐচ্ছিক)'), hintStyle: context.ty.bodyS))),
             ])),
             gap12,
@@ -361,7 +374,7 @@ class BudgetScreen extends ConsumerWidget {
             final p = (l['percent'] as num) / 100;
             return Box(onTap: () => context.push('/finance/transactions?type=EXPENSE'), child: Column(children: [
               Row(children: [
-                IconDot(ic(c?['icon']), catTint(context, l['categoryId']), size: 36), gap12,
+                IconDot(ownIcon(c?['icon']), catColor(context, c), size: 36), gap12,
                 Expanded(child: Tx(lx(c?['name'] ?? ''), (ty) => ty.titleS, max: 1)),
                 Tx('${taka(l['spent'])} / ${taka(l['planned'])}', (ty) => ty.caption, color: p >= .9 ? _orange : ds.text2),
               ]),
@@ -460,19 +473,7 @@ class _BillsState extends ConsumerState<BillsScreen> {
 
 // ---- Figma 61: shopping list ---------------------------------------------------------------------------------------
 
-Future<void> editItem(BuildContext context, WidgetRef ref, [Map? x]) async {
-  final title = TextEditingController(text: x?['title'] ?? ''), qty = TextEditingController(text: x?['qty'] ?? ''), price = TextEditingController(text: x?['price'] == null ? '' : '${num0(x!['price']).round()}');
-  final ok = await sheet<bool>(context, title: x == null ? t('Add item', 'জিনিস যোগ করুন') : t('Edit item', 'জিনিস সম্পাদনা'), (c) => Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.viewInsetsOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Field(t('Item', 'জিনিস'), title, autofocus: x == null, hint: t('Rice', 'চাল')), gap8,
-        Row(children: [Expanded(child: Field(t('Quantity', 'পরিমাণ'), qty, hint: t('5 kg', '৫ কেজি'))), gap8, Expanded(child: Field(t('Price (৳)', 'দাম (৳)'), price, kb: TextInputType.number, hint: '380'))]), gap16,
-        Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
-        if (x != null) ...[gap8, Btn(t('Remove', 'সরান'), kind: BtnKind.danger, onTap: () async { Navigator.pop(c); await ref.api.delete('/r/shopping/${x['id']}'); ref.reload(['/r/shopping']); })],
-      ])));
-  if (ok != true || title.text.trim().isEmpty || !context.mounted) return;
-  final body = {'title': title.text.trim(), 'qty': qty.text.trim().isEmpty ? null : qty.text.trim(), 'price': num.tryParse(price.text.trim())};
-  await attempt(context, () => x == null ? ref.api.post('/r/shopping', body) : ref.api.patch('/r/shopping/${x['id']}', body));
-  ref.reload(['/r/shopping']);
-}
+Future<void> editItem(BuildContext context, WidgetRef ref, [Map? x]) => editShoppingItem(context, ref, row: x);
 
 class ShoppingScreen extends ConsumerStatefulWidget {
   const ShoppingScreen({super.key});
@@ -487,9 +488,12 @@ class _ShoppingState extends ConsumerState<ShoppingScreen> {
     final v = add.text.trim();
     if (v.isEmpty) return;
     add.clear();
-    await attempt(context, () => ref.api.post('/r/shopping', {'title': v}));
+    setState(() {});
+    await attempt(context, () => ref.api.post('/r/shopping', {'title': v, 'group': 'bz_other'}));
     ref.reload(['/r/shopping']);
   }
+
+  String amountOf(Map x, List units) => [if (x['qty'] != null) n('${x['qty']}'), if ((x['unit'] as String? ?? '').isNotEmpty) unitName(units, x['unit'] as String)].join(' ');
 
   @override
   Widget build(BuildContext context) => Load('/r/shopping', (rows) {
@@ -497,9 +501,15 @@ class _ShoppingState extends ConsumerState<ShoppingScreen> {
         final list = rows as List;
         final bought = list.where((x) => x['done'] == true).toList();
         final total = list.fold<num>(0, (a, x) => a + num0(x['price']));
+        final groups = ((ref.watch(getProvider('$catsPath?kind=BAZAR')).value as Map?)?['categories'] as List?) ?? const [];
+        final units = ((ref.watch(getProvider(itemsPath)).value as Map?)?['units'] as List?) ?? const [];
+        final byGroup = <String, List>{};
+        for (final x in list) { (byGroup[groupId(x['group'])] ??= []).add(x); }
+        final order = [for (final g in groups) if (byGroup.containsKey(g['id'])) g['id'] as String, for (final k in byGroup.keys) if (!groups.any((g) => g['id'] == k)) k];
+        String groupName(String id) { final g = groups.where((g) => g['id'] == id).firstOrNull; return g == null ? t('Other', 'অন্যান্য') : lx(g['name']); }
         Future<void> toggle(Map x) async { await attempt(context, () => ref.api.patch('/r/shopping/${x['id']}', {'done': x['done'] != true})); ref.reload(['/r/shopping']); }
         return Screen(back: true, title: t('Shopping list', 'বাজারের তালিকা'), actionIcon: LucideIcons.share2, onAction: () async {
-          await Clipboard.setData(ClipboardData(text: [for (final x in list) '${x['done'] == true ? '✓' : '•'} ${x['title']}${x['qty'] != null ? ', ${x['qty']}' : ''}'].join('\n')));
+          await Clipboard.setData(ClipboardData(text: [for (final x in list) '${x['done'] == true ? '✓' : '•'} ${x['title']}${amountOf(x, units).isEmpty ? '' : ', ${amountOf(x, units)}'}'].join('\n')));
           if (context.mounted) toast(context, t('List copied. Paste it in any chat.', 'তালিকা কপি হয়েছে। যেকোনো চ্যাটে পেস্ট করুন।'));
         }, bottom: [
           Btn(t('Save as an expense', 'খরচ হিসেবে সেভ করুন'), onTap: bought.isEmpty ? null : () async {
@@ -507,7 +517,7 @@ class _ShoppingState extends ConsumerState<ShoppingScreen> {
             if (!await confirm(context, t('Save as an expense?', 'খরচ হিসেবে সেভ করবেন?'), t('${bought.length} bought items will be cleared and ${taka(spent)} noted as a bazaar expense.', '${n(bought.length)}টি কেনা জিনিস তালিকা থেকে সরবে এবং ${taka(spent)} বাজার খরচ হিসেবে লেখা হবে।'), t('Save', 'সেভ করুন'))) return;
             if (!context.mounted) return;
             await attempt(context, () async {
-              if (spent > 0) await ref.api.post('/r/transactions', {'type': 'EXPENSE', 'amount': spent, 'categoryId': 'cat_food', 'note': t('Bazaar', 'বাজার'), 'date': today()});
+              if (spent > 0) await ref.api.post('/r/transactions', {'type': 'EXPENSE', 'amount': spent, 'categoryId': 'cat_food_bazar', 'note': t('Bazaar', 'বাজার'), 'date': today()});
               for (final x in bought) { await ref.api.delete('/r/shopping/${x['id']}'); }
             });
             ref.reload(['/r/shopping']); reloadMoney(ref);
@@ -525,21 +535,32 @@ class _ShoppingState extends ConsumerState<ShoppingScreen> {
           ])),
           Container(height: 50, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(16)), child: Row(children: [
             InkWell(onTap: () => add.text.trim().isEmpty ? editItem(context, ref) : quickAdd(), child: Icon(LucideIcons.plus, size: 20, color: ds.brand)), gap8,
-            Expanded(child: TextField(controller: add, onSubmitted: (_) => quickAdd(), textInputAction: TextInputAction.done, style: context.ty.bodyM,
+            Expanded(child: TextField(controller: add, onChanged: (_) => setState(() {}), onSubmitted: (_) => quickAdd(), textInputAction: TextInputAction.done, style: context.ty.bodyM,
                 decoration: InputDecoration(isDense: true, filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, hintText: t('Add an item…', 'জিনিস যোগ করুন…'), hintStyle: context.ty.bodyM.copyWith(color: ds.text2)))),
+            if (add.text.trim().isNotEmpty) InkWell(onTap: () { final v = add.text.trim(); add.clear(); setState(() {}); editShoppingItem(context, ref, name: v); },
+                child: Padding(padding: const EdgeInsets.all(4), child: Tx(t('Unit and price', 'একক ও দাম'), (ty) => ty.caption, color: ds.brand))),
           ])),
+          ItemSuggest(query: add.text, onPicked: () { add.clear(); setState(() {}); }),
           if (list.isEmpty) Empty(t('Your list is empty', 'আপনার তালিকা খালি'), t('Add the first thing you need.', 'প্রথম দরকারি জিনিসটি যোগ করুন।'), icon: LucideIcons.shoppingCart)
-          else Box(pad: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Column(children: [
-            for (final x in list) InkWell(onTap: () => toggle(x), onLongPress: () => editItem(context, ref, x), borderRadius: BorderRadius.circular(12),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10), child: Row(children: [
-                  CheckDot(x['done'] == true, size: 24, square: true), gap12,
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Tx(x['title'], (ty) => ty.titleS.copyWith(decoration: x['done'] == true ? TextDecoration.lineThrough : null, decorationColor: ds.disabled), color: x['done'] == true ? ds.disabled : null),
-                    if (x['qty'] != null) Tx(x['qty'], (ty) => ty.caption, color: ds.text2),
-                  ])),
-                  InkWell(onTap: () => editItem(context, ref, x), child: Padding(padding: const EdgeInsets.all(4), child: Tx(x['price'] == null ? t('+ price', '+ দাম') : taka(x['price']), (ty) => ty.caption, color: x['done'] == true ? ds.disabled : ds.text2))),
-                ]))),
-          ])),
+          else for (final gid in order) ...[
+            if (order.length > 1) Padding(padding: const EdgeInsets.only(left: 4), child: Tx(groupName(gid), (ty) => ty.caption, color: ds.text2)),
+            Box(pad: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Column(children: [
+              for (final x in byGroup[gid]!) InkWell(onTap: () => toggle(x), onLongPress: () => editItem(context, ref, x), borderRadius: BorderRadius.circular(12),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10), child: Row(children: [
+                    CheckDot(x['done'] == true, size: 24, square: true), gap12,
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Tx(x['title'], (ty) => ty.titleS.copyWith(decoration: x['done'] == true ? TextDecoration.lineThrough : null, decorationColor: ds.disabled), color: x['done'] == true ? ds.disabled : null),
+                      if (amountOf(x, units).isNotEmpty) Tx(amountOf(x, units), (ty) => ty.caption, color: ds.text2),
+                    ])),
+                    InkWell(onTap: () => editItem(context, ref, x), child: Padding(padding: const EdgeInsets.all(4), child: Tx(x['price'] == null ? t('+ price', '+ দাম') : taka(x['price']), (ty) => ty.caption, color: x['done'] == true ? ds.disabled : ds.text2))),
+                  ]))),
+            ])),
+          ],
+          if (ref.on('money.ownLists')) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            InkWell(onTap: () => context.push('/finance/items'), child: Padding(padding: const EdgeInsets.all(6), child: Tx(t('My items', 'আমার জিনিস'), (ty) => ty.caption, color: ds.brand))),
+            Tx('·', (ty) => ty.caption, color: ds.text2),
+            InkWell(onTap: () => context.push('/finance/categories?tab=BAZAR'), child: Padding(padding: const EdgeInsets.all(6), child: Tx(t('Groups', 'ভাগ'), (ty) => ty.caption, color: ds.brand))),
+          ]),
           if (list.isNotEmpty) Center(child: InkWell(onTap: () => context.push('/finance/market'), child: Padding(padding: const EdgeInsets.all(6),
               child: Tx(t('Market mode: big text for the bazaar', 'বাজার মোড: বাজারে বড় লেখায় দেখুন'), (ty) => ty.caption, color: ds.brand)))),
         ]);

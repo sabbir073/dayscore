@@ -204,6 +204,15 @@ export const finCategories = [
   ['salary', 'Salary', 'বেতন', 'banknote', 0, 'INCOME'], ['income-other', 'Other income', 'অন্যান্য আয়', 'plus', 0, 'INCOME'],
 ].map(([id, en, bn, icon, share, type], i) => ({ id: `cat_${id}`, name: l(en as string, bn as string), icon: icon as string, share: share as number, type: type as string, sortOrder: i }));
 
+/** H.6 defaults: two sub-categories under Food, and the shopping-list groups. Admin can edit all of them. */
+export const finSubCategories = [
+  ['food_bazar', 'Bazar', 'বাজার', 'basket', 'cat_food'], ['food_out', 'Eating out', 'বাইরে খাওয়া', 'utensils', 'cat_food'],
+].map(([id, en, bn, icon, parentId], i) => ({ id: `cat_${id}`, name: l(en, bn), icon, share: 0, type: 'EXPENSE', sortOrder: 20 + i, kind: 'MONEY', parentId }));
+export const bazarCategories = [
+  ['rice', 'Rice and lentils', 'চাল-ডাল', 'wheat'], ['veg', 'Vegetables', 'সবজি', 'carrot'], ['fish', 'Fish and meat', 'মাছ-মাংস', 'fish'],
+  ['spice', 'Spices', 'মসলা', 'flame'], ['home', 'Household things', 'ঘরের জিনিস', 'home'], ['other', 'Other', 'অন্যান্য', 'circle'],
+].map(([id, en, bn, icon], i) => ({ id: `bz_${id}`, name: l(en, bn), icon, share: 0, type: 'EXPENSE', sortOrder: i === 5 ? 99 : i, kind: 'BAZAR' }));
+
 export const flags = [
   ['ai_companion', 'AI chat and streamed replies', 'Everyone', true], ['phone_otp', 'Sign in with a phone code', 'Bangladesh', false], ['store_billing', 'Buy Premium in Google Play or App Store', 'Nobody yet', false],
   ['weather_card', 'Weather mini card on Home', 'Everyone', true], ['meal_planner', 'Weekly meal planner', 'Everyone', true], ['social', 'Community and groups (phase 2)', 'Staff only', false],

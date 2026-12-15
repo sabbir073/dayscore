@@ -24,6 +24,7 @@ class MoneyMoreGrid extends StatelessWidget {
         (LucideIcons.calculator, t('Zakat', 'যাকাত'), '/finance/zakat'),
         (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
         (LucideIcons.house, t('Family money', 'পরিবারের হিসাব'), '/family'),
+        (LucideIcons.tags, t('My categories', 'আমার ক্যাটাগরি'), '/finance/categories'),
       ]);
 }
 

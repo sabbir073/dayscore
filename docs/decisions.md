@@ -100,3 +100,18 @@
 - 52.8 Five personas: Admin → QA and verify → Five personas rebuilds five test accounts (persona-office, -homemaker, -pregnant, -student, -retired @test.dayscore.app), fills 30 days and runs 58 checks on modules, rules, plan and content. The result is saved in the run log.
 - 52.9 Part H.2: Kid Mode, parent controls and child tasks were already built in Phase 3 (M38). They are left as they are behind their own feature switches; nothing new was added to them. Turning them off for the main app is the owner's choice in Feature control.
 - 52.10 Not in M52: Part H.6 (the user's own categories and bazar items) is not in the milestone table for M52; FinCategory already allows a user's own categories, the rest (hide a default, sub-categories, own bazar items, move entries on delete) is open. Festival theme accents beyond Ramadan, Gita / Dhammapada / Bible reading plans, and recorded story audio are also open.
+
+## H.6 — Own categories and items (built after M52)
+
+| # | Decision | Why |
+| --- | --- | --- |
+| H6.1 | `FinCategory` keeps its name (the PRD calls it `TxnCategory`) and gains `kind` (MONEY or BAZAR), `parentId` and `color`. Bazar groups live in the same table. | One merge rule and one admin page for all pick lists. |
+| H6.2 | A person's change to a default (hide, order, icon, colour, own name) is a `UserCategoryPref` row. The admin row is never changed. | PRD: admin defaults stay for everyone. |
+| H6.3 | Two levels only: a sub-category cannot have its own sub-category. | Keeps pickers to two chip rows. |
+| H6.4 | Budgets and report slices count a sub-category under its parent. | A budget on "Food" should see "Eating out". |
+| H6.5 | Only own categories can be deleted; a default is hidden. "Other", "Other income" and the bazar "Other" cannot be hidden because moved entries land there. | Nothing is lost. |
+| H6.6 | Voice entry is not built in the app, so "learns the user's own words" is done on the note field: the typed note picks the category from the person's own names, then from notes they used before. | Same learning, works today without a microphone. |
+| H6.7 | Limits (100 categories, 500 items) and the unit list are the admin setting `money.ownLists`. | PRD: limits set in admin. |
+| H6.8 | A staple picked from search becomes the person's own item, so it shows in the "প্রায়ই" chips. | One "often" list from one table. |
+| H6.9 | Family wallets keep their own fixed category list for now; own categories apply to the personal book only. | Family money uses a separate table with string categories; sharing custom names needs a family-level design. |
+| H6.10 | Fixed: the budget screen sent `planned` while the server read `amount`, so a budget saved in the app showed ৳0 planned. The server now accepts both. | Found while testing budgets on own categories. |
