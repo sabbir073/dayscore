@@ -32,6 +32,7 @@ export function ControlsPage({ me, toast }: { me: { role: string }; toast: (s: s
                 <td style={{ width: 170, textAlign: 'right' }}>
                   {r.readOnly ? <span className="pill">{t('system', 'সিস্টেম')}</span> : r.owner ? <span className="pill warn">{t('owner only', 'শুধু মালিক')}</span> : null}
                   {!r.saved && !r.readOnly && <span className="pill info" style={{ marginLeft: 4 }}>{t('default', 'ডিফল্ট')}</span>}
+                  {r.draft && <span className="pill warn" style={{ marginLeft: 4 }}>{t('draft', 'খসড়া')}</span>}
                   <div className="sub" style={{ fontSize: 12 }}>{r.changedAt ? when(r.changedAt) : ''}</div>
                 </td>
               </tr>))}
@@ -44,7 +45,9 @@ export function ControlsPage({ me, toast }: { me: { role: string }; toast: (s: s
 }
 
 function SettingDrawer({ s, canEdit, onClose, onSaved, toast }: { s: any; canEdit: boolean; onClose: () => void; onSaved: () => void; toast: (m: string) => void }) {
-  const [v, setV] = useState<any>(s.value);
+  // Editing continues from the draft when there is one.
+  const [v, setV] = useState<any>(s.draft ? s.draft.value : s.value);
+  const [draft, setDraft] = useState<any | null>(s.draft ?? null);
   const [raw, setRaw] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hist = useLoad<any[]>(`/admin/settings/${encodeURIComponent(s.key)}/history`);
@@ -55,6 +58,32 @@ function SettingDrawer({ s, canEdit, onClose, onSaved, toast }: { s: any; canEdi
     try { await api(`/admin/settings/${encodeURIComponent(s.key)}`, 'PUT', { value }); toast(t('Saved. Phones get it within a minute.', 'সেভ হয়েছে। এক মিনিটের মধ্যে ফোনে পৌঁছাবে।')); onSaved(); } catch (e: any) { toast(e.message); }
     setBusy(false);
   };
+  const current = (): any | undefined => {
+    if (raw === null) return v;
+    try { return JSON.parse(raw); } catch { toast(t('The JSON is not valid', 'JSON ঠিক নেই')); return undefined; }
+  };
+  const saveDraft = async () => {
+    const value = current();
+    if (value === undefined) return;
+    setBusy(true);
+    try {
+      const r = await api(`/admin/settings/${encodeURIComponent(s.key)}/draft`, 'PUT', { value });
+      setDraft(r.draft ? { value, changes: r.changes, at: new Date().toISOString(), by: null } : null);
+      toast(r.draft ? t('Draft saved. Not live yet: check the changes below, then publish.', 'খসড়া সেভ হয়েছে। এখনো লাইভ নয়: নিচে পরিবর্তন দেখে পাবলিশ করুন।') : t('Nothing differs from the live value.', 'লাইভ মানের সাথে কোনো পার্থক্য নেই।'));
+    } catch (e: any) { toast(e.message); }
+    setBusy(false);
+  };
+  const publish = async () => {
+    if (!confirm(t('Make this draft live for everyone?', 'এই খসড়া সবার জন্য লাইভ করবেন?'))) return;
+    setBusy(true);
+    try { await api(`/admin/settings/${encodeURIComponent(s.key)}/publish`, 'POST'); toast(t('Published. Phones get it within a minute.', 'পাবলিশ হয়েছে। এক মিনিটের মধ্যে ফোনে পৌঁছাবে।')); onSaved(); } catch (e: any) { toast(e.message); }
+    setBusy(false);
+  };
+  const discard = async () => {
+    if (!confirm(t('Throw this draft away?', 'এই খসড়া বাদ দেবেন?'))) return;
+    try { await api(`/admin/settings/${encodeURIComponent(s.key)}/draft`, 'DELETE'); toast(t('Draft removed', 'খসড়া বাদ দেওয়া হয়েছে')); onSaved(); } catch (e: any) { toast(e.message); }
+  };
+  const show = (x: any) => (x === null || x === undefined ? '–' : typeof x === 'object' ? JSON.stringify(x).slice(0, 90) : String(x));
   const back = async (id: string) => {
     if (!confirm(t('Put back the value from before this change?', 'এই পরিবর্তনের আগের মান ফিরিয়ে আনবেন?'))) return;
     try { await api(`/admin/settings/${encodeURIComponent(s.key)}/rollback/${id}`, 'POST'); toast(t('Rolled back', 'ফেরানো হয়েছে')); onSaved(); } catch (e: any) { toast(e.message); }
@@ -66,8 +95,21 @@ function SettingDrawer({ s, canEdit, onClose, onSaved, toast }: { s: any; canEdi
       {s.readOnly ? <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{JSON.stringify(s.value, null, 1).slice(0, 4000)}</pre>
         : raw !== null ? <textarea className="input" style={{ minHeight: 360, fontFamily: 'monospace', fontSize: 12 }} value={raw} onChange={(e) => setRaw(e.target.value)} />
           : <ValueEdit v={v} onChange={setV} depth={0} />}
-      {canEdit && (<div className="row" style={{ gap: 8, marginTop: 16 }}>
-        <button className="btn" disabled={busy} onClick={save}>{t('Save', 'সেভ')}</button>
+      {draft && (
+        <div className="note warn" style={{ marginTop: 16 }}>
+          <b>{t('Draft, not live yet', 'খসড়া, এখনো লাইভ নয়')}</b>
+          <div className="sub" style={{ fontSize: 12, marginBottom: 6 }}>{draft.by ? `${draft.by} · ` : ''}{when(draft.at)} · {t('Admin and QA test accounts already see this in the app. Rules the server applies (limits, reminder budgets) start only after you publish.', 'অ্যাডমিন ও QA টেস্ট অ্যাকাউন্ট অ্যাপে এটি এখনই দেখছে। সার্ভারের নিয়ম (সীমা, রিমাইন্ডার বাজেট) পাবলিশের পরেই চালু হয়।')}</div>
+          <div className="tablewrap"><table><thead><tr><th>{t('Field', 'ঘর')}</th><th>{t('Live now', 'এখন লাইভ')}</th><th>{t('Draft', 'খসড়া')}</th></tr></thead><tbody>
+            {(draft.changes ?? []).slice(0, 40).map((c: any) => (<tr key={c.path}><td><b>{c.path}</b></td><td className="sub" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{show(c.before)}</td><td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{show(c.after)}</td></tr>))}
+          </tbody></table></div>
+          {canEdit && (<div className="row" style={{ gap: 8, marginTop: 10 }}>
+            <button className="btn" disabled={busy} onClick={publish}>{t('Publish draft', 'খসড়া পাবলিশ করুন')}</button>
+            <button className="btn ghost" disabled={busy} onClick={discard}>{t('Discard draft', 'খসড়া বাদ দিন')}</button>
+          </div>)}
+        </div>)}
+      {canEdit && (<div className="row" style={{ gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
+        <button className="btn" disabled={busy} onClick={saveDraft}>{t('Save as draft', 'খসড়া হিসেবে সেভ')}</button>
+        <button className="btn soft" disabled={busy} onClick={save}>{t('Save and go live now', 'সেভ করে এখনই লাইভ')}</button>
         <button className="btn ghost" onClick={() => (raw === null ? setRaw(JSON.stringify(v, null, 2)) : (() => { try { setV(JSON.parse(raw)); setRaw(null); } catch { toast(t('The JSON is not valid', 'JSON ঠিক নেই')); } })())}>{raw === null ? t('Edit as text (JSON)', 'টেক্সট হিসেবে (JSON)') : t('Back to the form', 'ফর্মে ফিরুন')}</button>
       </div>)}
       <div style={{ marginTop: 24 }}><b>{t('History', 'ইতিহাস')}</b>

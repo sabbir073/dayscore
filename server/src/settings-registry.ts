@@ -84,3 +84,25 @@ export function shapeError(next: unknown, like: unknown): string | null {
   }
   return JSON.stringify(next).length > 400_000 ? 'The value is too large' : null;
 }
+
+export type SettingChange = { path: string; before: unknown; after: unknown };
+
+/**
+ * L.2 preview: every field that differs between the live value and a draft, as "a.b.2" paths.
+ * Lists of plain values are compared whole; lists of groups are compared item by item.
+ */
+export function settingChanges(before: unknown, after: unknown, path = '', out: SettingChange[] = []): SettingChange[] {
+  const same = JSON.stringify(before) === JSON.stringify(after);
+  if (same) return out;
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const groups = (v: unknown): v is unknown[] => Array.isArray(v) && v.some((x) => x && typeof x === 'object');
+  if (obj(before) && obj(after)) {
+    for (const k of [...new Set([...Object.keys(before), ...Object.keys(after)])]) settingChanges(before[k], after[k], path ? `${path}.${k}` : k, out);
+  } else if (groups(before) && groups(after)) {
+    for (let i = 0; i < Math.max(before.length, after.length); i++) settingChanges(before[i], after[i], `${path}.${i + 1}`, out);
+  } else out.push({ path: path || 'value', before: before ?? null, after: after ?? null });
+  return out;
+}
+
+/** Roles that see drafts in the app (L.2 "preview"). */
+export const PREVIEW_ROLES = ['SUPER_ADMIN', 'ADMIN', 'QA_TESTER'];

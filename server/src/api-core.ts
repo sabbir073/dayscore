@@ -5,6 +5,7 @@ import { Feature, Features } from './features';
 import { ANCHOR_FIELDS, fromTemplate, rebuildPlan } from './anchors';
 import { Integrations } from './integrations';
 import { DayService, DayTask } from './days';
+import { PREVIEW_ROLES } from './settings-registry';
 import { Db } from './db';
 
 export const bn = (v: number | string) => String(v).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
@@ -26,8 +27,12 @@ export class CoreController {
       this.db.helpResource.findMany({ orderBy: { sortOrder: 'asc' } }), this.db.achievement.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.db.finCategory.findMany({ where: { userId: null }, orderBy: { sortOrder: 'asc' } }),
     ]);
+    // L.2 preview: staff and QA accounts get unpublished setting drafts on top of the live values.
+    const drafts = me && PREVIEW_ROLES.includes(me.role) ? await this.db.settingDraft.findMany() : [];
     return {
       ...Object.fromEntries(cfg.map((c) => [c.key, c.value])),
+      ...Object.fromEntries(drafts.map((d) => [d.key, d.value])),
+      ...(drafts.length ? { previewing: drafts.map((d) => d.key) } : {}),
       // Phase 1-2 flag names stay for older app builds; each mirrors its key in the Control Center registry.
       flags: { ...Object.fromEntries(flags.filter((f) => !f.level).map((f) => [f.key, f.enabled])), ...(await this.features.legacy(me?.id ?? null)) },
       plans, religions, professions, help, achievements, finCategories: categories,

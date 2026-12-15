@@ -674,6 +674,14 @@ model AppConfig {
   value Json
 }
 
+/// L.2: a setting change that is saved but not live yet. Staff and QA accounts see it in the app; Publish makes it live.
+model SettingDraft {
+  key       String   @id
+  value     Json
+  authorId  String
+  updatedAt DateTime @updatedAt
+}
+
 model FeatureFlag {
   key                       String   @id
   description               String

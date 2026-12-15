@@ -41,3 +41,18 @@ test('pointer-tip keys offered in admin are the keys the app tags', { skip: !exi
   assert.deepEqual(inAdmin.filter((k) => !inApp.has(k)), [], 'offered in admin but not tagged in the app');
   assert.deepEqual([...inApp].filter((k) => !inAdmin.includes(k)), [], 'tagged in the app but not offered in admin');
 });
+
+test('settings: a draft preview lists every changed field and nothing else', async () => {
+  const { settingChanges } = await import('./settings-registry.js');
+  const live = { maxPerDay: 2, quiet: { from: '23:00', to: '05:00' }, tags: ['a', 'b'], sections: [{ key: 'now', on: true }, { key: 'story', on: true }] };
+  assert.deepEqual(settingChanges(live, live), []);
+  const draft = { maxPerDay: 3, quiet: { from: '23:00', to: '06:00' }, tags: ['a', 'c'], sections: [{ key: 'now', on: true }, { key: 'story', on: false }, { key: 'wisdom', on: true }] };
+  assert.deepEqual(settingChanges(live, draft), [
+    { path: 'maxPerDay', before: 2, after: 3 },
+    { path: 'quiet.to', before: '05:00', after: '06:00' },
+    { path: 'tags', before: ['a', 'b'], after: ['a', 'c'] },
+    { path: 'sections.2.on', before: true, after: false },
+    { path: 'sections.3', before: null, after: { key: 'wisdom', on: true } },
+  ]);
+  assert.deepEqual(settingChanges(5, 6), [{ path: 'value', before: 5, after: 6 }]);
+});
