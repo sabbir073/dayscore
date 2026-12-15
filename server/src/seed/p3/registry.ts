@@ -74,6 +74,7 @@ const ROWS: Row[] = [
   ['loop.night', 'Plan for tomorrow', 'কালকের প্ল্যান', 'Night check-in chips that change tomorrow\'s plan (M47).', { on: true }],
   ['home.voiceEntry', 'Voice entry', 'বলে লিখুন', 'A mic button on Home: say or type one line (money, water, mood, bazar item, to-do or note) and confirm with one tap. Speech is turned into text on the phone.', { on: true }],
   ['home.festival', 'Festival greeting and accent', 'উৎসবের শুভেচ্ছা ও রং', 'On a festival of the person\'s own faith or a national day, Home shows a greeting and the accent colour changes for the day.', { on: true }],
+  ['loop.pushBackup', 'Server push backup', 'সার্ভার পুশ ব্যাকআপ', 'When a phone has not refreshed its own reminder schedule for 24 hours, medicine and prayer reminders are also sent as push. Needs the Push integration.', { on: true }],
   ['loop.levels', 'Level up offers', 'ধাপ বাড়ানোর প্রস্তাব', 'After 14 good days an area offers the next step; after a hard week an easier one (M47).', { on: true }],
   ['core.data', 'Data export and delete', 'ডেটা ডাউনলোড ও মুছে ফেলা', 'Download my data, delete account.', { core: true }],
   // Onboarding extras

@@ -161,3 +161,15 @@
 | R.8 | Only the accent tokens change for the day; the faith colour and text colours stay. Greeting, colour and icon per festival are the admin setting `festival.accents`. Not applied with high contrast on. | Readability, and admin control (Part L). |
 | R.9 | Voice entry: the phone's own speech recognizer makes the text (package speech_to_text); no audio leaves the phone. A rule parser (no AI) turns one line into money, water, mood, bazar item, to-do or note; nothing is saved before the person taps Save. | Part J 20; private and works without the AI key. |
 | R.10 | Voice entry is free and on by default (key home.voiceEntry); the PRD row that calls it premium can be applied in Admin → Features. | The owner decides pricing. |
+
+## Three more — pregnancy fasting, trips abroad, push backup
+
+| # | Decision | Why |
+| --- | --- | --- |
+| T.1 | Pregnancy → fasting screen: her choice (fasting, not now, will ask the doctor), a "listen to your body" card that links to the danger signs, and a private list of missed days (up to 60). The app gives no ruling and no medical verdict; a faith note shows only after a faith reviewer publishes it. | Part G: "fasting is the woman's and her doctor's decision, with a reviewed note and a missed-fast tracker if she chooses". |
+| T.2 | The list is never shared with family members. | Sensitive; the share settings do not cover it. |
+| T.3 | A tour to a known place abroad (travel-places.ts: 35 places, Bangla and English names) stores that place's time zone and coordinates. While the place's own date is inside the trip, "today", "now", reminders and prayer times follow the place; at home nothing changes. A zone can also be sent by hand (`timezone`). | Part J 20.7; a day planned on Dhaka time is wrong in Makkah or London. |
+| T.4 | Routine times stay wall-clock times (wake 06:00 is 06:00 there). Screens that read the profile directly (cycle, kids) keep the home zone during a trip. | Smallest safe change; those screens work per day, not per hour. |
+| T.5 | Push backup: Firebase is started on the phone only after admin saves the push keys; the app gets the public start values from the server (`/loop/push/config`), so no `google-services.json` and no rebuild. | Owner rule: keys are entered in admin and the feature then works. |
+| T.6 | Every 2 minutes the server looks at people whose phone registered for push and has not refreshed its local schedule for 24 hours, and sends only critical reminders (medicines, prayers) as high-priority notification messages, once per reminder per day (kept in memory). | E.2b point 4. A server restart can repeat one reminder; a table was not worth it. |
+| T.7 | iOS push needs an APNs key in Firebase and the iOS app id; not set up. | No iOS build yet. |

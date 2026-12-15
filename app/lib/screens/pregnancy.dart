@@ -765,12 +765,12 @@ class PregFastingScreen extends ConsumerWidget {
         return Screen(back: true, title: fastWord(ref.watch(lookProvider).faith), children: [
           Tx(islam ? t('Fasting is your decision with your doctor. The app does not decide for you.', 'রোজা রাখা আপনার ও আপনার ডাক্তারের সিদ্ধান্ত। অ্যাপ আপনার হয়ে ঠিক করে না।')
               : t('A fast or a vow is your decision with your doctor. The app does not decide for you.', 'উপবাস বা ব্রত আপনার ও আপনার ডাক্তারের সিদ্ধান্ত। অ্যাপ আপনার হয়ে ঠিক করে না।'), (ty) => ty.bodyM, color: ds.text2),
-          gap16, Tx(t('What have you decided for now?', 'এখন কী ঠিক করেছেন?'), (ty) => ty.label), gap8,
+          Tx(t('What have you decided for now?', 'এখন কী ঠিক করেছেন?'), (ty) => ty.label),
           Chips([islam ? t('I am fasting', 'রোজা রাখছি') : t('I am keeping fasts', 'উপবাস রাখছি'), islam ? t('Not fasting now', 'এখন রাখছি না') : t('Not now', 'এখন রাখছি না'), t('I will ask my doctor', 'ডাক্তারকে জিজ্ঞেস করব')],
               isOn: (i) => keys[i] == choice, onTap: (i) => save(c: keys[i])),
           if (choice == 'FAST') ...[
             gap16,
-            NoteCard(t('Listen to your body', 'শরীরের কথা শুনুন'), t('If you feel unwell, the baby moves less than usual, or you notice any danger sign, stop the fast and contact your doctor or the nearest health centre.', 'অসুস্থ লাগলে, বাচ্চার নড়াচড়া স্বাভাবিকের চেয়ে কমে গেলে, বা কোনো বিপদচিহ্ন দেখলে রোজা ভেঙে ডাক্তার বা কাছের স্বাস্থ্যকেন্দ্রে যোগাযোগ করুন।'),
+            NoteCard(t('Listen to your body', 'শরীরের কথা শুনুন'), t('If you feel unwell, the baby moves less than usual, or you notice any danger sign, stop the fast and contact your doctor or the nearest health centre.', 'অসুস্থ লাগলে, বাচ্চার নড়াচড়া স্বাভাবিকের চেয়ে কমে গেলে, বা কোনো বিপদচিহ্ন দেখলে ${islam ? 'রোজা' : 'উপবাস'} ভেঙে ডাক্তার বা কাছের স্বাস্থ্যকেন্দ্রে যোগাযোগ করুন।'),
                 icon: LucideIcons.heartPulse, color: ds.warningSoft, foot: t('See the danger signs', 'বিপদচিহ্ন দেখুন'), onTap: () => context.push('$_p/guide?kind=DANGER')),
           ],
           if (choice == 'ASK') ...[gap16, NoteCard(t('For your next visit', 'পরের চেকআপের জন্য'), t('Ask whether fasting is safe for you this trimester, and what to do about your medicines and meal times.', 'এই সময়ে রোজা বা উপবাস আপনার জন্য নিরাপদ কি না, আর ওষুধ ও খাবারের সময় কীভাবে মিলাবেন, তা জিজ্ঞেস করুন।'), icon: LucideIcons.stethoscope, color: ds.infoSoft)],

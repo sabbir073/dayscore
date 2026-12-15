@@ -3,14 +3,15 @@
  * "আজ সময়মতো হয়নি"), the 48-hour reminder plan the phone schedules locally, done / late / skip / move, the motivation
  * room, the night check-in that changes tomorrow, and level-up offers. Rules live in loop.ts.
  */
+import { BackupReminder, Push, backupDue, needsBackup } from './push';
 import { tripFor } from './travel';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Ai } from './ai';
 import { SickService } from './api-sick';
-import { addDays, dstr, L, toDate, Uid } from './common';
+import { addDays, AuthUser, dstr, L, Me, toDate, Uid } from './common';
 import { Db } from './db';
 import { DayService } from './days';
-import { Feature, Features } from './features';
+import { Feature, FeatureExempt, Features } from './features';
 import { PlanController } from './plan-catalog';
 import { prayerTimes, prayerKey, tzOffset } from './prayer-times';
 import { timeOfDay } from './anchors';
@@ -26,7 +27,7 @@ const WHY: Record<string, L> = {
 
 @Controller('loop')
 export class LoopController {
-  constructor(private db: Db, private days: DayService, private ai: Ai, private sick: SickService, private features: Features) {}
+  constructor(private db: Db, private days: DayService, private ai: Ai, private sick: SickService, private features: Features, private push: Push) {}
 
   private async isSick(uid: string) { return !!(await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { sick: true } }))?.sick; }
 
@@ -89,10 +90,17 @@ export class LoopController {
 
   /** E.2b: the next `hours` (default 48) of reminders for the phone to schedule locally; ids are stable. */
   @Feature('loop.now') @Get('reminders') async reminders(@Uid() uid: string, @Query('hours') hours?: string) {
+    const r = await this.buildReminders(uid, hours);
+    await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...r.settings, remindersFetchedAt: new Date().toISOString() } } });
+    return { tz: r.tz, generatedAt: new Date().toISOString(), reminders: r.reminders };
+  }
+  /** The reminder list itself; `back` minutes moves "now" back so the push backup also sees what just became due. */
+  private async buildReminders(uid: string, hours?: string, back = 0) {
     const { today, user, profile } = await this.days.ctx(uid);
     const lang = user.locale === 'en' ? 'en' : 'bn';
     const s = (profile.settings ?? {}) as any;
-    const now = this.nowMin(profile.timezone);
+    const clockNow = this.nowMin(profile.timezone);
+    const now = Math.max(0, clockNow - back);
     const span = Math.max(1, Math.min(3, Math.ceil(Number(hours ?? 48) / 24)));
     const out: unknown[] = [];
     for (let d = 0; d < span; d++) {
@@ -119,8 +127,56 @@ export class LoopController {
       for (const [k, at] of [['am', '09:00'], ['pm', '19:00']] as const) if (later(at)) out.push({ key: `sick-ask-${k}`, nid: 9190 + d * 2 + (k === 'am' ? 0 : 1), date, at, deadline: null, tier: 2, kind: 'SICK', items: [], critical: false, title: lang === 'bn' ? 'আজ কেমন লাগছে?' : 'How do you feel today?', body: lang === 'bn' ? 'ভালো, একই, না খারাপ? এক ট্যাপে জানান।' : 'Better, the same or worse? One tap.', link: '/sick' });
       for (const [i, p] of ((st.plan ?? []) as { key: string; at: string; kind: string; title: L }[]).filter((p) => p.kind === 'FLUID').entries()) if (later(p.at)) out.push({ key: `sick-${p.key}`, nid: 9200 + d * 30 + i, date, at: p.at, deadline: null, tier: 3, kind: 'SICK', items: [], critical: false, quiet: true, title: p.title[lang], body: '', link: '/sick' });
     }
-    await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...s, remindersFetchedAt: new Date().toISOString() } } });
-    return { tz: profile.timezone, generatedAt: new Date().toISOString(), reminders: out };
+    return { tz: profile.timezone, settings: s as Record<string, unknown>, reminders: out as BackupReminder[], today, clockNow };
+  }
+
+  // ---- E.2b point 4: server push backup ---------------------------------------------------------------------------------
+  private timer?: ReturnType<typeof setInterval>;
+  private sentPush = new Map<string, number>();
+  static readonly TICK_MIN = 2;
+  onModuleInit() { if (process.env.NODE_ENV !== 'test') this.timer = setInterval(() => void this.pushBackup().catch(() => undefined), LoopController.TICK_MIN * 60_000); }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  /**
+   * Every two minutes: for people whose phone registered for push but has not refreshed its local schedule for 24 hours,
+   * send the critical reminders that just became due. One push per reminder per day.
+   */
+  async pushBackup(at = new Date()): Promise<{ users: number; sent: number }> {
+    if (!(await this.push.ready())) return { users: 0, sent: 0 };
+    for (const [k, t] of this.sentPush) if (at.getTime() - t > 36 * 3_600_000) this.sentPush.delete(k);
+    const sessions = await this.db.session.findMany({ where: { pushToken: { not: null }, lastSeenAt: { gte: new Date(at.getTime() - 30 * 86_400_000) } }, select: { userId: true }, distinct: ['userId'], take: 5000 });
+    if (!sessions.length) return { users: 0, sent: 0 };
+    const profiles = await this.db.profile.findMany({ where: { userId: { in: sessions.map((x) => x.userId) } }, select: { userId: true, settings: true } });
+    const stale = profiles.filter((p) => needsBackup((p.settings as { localScheduleSyncedAt?: string } | null)?.localScheduleSyncedAt, at));
+    let sent = 0;
+    for (const p of stale) {
+      try {
+        if (!(await this.features.isOn(p.userId, 'loop.pushBackup'))) continue;
+        const r = await this.buildReminders(p.userId, '24', LoopController.TICK_MIN);
+        const mine = new Set([...this.sentPush.keys()].filter((k) => k.startsWith(`${p.userId}|`)).map((k) => k.slice(p.userId.length + 1)));
+        for (const d of backupDue(r.reminders, r.today, r.clockNow - LoopController.TICK_MIN, r.clockNow, mine)) {
+          this.sentPush.set(`${p.userId}|${d.date}|${d.key}`, at.getTime());
+          sent += (await this.push.toUser(p.userId, { title: d.title, body: d.body, link: '/home', quiet: d.quiet })).sent;
+        }
+      } catch { /* one person's plan must not stop the others */ }
+    }
+    return { users: stale.length, sent };
+  }
+
+  /** The app's Firebase start values (public), or ready: false. */
+  @FeatureExempt('push setup') @Get('push/config') pushConfig() { return this.push.clientConfig(); }
+  /** The phone hands in its push token for this sign-in; an empty token removes it. */
+  @FeatureExempt('push setup') @Post('push/token') async pushToken(@Me() me: AuthUser, @Body() b: { token?: string }) {
+    const token = typeof b?.token === 'string' && b.token.length >= 20 && b.token.length <= 4096 ? b.token : null;
+    // One phone, one sign-in: the same token on an older session is cleared so a reminder is not sent twice.
+    if (token) await this.db.session.updateMany({ where: { pushToken: token, id: { not: me.sid } }, data: { pushToken: null } });
+    await this.db.session.updateMany({ where: { id: me.sid, userId: me.id }, data: { pushToken: token } });
+    return { ok: true, registered: !!token };
+  }
+  /** Sends one test notification to the person's own phones (Settings → Notifications). */
+  @FeatureExempt('push setup') @Post('push/test') async pushTest(@Uid() uid: string) {
+    const u = await this.db.user.findUnique({ where: { id: uid }, select: { locale: true } });
+    return this.push.toUser(uid, u?.locale === 'en' ? { title: 'DayScore', body: 'Push works on this phone.' } : { title: 'DayScore', body: 'এই ফোনে পুশ নোটিফিকেশন কাজ করছে।' });
   }
 
   /** The phone reports when it last scheduled locally (E.2b point 4). */

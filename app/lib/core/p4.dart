@@ -3,6 +3,7 @@
 //  * prayer alerts with the adhan, per prayer sound / vibrate / silent and an offset (7.1, 7.2)
 //  * home-screen widgets and long-press shortcuts (6.10)
 //  * the Play install referrer applies an invite code by itself (21.16)
+import 'push.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -48,6 +49,8 @@ class Boot {
     unawaited(applyReferrer(api, ref.read(prefsProvider)));
     unawaited(PrayerAlerts.schedule(ref).catchError((_) {}));
     unawaited(LoopReminders.sync(api, ref.read(prefsProvider)).then((ok) { if (!ok) unawaited(TaskReminders.sync(ref)); }));
+    // E.2b point 4: push is the backup path; it starts only when admin has saved the push keys.
+    unawaited(PushBackup.start(api));
   }
 
   /// The app came back to the front.

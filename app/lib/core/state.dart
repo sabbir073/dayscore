@@ -1,3 +1,4 @@
+import 'push.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -246,6 +247,8 @@ class AuthCtl extends Notifier<Auth> {
   }
 
   Future<void> signOut() async {
+    // This phone stops getting the account's push reminders (needs the session, so it runs before logout).
+    await PushBackup.stop(_api);
     try {
       await _api.post('/auth/logout');
     } catch (_) {}

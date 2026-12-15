@@ -1,5 +1,6 @@
 // Figma 65–76: todo, notes, reminders, life survey, settings, notification settings, language & theme,
 // privacy & data, notifications inbox, help, about.
+import '../core/push.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 
@@ -529,6 +530,12 @@ class NotificationSettingsScreen extends ConsumerWidget {
           for (final v in [3, 5, 10, 15, 20]) RowTile(t('$v a day', 'দিনে ${n(v)}টি'), trail: RadioDot(v == maxDay), onTap: () { ref.setSetting('nMaxPerDay', v); Navigator.pop(c); }),
         ])))),
         SetRow(t('Reminders arriving late?', 'রিমাইন্ডার দেরিতে আসছে?'), LucideIcons.batteryWarning, sub: t('Stop your phone from holding them back', 'আপনার ফোন যেন এগুলো আটকে না রাখে'), onTap: () => context.push('/battery-guide')),
+        if (PushBackup.on) SetRow(t('Test the backup push', 'ব্যাকআপ পুশ পরীক্ষা করুন'), LucideIcons.bellRing, sub: t('Sends one notification to this phone through the server', 'সার্ভার থেকে এই ফোনে একটি নোটিফিকেশন পাঠায়'), onTap: () async {
+          try {
+            final r = await ref.api.post('/loop/push/test') as Map;
+            if (context.mounted) toast(context, (r['sent'] as num? ?? 0) > 0 ? t('Sent. It should arrive in a few seconds.', 'পাঠানো হয়েছে। কয়েক সেকেন্ডে পৌঁছাবে।') : '${r['error'] ?? t('Could not send', 'পাঠানো যায়নি')}');
+          } on ApiError catch (e) { if (context.mounted) toast(context, e.message); }
+        }),
         if (ref.on('loop.levels')) SetRow(t('Growing my routine', 'রুটিন বাড়ানো'), LucideIcons.trendingUp, sub: t('Levels and step-up offers', 'ধাপ ও বাড়ানোর প্রস্তাব'), onTap: () => context.push('/levels')),
       ]),
       Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(20)), child: Row(children: [
