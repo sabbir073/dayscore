@@ -21,7 +21,7 @@ import { pilgrimageChecklist, pilgrimageDuas, pilgrimageRites, pilgrimageSources
  * Keys that need outside accounts (Play Billing, App Store, gateways, drug interactions, iOS, Apple Health) are not listed: they stay OFF until keys exist.
  */
 export const BUILT: string[] = [
-  'popups',
+  'popups', 'home.festival',
   'faith.stories', 'faith.wisdom', 'money.ownLists',
   'pregnancy', 'pregnancy.kicks', 'pregnancy.contractions', 'pregnancy.visits', 'pregnancy.plan', 'pregnancy.labour', 'pregnancy.family', 'pregnancy.baby',
   'area.platform', 'area.progression', 'growth.experiments',

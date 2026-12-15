@@ -1,3 +1,4 @@
+import { FESTIVAL_ACCENTS } from './festival-accents';
 import { OWN_LIMITS } from './own-lists';
 /**
  * M54 (Master L.2): the one list of every setting the server or the app reads from AppConfig. Admin → Settings draws
@@ -32,6 +33,7 @@ export const SETTINGS: Setting[] = [
   { key: 'popups', page: 'Popups', label: 'Popup limits', note: 'How many admin popups one person may see in a day.', def: { maxPerDay: 2 } },
   { key: 'pregnancy.rules', page: 'Pregnancy', label: 'Pregnancy rules', note: 'Kick-count target, contraction rule, weight-gain ranges, BP and sugar limits, visit weeks and Td doses. Change only with a doctor\'s advice.', def: PREG_RULES },
   { key: 'loop.defaults', page: 'Daily loop', label: 'Reminders, deadlines and late credit', note: 'Daily push budget, early-reminder lead times (minutes), window deadlines, repeat policy and the share of points for a late tick.', def: LOOP_DEFAULTS },
+  { key: 'festival.accents', page: 'Faith', label: 'Festival greetings and accent colours', note: 'Per festival (its id without the year): the greeting on Home, the accent colour (#RRGGBB) and an icon. tone SOLEMN shows a quiet line and no colour.', def: FESTIVAL_ACCENTS },
   { key: 'streak.freezes', page: 'Daily loop', label: 'Streak freezes', note: 'Free and premium freezes per month.', def: { free: 2, premium: 4 } },
   { key: 'whyByCategory', page: 'Messages', label: '"Why this matters" lines', note: 'One line per plan category.' },
   { key: 'identitySuggestions', page: 'Messages', label: 'Identity lines', note: 'Suggested "I am someone who..." lines by area.' },

@@ -112,6 +112,16 @@ class Ds extends ThemeExtension<Ds> {
   static final light = Ds.of(Faith.general);
   static final night = Ds.of(Faith.general, dark: true);
 
+  /// The same theme with another accent for one day (a festival). Strong and soft tones are made from the colour so text on
+  /// the soft chip stays readable in light and dark.
+  Ds withAccent(Color c) => Ds(
+        canvas: canvas, surface: surface, muted: muted, primary: primary, primaryPressed: primaryPressed, primarySoft: primarySoft, successSoft: successSoft,
+        warningSoft: warningSoft, infoSoft: infoSoft, dangerSoft: dangerSoft, text: text, text2: text2, disabled: disabled, brand: brand, textSuccess: textSuccess,
+        border: border, borderStrong: borderStrong, icon: icon, accent: dark ? Color.lerp(c, Colors.white, .25)! : c, inverse: inverse, onInverse: onInverse, track: track,
+        accentStrong: dark ? Color.lerp(c, Colors.white, .45)! : Color.lerp(c, Colors.black, .38)!, accentSoft: dark ? Color.lerp(c, surface, .78)! : Color.lerp(c, Colors.white, .84)!,
+        deep: deep, faithAccent: faithAccent, dark: dark, faith: faith,
+      );
+
   /// High-contrast variant (accessibility pack): darkest text, strong borders.
   Ds contrast() => Ds(
         canvas: dark ? Colors.black : Colors.white, surface: surface, muted: muted, primary: primaryPressed, primaryPressed: primaryPressed,

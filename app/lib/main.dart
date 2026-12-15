@@ -1,3 +1,4 @@
+import 'screens/festival.dart';
 import 'ui/popup_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,7 +66,9 @@ class _DayScoreAppState extends ConsumerState<DayScoreApp> with WidgetsBindingOb
     final a = ref.watch(a11yProvider);
     // Faith and gender set the theme at the app root (Figma handoff, PRD D.3); it changes the moment the profile does.
     final faith = ref.watch(lookProvider.select((l) => l.faith));
-    final l0 = Ds.of(faith), n0 = Ds.of(faith, dark: true);
+    // A festival day changes the accent colour only (never with high contrast on).
+    final fest = ref.watch(festivalAccentProvider);
+    final l0 = fest == null ? Ds.of(faith) : Ds.of(faith).withAccent(fest), n0 = fest == null ? Ds.of(faith, dark: true) : Ds.of(faith, dark: true).withAccent(fest);
     final light = a.highContrast ? l0.contrast() : l0, night = a.highContrast ? n0.contrast() : n0;
     return MaterialApp.router(
       title: 'DayScore', debugShowCheckedModeBanner: false,

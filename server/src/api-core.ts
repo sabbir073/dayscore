@@ -1,3 +1,4 @@
+import { Accent, FESTIVAL_ACCENTS, FestRow, festivalToday } from './festival-accents';
 import { tripFor } from './travel';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, DATE_RE, L, Me, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
@@ -329,6 +330,18 @@ export class CoreController {
     };
   }
 
+  /** The festival that colours today (own faith or a national day), with the admin's greeting and accent. */
+  private async festival(uid: string, today: string) {
+    if (!(await this.features.isOn(uid, 'home.festival'))) return null;
+    const day = toDate(today);
+    const [rows, profile, cfg] = await Promise.all([
+      this.db.festival.findMany({ where: { date: { lte: day }, OR: [{ endDate: { gte: day } }, { endDate: null, date: day }] } }),
+      this.db.profile.findUnique({ where: { userId: uid }, select: { religionCode: true } }),
+      this.db.appConfig.findUnique({ where: { key: 'festival.accents' } }),
+    ]);
+    return festivalToday(rows as FestRow[], profile?.religionCode, today, (cfg?.value as Record<string, Accent>) ?? FESTIVAL_ACCENTS);
+  }
+
   /** Phase 2 bits for Home: identity line, circles, Ramadan banner, recovery mode and the day's safety level. */
   private async phase2(uid: string, today: string, user: { recoveryUntil: Date | null; easyMode: boolean; coachStyle: string }) {
     const [identity, circles, ramadan, decision, hp, life] = await Promise.all([
@@ -347,6 +360,7 @@ export class CoreController {
       recoveryUntil: user.recoveryUntil && dstr(user.recoveryUntil) >= today ? dstr(user.recoveryUntil) : null,
       safety: decision?.safetyLevel ?? null, sick: hp?.sick ?? false,
       // M52 H.4: the trip day, for the travel-mode banner on Home.
+      festival: await this.festival(uid, today),
       trip: await tripFor(this.db, uid, today).then((t) => (t ? { id: t.id, title: t.title, destination: t.destination, day: t.day, days: t.days } : null)),
     };
   }

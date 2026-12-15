@@ -1,3 +1,4 @@
+import 'festival.dart';
 import '../ui/popup_host.dart';
 import '../core/a11y.dart';
 import '../core/native.dart';
@@ -241,7 +242,10 @@ class _Home extends ConsumerWidget {
 
     final easy = h['easyMode'] == true;
     final circles = (h['circles'] as List?) ?? const [];
+    // The day's festival colour goes to the theme, and is cleared on a day without one.
+    syncFestivalAccent(context, ref, h['festival'] as Map?);
     final banners = <Widget>[
+      if (h['festival'] != null) FestivalBanner(h['festival'] as Map),
       const PregnancyHomeCard(),
       const BatteryGuideCard(),
       if (h['lifePlan'] != false) const LevelOfferCard(),
