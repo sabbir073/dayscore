@@ -18,7 +18,8 @@ String walletKind(String? k) => switch (k) { 'CASH' => t('Cash box', 'ক্য�
 IconData walletIcon(String? k) => switch (k) { 'CASH' => LucideIcons.banknote, 'BANK' => LucideIcons.landmark, 'MFS' => LucideIcons.smartphone, 'POCKET' => LucideIcons.piggyBank, _ => LucideIcons.wallet };
 String walletLabel(Map w) => w['kind'] == 'POCKET' ? t('Pocket money', 'হাতখরচ') : '${w['name']}';
 
-List<Map> _cats(WidgetRef ref) => ((ref.watch(getProvider(_hub)).value as Map?)?['categories'] as List? ?? const []).cast<Map>();
+// Names come from the full list, so an entry in a hidden category still shows its name.
+List<Map> _cats(WidgetRef ref) { final h = ref.watch(getProvider(_hub)).value as Map?; return ((h?['allCategories'] ?? h?['categories']) as List? ?? const []).cast<Map>(); }
 String famCat(WidgetRef ref, String? id) {
   if (id == 'contribution') return t('Contribution', 'অবদান');
   if (id == 'transfer') return t('Transfer', 'স্থানান্তর');
@@ -36,7 +37,7 @@ Future<String?> pickWallet(BuildContext context, List wallets, {String? title}) 
 Future<void> addFamilyEntry(BuildContext context, WidgetRef ref, Map hub, {String? walletId}) async {
   final wallets = (hub['wallets'] as List).where((w) => w['kind'] != 'SHARED').toList();
   final adult = hub['me']['can']['seeShared'] == true;
-  final cats = (hub['categories'] as List).cast<Map>();
+  final cats = [...(hub['categories'] as List).cast<Map>()];
   final amount = TextEditingController(), note = TextEditingController();
   var type = 'EXPENSE', kind = 'NORMAL', cat = adult ? 'bazar' : 'other';
   String? wid = walletId ?? (wallets.isEmpty ? null : wallets.first['id']);
@@ -47,7 +48,13 @@ Future<void> addFamilyEntry(BuildContext context, WidgetRef ref, Map hub, {Strin
         Field(t('Amount (৳)', 'টাকার পরিমাণ (৳)'), amount, kb: TextInputType.number, autofocus: true), gap12,
         if (type == 'EXPENSE') ...[
           Tx(t('Category', 'খাত'), (ty) => ty.label), gap8,
-          Chips([for (final x in cats) lx(x['name'])], isOn: (i) => cats[i]['id'] == cat, onTap: (i) => set(() => cat = cats[i]['id'])), gap12,
+          Chips([for (final x in cats) lx(x['name']), if (hub['me']['can']['manage'] == true) t('+ New', '+ নতুন')], isOn: (i) => i < cats.length && cats[i]['id'] == cat, onTap: (i) async {
+            if (i < cats.length) return set(() => cat = cats[i]['id']);
+            final id = await newFamilyCategory(c, ref);
+            if (id == null) return;
+            final fresh = ((await ref.api.get(_hub)) as Map)['categories'] as List;
+            set(() { cats..clear()..addAll(fresh.cast<Map>()); cat = id; });
+          }), gap12,
         ],
         if (kind != 'SPLIT') ...[
           Tx(t('Wallet', 'ওয়ালেট'), (ty) => ty.label), gap8,
@@ -529,9 +536,88 @@ class FamilyBudgetScreen extends ConsumerWidget {
             ],
           ])),
           if (num0(b['unbudgeted']) > 0) Tx(t('${taka(b['unbudgeted'])} spent outside these categories.', 'এই খাতগুলোর বাইরে খরচ ${taka(b['unbudgeted'])}।'), (ty) => ty.caption, color: ds.text2),
+          gap12, RowTile(t('Family categories', 'পরিবারের খাত'), sub: t('Add your own, rename or hide', 'নিজেদের খাত যোগ, নাম বদল বা লুকানো'), icon: LucideIcons.tags, chev: true, onTap: () => context.push('/family/categories')),
           Tx(t('At 80% and 100% the owner and adults get a gentle note. It never says who spent.', '৮০% ও ১০০%-এ মালিক ও প্রাপ্তবয়স্করা একটা নরম বার্তা পান। কে খরচ করেছে তা বলা হয় না।'), (ty) => ty.caption, color: ds.text2),
         ]);
       }));
+}
+
+/// Asks for a name and adds a category for the whole family. Returns its id.
+Future<String?> newFamilyCategory(BuildContext context, WidgetRef ref) async {
+  final name = TextEditingController();
+  final ok = await sheet<bool>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        gap16, Tx(t('New family category', 'পরিবারের নতুন খাত'), (ty) => ty.titleM), gap4,
+        Tx(t('Everyone in the family can use it.', 'পরিবারের সবাই এটি ব্যবহার করতে পারবে।'), (ty) => ty.bodyS, color: c.ds.text2), gap12,
+        Field(t('Name', 'নাম'), name, hint: t('e.g. Cow feed', 'যেমন: গরুর খাবার'), autofocus: true), gap16,
+        Btn(t('Add', 'যোগ করুন'), onTap: () => Navigator.pop(c, true)),
+      ]));
+  if (ok != true || name.text.trim().isEmpty || !context.mounted) return null;
+  try {
+    final r = await ref.api.post('/family/categories', {'name': name.text.trim()}) as Map;
+    reloadFamily(ref);
+    return r['id'] as String?;
+  } on ApiError catch (e) {
+    if (context.mounted) toast(context, e.message);
+    return null;
+  }
+}
+
+/// The family's categories: add, rename, hide a standard one, delete an own one (entries move, totals stay).
+class FamilyCategoriesScreen extends ConsumerWidget {
+  const FamilyCategoriesScreen({super.key});
+  static const fixed = {'bazar', 'pocket', 'savings', 'other'};
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Load(_hub, (hub) {
+        final ds = context.ds;
+        if ((hub as Map)['family'] == null) return Screen(title: t('Family categories', 'পরিবারের খাত'), back: true, children: [Empty(t('No family yet', 'এখনো পরিবার নেই'), t('Start or join a family first.', 'আগে পরিবার খুলুন বা যোগ দিন।'), icon: LucideIcons.users)]);
+        final manage = hub['me']['can']['manage'] == true;
+        final all = ((hub['allCategories'] ?? hub['categories']) as List).cast<Map>();
+        final shown = all.where((c) => c['hidden'] != true).toList(), hidden = all.where((c) => c['hidden'] == true).toList();
+        Future<void> rename(Map c) async {
+          final name = TextEditingController(text: lx(c['name']));
+          final ok = await sheet<bool>(context, (x) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                gap16, Tx(t('Rename', 'নাম বদলান'), (ty) => ty.titleM), gap12, Field(t('Name', 'নাম'), name, autofocus: true), gap16, Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(x, true)),
+              ]));
+          if (ok != true || name.text.trim().isEmpty || !context.mounted) return;
+          if (await attempt(context, () => ref.api.patch('/family/categories/${c['id']}', {'name': name.text.trim()}))) reloadFamily(ref);
+        }
+        Future<void> hide(Map c, bool on) async { if (await attempt(context, () => ref.api.patch('/family/categories/${c['id']}', {'hidden': on}))) reloadFamily(ref); }
+        Future<void> remove(Map c) async {
+          final u = await ref.api.get('/family/categories/${c['id']}/usage') as Map;
+          if (!context.mounted) return;
+          var to = 'other';
+          final used = num0(u['entries']) + num0(u['bills']) > 0;
+          if (used) {
+            final others = shown.where((x) => x['id'] != c['id'] && x['id'] != 'pocket').toList();
+            final pick = await sheet<String>(context, (x) => SizedBox(height: MediaQuery.sizeOf(x).height * .7, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  gap16, Tx(t('Move its entries where?', 'এর হিসাবগুলো কোথায় যাবে?'), (ty) => ty.titleM), gap4,
+                  Tx(t('${n(num0(u['entries']).round())} entries and ${n(num0(u['bills']).round())} bills use "${lx(c['name'])}". Nothing is lost; totals stay the same.', '"${lx(c['name'])}" খাতে ${n(num0(u['entries']).round())}টি হিসাব ও ${n(num0(u['bills']).round())}টি বিল আছে। কিছুই হারাবে না; মোট একই থাকবে।'), (ty) => ty.bodyS, color: ds.text2), gap8,
+                  Expanded(child: ListView(children: [for (final (i, o) in others.indexed) RowTile(lx(o['name']), icon: ic(o['icon'] ?? 'circle-dot'), toneIndex: i, onTap: () => Navigator.pop(x, o['id'] as String))])),
+                ])));
+            if (pick == null || !context.mounted) return;
+            to = pick;
+          } else if (!await confirm(context, t('Delete this category?', 'খাতটি মুছবেন?'), t('Nothing uses it yet.', 'এটি এখনো কোথাও ব্যবহার হয়নি।'), t('Delete', 'মুছুন'))) {
+            return;
+          }
+          if (!context.mounted) return;
+          if (await attempt(context, () => ref.api.delete('/family/categories/${c['id']}?moveTo=$to'))) reloadFamily(ref);
+        }
+        void menu(Map c) => sheet<void>(context, (x) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              gap16, Tx(lx(c['name']), (ty) => ty.titleM), gap8,
+              RowTile(t('Rename', 'নাম বদলান'), icon: LucideIcons.pencil, onTap: () { Navigator.pop(x); rename(c); }),
+              if (c['own'] == true) RowTile(t('Delete', 'মুছুন'), icon: LucideIcons.trash2, onTap: () { Navigator.pop(x); remove(c); })
+              else if (!fixed.contains(c['id'])) RowTile(t('Hide from our lists', 'আমাদের তালিকা থেকে লুকান'), sub: t('Old entries keep this name.', 'পুরোনো হিসাবে নামটি থাকবে।'), icon: LucideIcons.eyeOff, onTap: () { Navigator.pop(x); hide(c, true); }),
+            ]));
+        return Screen(title: t('Family categories', 'পরিবারের খাত'), back: true,
+            actionIcon: manage ? LucideIcons.plus : null, onAction: () => newFamilyCategory(context, ref), children: [
+          Tx(manage ? t('These are for your family only. Add your own, rename, or hide the ones you do not use.', 'এগুলো শুধু আপনার পরিবারের জন্য। নিজেদের খাত যোগ করুন, নাম বদলান, বা যেগুলো লাগে না লুকিয়ে রাখুন।') : t('The owner and the adults they allow can change this list.', 'মালিক ও তাঁর অনুমতি পাওয়া বড়রা এই তালিকা বদলাতে পারেন।'), (ty) => ty.bodyS, color: ds.text2), gap12,
+          for (final (i, c) in shown.indexed) RowTile(lx(c['name']), sub: c['own'] == true ? t('Added by your family', 'আপনার পরিবারের যোগ করা') : null, icon: ic(c['icon'] ?? 'circle-dot'), toneIndex: i, trail: manage ? const Icon(LucideIcons.ellipsis, size: 18) : null, onTap: manage ? () => menu(c) : null),
+          if (hidden.isNotEmpty) ...[
+            gap16, Sec(t('Hidden', 'লুকানো')), gap8,
+            for (final c in hidden) RowTile(lx(c['name']), icon: ic(c['icon'] ?? 'circle-dot'), dim: true, trailText: manage ? t('Show', 'দেখান') : null, onTap: manage ? () => hide(c, false) : null),
+          ],
+        ]);
+      });
 }
 
 Future<void> _editBudget(BuildContext context, WidgetRef ref, Map hub, Map b) async {

@@ -91,3 +91,34 @@ export function moveBudgetLines(lines: { categoryId: string; amount: string | nu
   for (const l of lines) { const id = from.includes(l.categoryId) ? to : l.categoryId; out.set(id, (out.get(id) ?? 0) + Math.round(Number(l.amount) * 100)); }
   return [...out.entries()].map(([categoryId, p]) => ({ categoryId, amount: (p / 100).toFixed(2) }));
 }
+
+// ---- Family categories (H.6: "a family wallet or list they share") ------------------------------------------------------
+
+export type FamCat = { id: string; name: { en: string; bn: string }; icon: string; own?: boolean; hidden?: boolean };
+export type FamCatSettings = { own?: { id: string; name: { en: string; bn: string }; icon?: string }[]; hidden?: string[]; renamed?: Record<string, { en: string; bn: string }> };
+/** These ids are written by the app itself (bazar mode, pocket money, savings goals, the fallback), so a family cannot hide or delete them. */
+export const FAMILY_FIXED = ['bazar', 'pocket', 'savings', 'other'];
+export const FAMILY_MAX_OWN = 30;
+
+/** The family's list: the admin's defaults (renamed or hidden by the family) followed by the family's own. `all` keeps hidden rows so old entries still show a name. */
+export function familyCats(defaults: { id: string; name: unknown; icon?: string }[], s: FamCatSettings | undefined, all = false): FamCat[] {
+  const hidden = new Set((s?.hidden ?? []).filter((id) => !FAMILY_FIXED.includes(id)));
+  const out: FamCat[] = defaults.map((d) => ({ id: d.id, name: s?.renamed?.[d.id] ?? names(d.name), icon: d.icon ?? 'circle-dot', ...(hidden.has(d.id) ? { hidden: true } : {}) }));
+  const seen = new Set(out.map((c) => c.id));
+  for (const o of s?.own ?? []) if (o?.id && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: names(o.name), icon: o.icon ?? 'circle-dot', own: true }); }
+  // "Other" stays last so a new own category does not end up below it.
+  const other = out.filter((c) => c.id === 'other');
+  const rest = out.filter((c) => c.id !== 'other');
+  return [...rest, ...other].filter((c) => all || !c.hidden);
+}
+export function familyDup(list: FamCat[], name: string, exceptId?: string): FamCat | null {
+  const want = norm(name);
+  if (!want) return null;
+  return list.find((c) => c.id !== exceptId && (norm(c.name.en) === want || norm(c.name.bn) === want)) ?? null;
+}
+/** Budget lines of a family ({ cat, amount }) after one category is merged into another. */
+export function moveFamilyLines(lines: { cat: string; amount: number }[], from: string, to: string): { cat: string; amount: number }[] {
+  const out = new Map<string, number>();
+  for (const l of lines) { const id = l.cat === from ? to : l.cat; out.set(id, (out.get(id) ?? 0) + Number(l.amount)); }
+  return [...out.entries()].map(([cat, amount]) => ({ cat, amount }));
+}

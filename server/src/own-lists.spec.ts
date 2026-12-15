@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dupName, guessCategory, mergeCats, moveBudgetLines, norm, rootOf, type CatRow } from './own-lists';
+import { dupName, familyCats, familyDup, guessCategory, mergeCats, moveBudgetLines, moveFamilyLines, norm, rootOf, type CatRow } from './own-lists';
 
 const row = (id: string, en: string, bn: string, o: Partial<CatRow> = {}): CatRow => ({ id, userId: null, name: { en, bn }, icon: 'circle', share: 0, type: 'EXPENSE', sortOrder: 0, kind: 'MONEY', parentId: null, color: null, ...o });
 const rows = [
@@ -56,4 +56,15 @@ test('own lists: a typed line finds the person\'s own category and learns their 
 test('own lists: removing a category moves its budget into the target line', () => {
   const out = moveBudgetLines([{ categoryId: 'u1', amount: '500.50' }, { categoryId: 'cat_other', amount: 1000 }, { categoryId: 'cat_food', amount: '3000' }], ['u1'], 'cat_other');
   assert.deepEqual(out, [{ categoryId: 'cat_other', amount: '1500.50' }, { categoryId: 'cat_food', amount: '3000.00' }]);
+});
+
+test('family list: defaults, then own, Other last; hidden rows drop out but fixed ones never do', () => {
+  const d = [{ id: 'bazar', name: { en: 'Bazar', bn: 'বাজার' }, icon: 'x' }, { id: 'eid', name: { en: 'Eid', bn: 'ঈদ' } }, { id: 'other', name: { en: 'Other', bn: 'অন্যান্য' } }];
+  const s = { own: [{ id: 'fc_1', name: { en: 'Cow feed', bn: 'গরুর খাবার' } }], hidden: ['eid', 'bazar'], renamed: { bazar: { en: 'Market', bn: 'হাট' } } };
+  assert.deepEqual(familyCats(d, s).map((c) => c.id), ['bazar', 'fc_1', 'other']);
+  assert.equal(familyCats(d, s)[0].name.bn, 'হাট');
+  assert.equal(familyCats(d, s, true).find((c) => c.id === 'eid')?.hidden, true);
+  assert.equal(familyDup(familyCats(d, s), ' গরুর  খাবার ')?.id, 'fc_1');
+  assert.equal(familyDup(familyCats(d, s), 'গরুর খাবার', 'fc_1'), null);
+  assert.deepEqual(moveFamilyLines([{ cat: 'fc_1', amount: 500 }, { cat: 'other', amount: 200 }], 'fc_1', 'other'), [{ cat: 'other', amount: 700 }]);
 });

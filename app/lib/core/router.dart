@@ -265,6 +265,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/family', (_) => const FamilyScreen()),
           inner('/family/money', (s) => FamilyMoneyScreen(wallet: s.uri.queryParameters['wallet'])),
           inner('/family/budget', (_) => const FamilyBudgetScreen()),
+          inner('/family/categories', (_) => const FamilyCategoriesScreen()),
           inner('/family/requests', (_) => const FamilyRequestsScreen()),
           inner('/family/bills', (_) => const FamilyBillsScreen()),
           inner('/family/chores', (_) => const FamilyChoresScreen()),
