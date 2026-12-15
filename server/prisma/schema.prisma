@@ -3679,6 +3679,8 @@ model PregnancyWeek {
   mother     Json
   tip        Json?
   sources    Json          @default("[]")
+  /// picture for this week, uploaded by admin: "w/<week>.webp?v=..."
+  imageKey   String?
   status     ContentStatus @default(PUBLISHED)
   reviewedAt DateTime?
 }

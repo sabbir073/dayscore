@@ -10,8 +10,9 @@ import { DATE_RE, L, Uid, addDays, ageOf, dstr, l, toDate } from './common';
 import { DayService } from './days';
 import { Db } from './db';
 import { Feature, Features } from './features';
+import { Push } from './push';
 import {
-  Contraction, KickSession, PregRules, SHARE_DEFAULT, antenatalPlan, bmiBand, bpLevel, contractionView, deliveryTasks, dueFromLmp, familyView, kickView, lmpFromDue,
+  Contraction, FAMILY_ALERT_GAP_H, FamilyEvent, KickSession, PregRules, SHARE_DEFAULT, Share, familyAlert, antenatalPlan, bmiBand, bpLevel, contractionView, deliveryTasks, dueFromLmp, familyView, kickView, lmpFromDue,
   mergeRules, moodWatch, nextVisit, postnatalPlan, stageOf, sugarLevel, tdPlan, weightView,
 } from './pregnancy';
 import { dec, enc } from './sealed';
@@ -26,7 +27,37 @@ type Plan = { facility?: string; facilityPhone?: string; mapUrl?: string; budget
 
 @Injectable()
 export class PregnancyService {
-  constructor(private db: Db, private days: DayService, private features: Features) {}
+  constructor(private db: Db, private days: DayService, private features: Features, private push: Push) {}
+
+  /**
+   * Tells the people she invited (those who joined with the code) on their phone and in their inbox.
+   * Only what she shares, never her logs; the same kind of message is not repeated inside its quiet gap.
+   */
+  async tellFamily(uid: string, event: FamilyEvent, x: { date?: string } = {}) {
+    try {
+      if (!(await this.features.isOn(uid, 'pregnancy.familyAlerts'))) return 0;
+      const p = await this.db.pregnancyProfile.findUnique({ where: { userId: uid } });
+      const members = await this.db.pregnancyMember.findMany({ where: { ownerId: uid, userId: { not: null } } });
+      if (!p || !members.length) return 0;
+      const her = await this.db.user.findUnique({ where: { id: uid }, select: { name: true, nickname: true } });
+      const bn = x.date ? new Intl.DateTimeFormat('bn-BD', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${x.date}T00:00:00Z`)) : undefined;
+      const en = x.date ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${x.date}T00:00:00Z`)) : undefined;
+      const msg = familyAlert(event, p.share as Partial<Share>, { her: her?.nickname ?? her?.name ?? '', date: en, bn });
+      if (!msg) return 0;
+      const kind = `PREG_${event}`, since = new Date(Date.now() - FAMILY_ALERT_GAP_H[event] * 3600_000);
+      let told = 0;
+      for (const m of members) {
+        const to = m.userId!;
+        if (await this.db.notification.findFirst({ where: { userId: to, kind, createdAt: { gte: since }, ...(event === 'VISIT' ? { title: { equals: msg.title as any } } : {}) } })) continue;
+        await this.db.notification.create({ data: { userId: to, kind, title: msg.title, body: msg.body } });
+        told++;
+        const u = await this.db.user.findUnique({ where: { id: to }, select: { locale: true } });
+        const lang = u?.locale === 'en' ? 'en' : 'bn';
+        if (await this.push.ready()) void this.push.toUser(to, { title: msg.title[lang], body: msg.body[lang], link: msg.link }).catch(() => undefined);
+      }
+      return told;
+    } catch { return 0; } // a message to the family must never break her own screen
+  }
 
   async rules(): Promise<PregRules> { return mergeRules((await this.db.appConfig.findUnique({ where: { key: 'pregnancy.rules' } }))?.value); }
   async profile(uid: string) {
@@ -143,7 +174,7 @@ export class PregnancyService {
     ].filter(Boolean);
     return {
       ...base, stage, due: dstr(p.dueDate), dueSource: p.dueSource, lmp,
-      weekInfo: wk ? { week: wk.week, size: wk.size, lengthCm: wk.lengthCm, weightG: wk.weightG, baby: wk.baby, mother: wk.mother, sources: wk.sources, reviewed: !!wk.reviewedAt } : null,
+      weekInfo: wk ? { week: wk.week, size: wk.size, lengthCm: wk.lengthCm, weightG: wk.weightG, image: wk.imageKey ?? null, baby: wk.baby, mother: wk.mother, sources: wk.sources, reviewed: !!wk.reviewedAt } : null,
       visits: anc, next: nextVisit(anc, today), tasks: deliveryTasks(stage.week, [...p.planDone, ...famDone]).filter((t) => t.week <= stage.week + 4),
       kicks: stage.week >= r.kickFromWeek ? { ...kv, target: r.kickTarget, windowMin: r.kickWindowMin, running: running ? { startedAt: running.startedAt, count: running.count } : null, days: this.byDay(kicks, today) } : null,
       kicksFromWeek: r.kickFromWeek, labour: stage.week >= r.labourFromWeek, labourFromWeek: r.labourFromWeek, contractions: cv,
@@ -225,7 +256,7 @@ export class PregnancyController {
     else if (DATE_RE.test(b.lmp ?? '')) { data.lmp = toDate(b.lmp); data.dueDate = toDate(dueFromLmp(b.lmp)); data.dueSource = 'LMP'; }
     if (b.startWeightKg !== undefined) { data.startWeightKg = num(b.startWeightKg, 30, 200); const hp = await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { heightCm: true } }); data.startBmi = data.startWeightKg && hp?.heightCm ? Math.round((data.startWeightKg / (hp.heightCm / 100) ** 2) * 10) / 10 : p.startBmi; }
     if (b.watch && typeof b.watch === 'object') data.watch = { bp: !!b.watch.bp, sugar: !!b.watch.sugar };
-    if (b.share && typeof b.share === 'object') data.share = { week: b.share.week !== false, visits: b.share.visits !== false, tasks: b.share.tasks !== false, logs: !!b.share.logs };
+    if (b.share && typeof b.share === 'object') data.share = { week: b.share.week !== false, visits: b.share.visits !== false, tasks: b.share.tasks !== false, logs: !!b.share.logs, alerts: b.share.alerts !== false };
     if (b.fasting && typeof b.fasting === 'object') data.fasting = { choice: ['FAST', 'NOT', 'ASK'].includes(b.fasting.choice) ? b.fasting.choice : 'ASK', missed: (Array.isArray(b.fasting.missed) ? b.fasting.missed : []).filter((d: unknown) => DATE_RE.test(String(d))).slice(0, 60) };
     if (typeof b.spacingOptIn === 'boolean') data.spacingOptIn = b.spacingOptIn;
     if (b.tdHad !== undefined) data.tdHad = Math.round(num(b.tdHad, 0, 5) ?? 0);
@@ -307,6 +338,7 @@ export class PregnancyController {
     else await this.db.pregnancyLog.create({ data: { userId: uid, kind: 'CONTRACTION', date: toDate(today), dataEnc: seal({ list }) } });
     const y = await this.db.pregnancyLog.findFirst({ where: { userId: uid, kind: 'CONTRACTION', date: toDate(addDays(today, -1)) } });
     const view = contractionView([...(open<{ list: Contraction[] }>(y?.dataEnc, { list: [] }).list ?? []), ...list], new Date(), r);
+    if (view.go && (action === 'START' || action === 'STOP')) await this.svc.tellFamily(uid, 'GO');
     return { view, running: list.find((c) => !c.end)?.start ?? null, list: list.slice(-12).reverse(), rule: r.contraction, redFlag: view.go ? this.svc.redFlag(l('The contractions are regular and close', 'ব্যথা নিয়মিত ও ঘন ঘন আসছে'), open<Plan>(p.planEnc), l('It is time to go to the hospital. Take your bag and your reports.', 'হাসপাতালে যাওয়ার সময় হয়েছে। ব্যাগ ও রিপোর্ট সাথে নিন।')) : null };
   }
   @Feature('pregnancy.contractions') @Get('contractions') async contractionState(@Uid() uid: string) {
@@ -331,6 +363,7 @@ export class PregnancyController {
       if (b.done === undefined) data.doneAt = v.doneAt ?? new Date();
     }
     await this.db.antenatalVisit.update({ where: { id: v.id }, data });
+    if (data.date && !data.doneAt && !v.doneAt && b.date >= (await this.days.ctx(uid)).today) await this.svc.tellFamily(uid, 'VISIT', { date: b.date });
     await this.svc.syncPlan(uid);
     return this.svc.state(uid);
   }
@@ -339,6 +372,7 @@ export class PregnancyController {
     if (!DATE_RE.test(b?.date ?? '')) throw new BadRequestException('Pick the date');
     const n = await this.db.antenatalVisit.count({ where: { userId: uid } });
     await this.db.antenatalVisit.create({ data: { userId: uid, key: `own-${n + 1}-${Date.now() % 100000}`, kind: p.status === 'POSTPARTUM' ? 'PNC' : 'ANC', n: 0, date: toDate(b.date), ownDate: true } });
+    if (b.date >= (await this.days.ctx(uid)).today) await this.svc.tellFamily(uid, 'VISIT', { date: b.date });
     await this.svc.syncPlan(uid);
     return this.svc.state(uid);
   }
@@ -447,6 +481,7 @@ export class PregnancyController {
     await this.db.antenatalVisit.deleteMany({ where: { userId: uid, kind: { in: ['ANC'] }, doneAt: null } });
     for (const v of postnatalPlan(birth, await this.svc.rules())) await this.db.antenatalVisit.upsert({ where: { userId_key: { userId: uid, key: v.key } }, create: { userId: uid, key: v.key, kind: 'PNC', n: v.n, date: toDate(v.date) }, update: { date: toDate(v.date), doneAt: null } });
     await this.svc.setStage(uid, 'POSTPARTUM');
+    await this.svc.tellFamily(uid, 'BORN');
     await this.svc.syncPlan(uid);
     return this.svc.state(uid);
   }

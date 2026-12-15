@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays } from './common';
-import { PREG_RULES, antenatalPlan, bpLevel, contractionView, deliveryTasks, dueFromLmp, familyView, gainRange, kickView, lmpFromDue, mergeRules, moodWatch, nextVisit, postnatalPlan, stageOf, sugarLevel, tdPlan, weightView } from './pregnancy';
+import { PREG_RULES, antenatalPlan, bpLevel, contractionView, deliveryTasks, dueFromLmp, familyAlert, familyView, gainRange, kickView, lmpFromDue, mergeRules, moodWatch, nextVisit, postnatalPlan, stageOf, sugarLevel, tdPlan, weightView } from './pregnancy';
 
 const LMP = '2026-03-01';
 test('week, day, trimester and countdown follow the last period', () => {
@@ -95,4 +95,16 @@ test('family sees the week, visits and tasks, never her logs unless she shares t
 test('reviewer overrides merge over the defaults', () => {
   const r = mergeRules({ kickFromWeek: 26, contraction: { everyMin: 4 } });
   assert.deepEqual([r.kickFromWeek, r.contraction.everyMin, r.contraction.lastSec, r.visits.length], [26, 4, 60, 8]);
+});
+
+test('family alerts: only what she shares, and never her logs in the words', () => {
+  assert.equal(familyAlert('GO', { alerts: false }, { her: 'Nasrin' }), null);
+  const go = familyAlert('GO', null, { her: 'Nasrin' })!;
+  assert.match(go.title.en, /Nasrin/); assert.match(go.title.bn, /হাসপাতালে/);
+  assert.doesNotMatch(go.body.en + go.body.bn, /\d/); // no counts or minutes from her timer
+  assert.equal(familyAlert('VISIT', { visits: false }, { her: 'Nasrin', date: '20 December' }), null);
+  assert.equal(familyAlert('VISIT', null, { her: 'Nasrin' }), null);
+  const v = familyAlert('VISIT', null, { her: 'Nasrin', date: '20 December', bn: '২০ ডিসেম্বর' })!;
+  assert.match(v.title.en, /20 December/); assert.match(v.title.bn, /২০ ডিসেম্বর/);
+  assert.match(familyAlert('BORN', { logs: false }, { her: '' })!.body.en, /She recorded/);
 });

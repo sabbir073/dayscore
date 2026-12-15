@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../ui/kit.dart';
 import '../ui/pdf.dart';
 
@@ -184,7 +185,7 @@ class _Home extends ConsumerWidget {
         gap8, Bar(((st['percent'] as num?) ?? 0) / 100, color: ds.brand, h: 8),
         gap8, Tx(st['overdue'] == true ? t('Past the due date (${_day(s['due'])}). See your doctor this week.', 'সম্ভাব্য তারিখ (${_day(s['due'])}) পার হয়েছে। এই সপ্তাহেই ডাক্তার দেখান।') : t('${st['daysLeft']} days to go · due ${_day(s['due'])}', 'আর ${n(st['daysLeft'])} দিন · সম্ভাব্য তারিখ ${_day(s['due'])}'), (ty) => ty.label),
         if (wk != null) ...[
-          gap12, Row(crossAxisAlignment: CrossAxisAlignment.start, children: [IconBadge(LucideIcons.baby, size: 40, bg: ds.surface, fg: ds.brand), gap12, Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          gap12, Row(crossAxisAlignment: CrossAxisAlignment.start, children: [_weekPic(context, wk), gap12, Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('About the size of ${lx(wk['size'])}', 'প্রায় ${lx(wk['size'])}-এর মতো'), (ty) => ty.titleS, max: 2),
             if (wk['lengthCm'] != null) Tx(t('${wk['lengthCm']} cm · ${wk['weightG']} g', '${n(wk['lengthCm'])} সেমি · ${n(wk['weightG'])} গ্রাম'), (ty) => ty.caption, color: ds.text2),
           ]))]),
@@ -650,9 +651,18 @@ class PregFamilyScreen extends ConsumerWidget {
             sw('visits', t('Check-up dates', 'চেকআপের তারিখ'), t('So they can come with you', 'যাতে তাঁরা সাথে যেতে পারেন')),
             sw('tasks', t('Getting-ready tasks', 'প্রস্তুতির কাজ'), t('Transport, blood donor, money, bag', 'যানবাহন, রক্তদাতা, টাকা, ব্যাগ')),
             sw('logs', t('Weight and blood pressure', 'ওজন ও ব্লাড প্রেসার'), t('Off unless you choose to share', 'আপনি না চাইলে বন্ধ থাকে')),
+            if (ref.on('pregnancy.familyAlerts')) sw('alerts', t('Messages on their phone', 'তাঁদের ফোনে খবর'), t('When it may be time for the hospital, when a check-up date is set, and when the baby is born. Nothing from your logs.', 'হাসপাতালে যাওয়ার সময় হলে, চেকআপের তারিখ ঠিক হলে, আর বাবু হলে। আপনার খাতার কিছু যায় না।')),
           ], title: t('What they can see', 'তাঁরা যা দেখতে পাবেন')),
         ]);
       });
+}
+
+/// The admin's picture for this week when there is one, otherwise the baby icon.
+Widget _weekPic(BuildContext context, Map wk) {
+  final ds = context.ds, key = wk['image'] as String?, icon = IconBadge(LucideIcons.baby, size: 40, bg: ds.surface, fg: ds.brand);
+  if (key == null || key.isEmpty) return icon;
+  return ClipRRect(borderRadius: BorderRadius.circular(18), child: CachedNetworkImage(imageUrl: mediaUrl(key), width: 84, height: 84, fit: BoxFit.cover, memCacheWidth: 252,
+      fadeInDuration: const Duration(milliseconds: 150), placeholder: (_, _) => SizedBox(width: 84, height: 84, child: Center(child: icon)), errorWidget: (_, _, _) => icon));
 }
 
 // ---- After the birth ------------------------------------------------------------------------------------------------

@@ -180,8 +180,27 @@ export function moodWatch(moods: { date: string; mood: number }[], today: string
   return run >= r.lowMoodDays;
 }
 
-export type Share = { week: boolean; visits: boolean; tasks: boolean; logs: boolean };
-export const SHARE_DEFAULT: Share = { week: true, visits: true, tasks: true, logs: false };
+export type Share = { week: boolean; visits: boolean; tasks: boolean; logs: boolean; alerts: boolean };
+export const SHARE_DEFAULT: Share = { week: true, visits: true, tasks: true, logs: false, alerts: true };
+
+export type FamilyEvent = 'GO' | 'VISIT' | 'BORN';
+/** Hours before the same kind of message may go to the family again. */
+export const FAMILY_ALERT_GAP_H: Record<FamilyEvent, number> = { GO: 6, VISIT: 1, BORN: 24 * 365 };
+/**
+ * The message an invited husband or mother gets on their phone, or null when she does not share that.
+ * Nothing from her logs or symptoms is ever in the words: "go" only says it may be time, a visit only its date.
+ */
+export function familyAlert(event: FamilyEvent, share: Partial<Share> | null | undefined, x: { her: string; date?: string; bn?: string }): { title: L; body: L; link: string } | null {
+  const s = { ...SHARE_DEFAULT, ...(share ?? {}) };
+  if (!s.alerts) return null;
+  const her = x.her.trim() || 'She';
+  if (event === 'GO') return { title: l(`${her} may need to go to the hospital`, `${her}-কে হাসপাতালে নিতে হতে পারে`), body: l('The contraction timer says it may be time. Call her now and get the transport ready.', 'ব্যথার টাইমার বলছে সময় হয়ে থাকতে পারে। এখনই ফোন করুন আর গাড়ি ঠিক করুন।'), link: '/pregnancy' };
+  if (event === 'VISIT') {
+    if (!s.visits || !x.date) return null;
+    return { title: l(`${her}'s check-up: ${x.date}`, `${her}-এর চেকআপ: ${x.bn ?? x.date}`), body: l('Keep the day free so you can go with her.', 'সাথে যেতে দিনটা ফাঁকা রাখুন।'), link: '/pregnancy' };
+  }
+  return { title: l('The baby is here', 'বাবু এসে গেছে'), body: l(`${her} recorded the birth. Congratulations.`, `${her} জন্মের খবর লিখেছেন। অভিনন্দন।`), link: '/pregnancy' };
+}
 /** What an invited husband or mother may see: never symptoms or logs unless she shares them. */
 export function familyView<T extends Record<string, unknown>>(full: T, share: Partial<Share> | null | undefined): Partial<T> {
   const s = { ...SHARE_DEFAULT, ...(share ?? {}) };

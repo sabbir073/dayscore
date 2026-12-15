@@ -21,9 +21,9 @@ import { pilgrimageChecklist, pilgrimageDuas, pilgrimageRites, pilgrimageSources
  * Keys that need outside accounts (Play Billing, App Store, gateways, drug interactions, iOS, Apple Health) are not listed: they stay OFF until keys exist.
  */
 export const BUILT: string[] = [
-  'popups', 'loop.pushBackup', 'home.festival', 'home.voiceEntry',
+  'popups', 'loop.pushBackup', 'loop.liveActivity', 'home.festival', 'home.voiceEntry',
   'faith.stories', 'faith.wisdom', 'money.ownLists',
-  'pregnancy', 'pregnancy.kicks', 'pregnancy.contractions', 'pregnancy.visits', 'pregnancy.plan', 'pregnancy.labour', 'pregnancy.family', 'pregnancy.baby',
+  'pregnancy', 'pregnancy.kicks', 'pregnancy.contractions', 'pregnancy.visits', 'pregnancy.plan', 'pregnancy.labour', 'pregnancy.family', 'pregnancy.familyAlerts', 'pregnancy.baby',
   'area.platform', 'area.progression', 'growth.experiments',
   // M37 guided player v3 and progression journey
   'programs.player.demoAnimation', 'programs.player.repCounter', 'programs.player.autoRest', 'programs.player.autoNext', 'programs.player.voiceCount',

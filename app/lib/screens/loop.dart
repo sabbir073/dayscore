@@ -1,6 +1,7 @@
 import '../ui/popup_host.dart';
 import 'dart:async';
 
+import '../core/live.dart';
 import '../core/p4.dart' show LoopReminders, loopChanged;
 import '../ui/kit.dart';
 
@@ -126,6 +127,7 @@ class _NowStackState extends ConsumerState<NowStack> {
       final open = [for (final i in items) if (pending(i) && _secsTo(i['windowStart']) <= 0 && _secsTo(i['deadline']) > 0) i]..sort((a, b) => _min(a['deadline']).compareTo(_min(b['deadline'])));
       final coming = [for (final i in items) if (pending(i) && _secsTo(i['windowStart']) > 0) i]..sort((a, b) => _min(a['windowStart']).compareTo(_min(b['windowStart'])));
       final missed = [for (final i in items) if (pending(i) && _secsTo(i['deadline']) <= 0) i];
+      LiveTask.sync(open, coming, day: '${d['date'] ?? ''}', on: ref.on('loop.liveActivity'));
       // When an item crosses its deadline or opens, tell the rest of Home once.
       final sig = open.length * 1000 + missed.length;
       if (_lastState != -1 && sig != _lastState) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) ref.reload(['/home']); });

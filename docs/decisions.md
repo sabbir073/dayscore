@@ -173,3 +173,17 @@
 | T.5 | Push backup: Firebase is started on the phone only after admin saves the push keys; the app gets the public start values from the server (`/loop/push/config`), so no `google-services.json` and no rebuild. | Owner rule: keys are entered in admin and the feature then works. |
 | T.6 | Every 2 minutes the server looks at people whose phone registered for push and has not refreshed its local schedule for 24 hours, and sends only critical reminders (medicines, prayers) as high-priority notification messages, once per reminder per day (kept in memory). | E.2b point 4. A server restart can repeat one reminder; a table was not worth it. |
 | T.7 | iOS push needs an APNs key in Firebase and the iOS app id; not set up. | No iOS build yet. |
+
+## Pregnancy extras and iOS Live Activity
+
+| # | Decision | Why |
+| --- | --- | --- |
+| U.1 | The husband or mother who joined gets a message (inbox, and phone push when the push keys are saved) on three events: the contraction timer reaches the "go to the hospital" rule, a coming check-up date is added or changed, the birth is recorded. | These are the moments a family member has to act. |
+| U.2 | New share switch "Messages on their phone" (`share.alerts`), on by default; she can switch it off. Check-up messages also need "Check-up dates" on. Feature key `pregnancy.familyAlerts`. | She chose to invite them, and the default set already shares week, visits and tasks. |
+| U.3 | The words never carry anything from her logs: the "go" message has no counts or minutes, a visit message has only the date. | PRD: family never sees symptoms or logs unless she shares them. |
+| U.4 | Quiet gaps: "go" once in 6 hours, the same check-up date once an hour, birth once. A failure to send never breaks her own screen. | No repeated alarms while she keeps timing. |
+| U.5 | No day-before check-up reminder for the family yet. | Needs a daily job; left out. |
+| U.6 | Weekly baby pictures: admin uploads one picture per week (Admin → Weekly baby pictures; 640 px square WebP in `UPLOAD_DIR/weeks`, public at `media/w/<week>.webp`). Without one the app keeps the baby icon. No pictures are shipped. | Pictures must be ones the owner owns or licensed, and a doctor should check each fits its week. |
+| U.7 | iOS Live Activity: the app (channel `app.dayscore/live`, `lib/core/live.dart`) starts a Lock Screen card for the open item with the nearest deadline, with a system-drawn countdown and up to three next items; it ends when nothing is open or on sign-out. Feature key `loop.liveActivity`. | PRD E.2d point 2. |
+| U.8 | The widget code is in `ios/LiveTask`, but the Xcode target is not added to the project; `ios/LiveTask/README.md` has the steps. | A target can only be added safely in Xcode on a Mac. The Swift code has never been compiled. |
+| U.9 | With the app closed the card does not move on to the next item; after the deadline it shows "Time passed. Open DayScore." | Moving on by itself needs ActivityKit push from the server, not built. |

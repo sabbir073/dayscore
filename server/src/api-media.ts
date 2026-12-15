@@ -421,3 +421,61 @@ export class DishPhotosAdminController {
     return { id, imageKey: null };
   }
 }
+
+// ---- Weekly baby pictures (admin adds one picture per pregnancy week; the app shows it beside the size comparison) --------
+
+const WEEK_FILE = /^(?:[1-9]|[1-3][0-9]|4[0-2])\.webp$/;
+const weekDir = () => join(UPLOAD_DIR, 'weeks');
+
+@FeatureExempt('public media')
+@Controller('media/w')
+export class WeekFilesController {
+  @Public() @Get(':file') file(@Param('file') file: string, @Res() res: Response) {
+    const path = join(weekDir(), file);
+    if (!WEEK_FILE.test(file) || !existsSync(path)) throw new NotFoundException('No such picture');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path);
+  }
+}
+
+@FeatureExempt('admin')
+@Roles('SUPER_ADMIN', 'ADMIN', 'PRODUCT_ADMIN')
+@Controller('admin/week-pictures')
+export class WeekPicturesAdminController {
+  constructor(private db: Db) {}
+
+  @Get() async list() {
+    const rows = await this.db.pregnancyWeek.findMany({ select: { week: true, size: true, imageKey: true, status: true }, orderBy: { week: 'asc' } });
+    return { weeks: rows.map((w) => ({ ...w, src: w.imageKey ? `/media/${w.imageKey}` : null })), withPicture: rows.filter((w) => w.imageKey).length };
+  }
+
+  /** Raw image body (JPEG, PNG or WebP), up to 12 MB. Saved as a 640 px square WebP. */
+  @Post(':week') async upload(@Me() me: AuthUser, @Param('week') week: string, @Req() req: Request) {
+    if (!WEEK_FILE.test(`${week}.webp`)) throw new BadRequestException('Pick a week from 1 to 42');
+    const row = await this.db.pregnancyWeek.findUnique({ where: { week: +week } });
+    if (!row) throw new NotFoundException('This week has no note yet');
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the picture as the request body (JPEG, PNG or WebP)');
+    let out: Buffer;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      out = await require('sharp')(body, { failOn: 'error' }).rotate().resize(640, 640, { fit: 'cover', position: 'attention' }).webp({ quality: 80 }).toBuffer();
+    } catch { throw new BadRequestException('This file is not a picture we can read. Use JPEG, PNG or WebP.'); }
+    mkdirSync(weekDir(), { recursive: true });
+    writeFileSync(join(weekDir(), `${+week}.webp`), out);
+    const imageKey = `w/${+week}.webp?v=${Date.now().toString(36)}`;
+    await this.db.pregnancyWeek.update({ where: { week: +week }, data: { imageKey } });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'week.picture', entity: 'PregnancyWeek', entityId: String(+week), after: { imageKey, bytes: out.length } } }).catch(() => undefined);
+    return { week: +week, imageKey, src: `/media/${imageKey}`, bytes: out.length };
+  }
+
+  @Delete(':week') async remove(@Me() me: AuthUser, @Param('week') week: string) {
+    if (!WEEK_FILE.test(`${week}.webp`)) throw new BadRequestException('Pick a week from 1 to 42');
+    await this.db.pregnancyWeek.updateMany({ where: { week: +week }, data: { imageKey: null } });
+    rmSync(join(weekDir(), `${+week}.webp`), { force: true });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'week.picture.remove', entity: 'PregnancyWeek', entityId: String(+week) } }).catch(() => undefined);
+    return { ok: true };
+  }
+}

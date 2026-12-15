@@ -1,3 +1,4 @@
+import 'live.dart';
 import 'push.dart';
 import 'dart:convert';
 
@@ -249,6 +250,7 @@ class AuthCtl extends Notifier<Auth> {
   Future<void> signOut() async {
     // This phone stops getting the account's push reminders (needs the session, so it runs before logout).
     await PushBackup.stop(_api);
+    await LiveTask.end();
     try {
       await _api.post('/auth/logout');
     } catch (_) {}
