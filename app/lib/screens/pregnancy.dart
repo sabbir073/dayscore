@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../ui/kit.dart';
+import '../ui/pdf.dart';
 
 const _p = '/pregnancy';
 Future<void> _call(String number) => launchUrl(Uri.parse('tel:$number'));
@@ -499,7 +500,10 @@ class PregVisitsScreen extends ConsumerWidget {
     if (!await attempt(context, () async { r = await ref.api.get('$_p/summary'); }) || !context.mounted) return;
     final w = r['weight'] as Map?, st = r['stage'] as Map?;
     Widget line(String a, String b) => Padding(padding: const EdgeInsets.only(top: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 120, child: Tx(a, (ty) => ty.caption, color: context.ds.text2, max: 2)), Expanded(child: Tx(b, (ty) => ty.bodyM, max: 6))]));
+    final key = GlobalKey();
     await sheet<void>(context, title: t('Show this to your doctor', 'ডাক্তারকে এটি দেখান'), (c) => SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          RepaintBoundary(key: key, child: Container(color: c.ds.surface, padding: const EdgeInsets.symmetric(vertical: 8), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Tx(t('Pregnancy summary · DayScore', 'গর্ভকালের সারাংশ · DayScore'), (ty) => ty.titleS, color: c.ds.brand),
           line(t('Name', 'নাম'), '${r['name']}'),
           if (st != null) line(t('Pregnancy', 'গর্ভকাল'), t('Week ${st['week']}, day ${st['day']} · due ${_day(r['due'])}', 'সপ্তাহ ${n(st['week'])}, দিন ${n(st['day'])} · সম্ভাব্য তারিখ ${_day(r['due'])}')),
           if (w?['last'] != null) line(t('Weight', 'ওজন'), t('${w!['last']} kg (start ${w['start'] ?? '–'}, gain ${w['gain'] ?? '–'})', '${n(w['last'])} কেজি (শুরু ${n(w['start'] ?? '–')}, বেড়েছে ${n(w['gain'] ?? '–')})')),
@@ -508,6 +512,13 @@ class PregVisitsScreen extends ConsumerWidget {
           if ((r['kicks'] as List).any((x) => (x['count'] as num) > 0)) line(t('Movements', 'নড়াচড়া'), (r['kicks'] as List).map((x) => '${x['count']}').join(', ')),
           if ((r['symptoms'] as List).isNotEmpty) line(t('Felt this week', 'এ সপ্তাহে যা লেগেছে'), (r['symptoms'] as List).map((x) => x is Map ? lx(x['title'] ?? x) : '$x').toSet().join(', ')),
           for (final v in (r['visits'] as List)) line(t('Visit ${_day(v['date'])}', 'চেকআপ ${_day(v['date'])}'), [if (v['results']?['weight'] != null) '${v['results']['weight']} kg', if (v['results']?['sys'] != null) '${v['results']['sys']}/${v['results']['dia']}', if (v['results']?['hb'] != null) 'Hb ${v['results']['hb']}', if ('${v['results']?['notes'] ?? ''}'.isNotEmpty) '${v['results']['notes']}'].join(' · ')),
+            line(t('Made on', 'তৈরির তারিখ'), longDate(DateTime.now())),
+          ]))),
+          gap12,
+          Row(children: [
+            Expanded(child: Btn(t('PDF (A4)', 'PDF (A4)'), icon: LucideIcons.fileText, onTap: () => sharePdf(key, 'dayscore-pregnancy-summary'))), gap8,
+            Expanded(child: Btn(t('Picture', 'ছবি'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => sharePicture(key, 'dayscore-pregnancy-summary'))),
+          ]),
         ])));
   }
 

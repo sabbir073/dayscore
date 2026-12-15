@@ -353,6 +353,22 @@ export class DietController {
   }
 
   /** "What your body gets this week": nutrient bars against targets, foods that help each goal, and better swaps. */
+  /** The week on one page for the fridge: seven days, each meal with its portion. No calories when numbers are hidden. */
+  @Feature('food.chart') @Get('chart/print') async chartPrint(@Uid() uid: string) {
+    const w = await this.week(uid);
+    const safe = await this.safety(uid);
+    const [t, cfg, user] = await Promise.all([this.target(safe.person, uid), this.benefitCfg(), this.db.user.findUnique({ where: { id: uid }, select: { name: true, nickname: true } })]);
+    const rows = await this.db.meal.findMany({ where: { userId: uid, planned: true, date: { gte: toDate(w.from), lte: toDate(addDays(w.from, 6)) } } });
+    const days = Array.from({ length: 7 }, (_, i) => addDays(w.from, i)).map((date) => ({
+      date,
+      meals: rows.filter((r) => dstr(r.date) === date).sort((x, y) => ORDER.indexOf(x.slot) - ORDER.indexOf(y.slot)).map((r) => {
+        const v = this.mealView(r, safe, safe.person, t.hideNumbers, null, cfg);
+        return { slot: v.slot, name: v.name, portion: v.portion, kcal: v.kcal };
+      }),
+    }));
+    return { from: w.from, to: addDays(w.from, 6), name: user?.nickname || user?.name || '', hideNumbers: t.hideNumbers, kcal: t.hideNumbers ? null : t.kcal, slots: ORDER.filter((sl) => rows.some((r) => r.slot === sl)), days };
+  }
+
   @Feature('food.chart') @Get('chart/week') async chartWeek(@Uid() uid: string) {
     const w = await this.week(uid);
     const safe = await this.safety(uid);

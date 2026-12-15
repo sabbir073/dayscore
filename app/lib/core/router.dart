@@ -180,6 +180,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/diet/chart', (_) => const DietChartScreen()),
           inner('/diet/body', (_) => const DietBodyScreen()),
           inner('/diet/rules', (_) => const DietRulesScreen()),
+          inner('/diet/print', (_) => const DietPrintScreen()),
           inner('/food/check', (_) => const FoodCheckScreen()),
           inner('/study', (_) => const StudyScreen()),
           // Faith area

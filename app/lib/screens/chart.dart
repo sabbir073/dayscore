@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import '../ui/kit.dart';
+import '../ui/pdf.dart';
 
 const _groupIcon = <String, (IconData, Color)>{
   'GRAIN': (LucideIcons.wheat, Color(0xFFE5A100)), 'FISH': (LucideIcons.fish, Color(0xFF2F7FD8)), 'MEAT': (LucideIcons.drumstick, Color(0xFFD9663B)), 'EGG_DAIRY': (LucideIcons.egg, Color(0xFFE5A100)),
@@ -347,8 +348,75 @@ class _DietBodyState extends ConsumerState<DietBodyScreen> {
             ])),
             Tx(lx(w['note']), (ty) => ty.caption, color: ds.text2, align: TextAlign.center),
           ]))),
-          Btn(t('Share as a picture', 'ছবি হিসেবে শেয়ার'), icon: LucideIcons.share2, onTap: _share),
+          Btn(t('Week chart to print', 'ছাপার জন্য সপ্তাহের চার্ট'), icon: LucideIcons.printer, onTap: () => context.push('/diet/print')),
+          Btn(t('Share as a picture', 'ছবি হিসেবে শেয়ার'), kind: BtnKind.secondary, icon: LucideIcons.share2, onTap: _share),
           Btn(t('See the rules for my conditions', 'আমার সমস্যার খাদ্যনিয়ম দেখুন'), kind: BtnKind.secondary, onTap: () => context.push('/diet/rules')),
+        ]);
+      });
+}
+
+/// The week's chart on one sheet (Part F.2 "Share and print"): to stick on the fridge or send to family.
+class DietPrintScreen extends ConsumerStatefulWidget {
+  const DietPrintScreen({super.key});
+  @override
+  ConsumerState<DietPrintScreen> createState() => _DietPrintState();
+}
+
+class _DietPrintState extends ConsumerState<DietPrintScreen> {
+  final key = GlobalKey();
+  bool busy = false;
+
+  static String slotName(String s) => switch (s) {
+        'BREAKFAST' => t('Breakfast', 'সকালের নাশতা'), 'MIDMORNING' => t('Mid-morning', 'সকালের মাঝে'), 'LUNCH' => t('Lunch', 'দুপুর'), 'SNACK' => t('Snack', 'বিকেলের নাশতা'), _ => t('Dinner', 'রাত'),
+      };
+  static String dayName(DateTime d) => [t('Monday', 'সোমবার'), t('Tuesday', 'মঙ্গলবার'), t('Wednesday', 'বুধবার'), t('Thursday', 'বৃহস্পতিবার'), t('Friday', 'শুক্রবার'), t('Saturday', 'শনিবার'), t('Sunday', 'রবিবার')][d.weekday - 1];
+
+  Future<void> run(Future<void> Function() f) async {
+    setState(() => busy = true);
+    try { await f(); } catch (e) { if (mounted) toast(context, t('Could not make the file. Try again.', 'ফাইল তৈরি করা যায়নি। আবার চেষ্টা করুন।')); }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Load('/nutrition/chart/print', (w) {
+        final ds = context.ds;
+        // Days already gone have no plan to print, so only days with meals are listed.
+        final days = (w['days'] as List).where((d) => (d['meals'] as List).isNotEmpty).toList();
+        final name = '${w['name'] ?? ''}';
+        return Screen(back: true, title: t('Week chart', 'সপ্তাহের চার্ট'), bottom: [
+          Row(children: [
+            Expanded(child: Btn(t('PDF (A4)', 'PDF (A4)'), icon: LucideIcons.fileText, busy: busy, onTap: () => run(() => sharePdf(key, 'dayscore-diet-chart', text: t('My diet chart from DayScore', 'DayScore থেকে আমার ডায়েট চার্ট'))))),
+            gap8,
+            Expanded(child: Btn(t('Picture', 'ছবি'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: busy ? null : () => run(() => sharePicture(key, 'dayscore-diet-chart', text: t('My diet chart from DayScore', 'DayScore থেকে আমার ডায়েট চার্ট'))))),
+          ]),
+        ], children: [
+          RepaintBoundary(key: key, child: Container(color: Colors.white, padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(18)), child: Row(children: [
+              const Companion(mood: 'happy', size: 56), gap12,
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Tx(name.isEmpty ? t('My food chart', 'আমার খাবারের চার্ট') : t('$name\'s food chart', '$name-এর খাবারের চার্ট'), (ty) => ty.titleM, color: ds.brand, max: 2),
+                Tx('${shortDate(parseDay(w['from'])!)} – ${shortDate(parseDay(w['to'])!)}${w['kcal'] == null ? '' : t(' · about ${w['kcal']} kcal a day', ' · দিনে প্রায় ${n(w['kcal'])} ক্যালরি')}', (ty) => ty.caption, color: Colors.black54),
+              ])),
+            ])),
+            if (days.isEmpty) Padding(padding: const EdgeInsets.only(top: 16), child: Tx(t('This week has no meal plan yet. Open today\'s plate first.', 'এ সপ্তাহের খাবারের পরিকল্পনা এখনো নেই। আগে আজকের প্লেট খুলুন।'), (ty) => ty.bodyS, color: Colors.black54, align: TextAlign.center, max: 3)),
+            for (final d in days) ...[
+              const SizedBox(height: 14),
+              Row(children: [
+                Container(width: 6, height: 18, decoration: BoxDecoration(color: ds.brand, borderRadius: BorderRadius.circular(3))), gap8,
+                Tx(dayName(parseDay(d['date'])!), (ty) => ty.titleS, color: Colors.black87), gap8,
+                Tx(shortDate(parseDay(d['date'])!), (ty) => ty.caption, color: Colors.black45),
+              ]),
+              const SizedBox(height: 6),
+              for (final m in d['meals'] as List) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 92, child: Tx(slotName(m['slot'] as String), (ty) => ty.caption, color: Colors.black54)),
+                Expanded(child: Tx('${lx(m['name'])}${m['portion'] == null ? '' : ' · ${lx(m['portion'])}'}', (ty) => ty.bodyS, color: Colors.black87, max: 3)),
+              ])),
+              const SizedBox(height: 8),
+              Container(height: 1, color: const Color(0x14000000)),
+            ],
+            const SizedBox(height: 10),
+            Tx(t('Made for you by DayScore from your health details. It is a guide, not a prescription: follow your doctor.', 'আপনার স্বাস্থ্যের তথ্য থেকে DayScore আপনার জন্য বানিয়েছে। এটি একটি নির্দেশনা, প্রেসক্রিপশন নয়: ডাক্তারের কথা মানুন।'), (ty) => ty.caption, color: Colors.black45, align: TextAlign.center, max: 3),
+          ]))),
         ]);
       });
 }

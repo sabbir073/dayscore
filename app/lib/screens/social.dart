@@ -576,7 +576,7 @@ class _BoardState extends ConsumerState<LeaderboardScreen> {
           RowTile(t('Show me on district and country boards', 'জেলা ও দেশের বোর্ডে আমাকে দেখান'), icon: LucideIcons.globe, trail: Sw(country, onChanged: (v) => set(() => country = v))),
           RowTile(t('Hide me from all boards', 'সব বোর্ড থেকে আমাকে লুকান'), icon: LucideIcons.eyeOff, toneIndex: 3, trail: Sw(hidden, onChanged: (v) => set(() => hidden = v))),
           gap8, Field(t('Name others see', 'অন্যরা যে নাম দেখবে'), alias, hint: t('First name or a nickname', 'নামের প্রথম অংশ বা ডাকনাম')), gap8,
-          Field(t('District', 'জেলা'), district, hint: 'Dhaka'), gap16,
+          Field(t('District', 'জেলা'), district, hint: t('Dhaka', 'ঢাকা')), gap16,
           Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
         ]))));
     if (ok != true || !mounted) return;

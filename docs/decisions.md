@@ -127,3 +127,12 @@
 | L.5 | "Late" is measured on the phone: a reminder whose time passed more than 10 minutes ago and is still waiting in the phone's alarm list. Counted at most once an hour; at two the Home card for the battery guide shows until the guide is opened once. Android only. | No server can see when a local alarm rang. |
 | L.6 | The guide explains the steps per phone maker and opens the app's settings page. It does not request the "ignore battery optimisation" permission. | Google Play restricts that permission and can reject the app for it. |
 | L.7 | QA and persona test accounts are created with a verified email. | They could not sign in to the app past the email-code screen. |
+
+## Print and text check leftovers
+
+| # | Decision | Why |
+| --- | --- | --- |
+| P.1 | PDFs are made on the phone from a picture of the sheet the app drew (ui/pdf.dart), cut into A4 pages on plain rows. No PDF library. | Bangla text, the faith theme and the companion come out exactly as on screen; a text PDF would need Bangla shaping. |
+| P.2 | The week chart to print (/diet/print) lists only days that have a plan. | Days already gone have nothing to print. |
+| P.3 | The pregnancy summary sheet for the doctor has PDF and picture buttons. | G "a summary to show the doctor". |
+| P.4 | tools/lint-strings.py reports text handed to a widget without t('English', 'বাংলা'); it runs inside the server test suite (strings.spec.ts). Six accepted exceptions are in tools/strings-baseline.json. | L.2 admin:coverage string rule. |

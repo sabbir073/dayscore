@@ -213,7 +213,7 @@ class _GrowthState extends ConsumerState<GrowthScreen> {
             SizedBox(height: 260, child: CustomPaint(painter: _ChartPainter(g['curves'] as List, (g['readings'] as List), ind, ds.text2, ds.accent, ds.border, ds.dark), size: Size.infinite)),
             gap8,
             Wrap(spacing: 12, children: [for (final p in ['3', '15', '50', '85', '97']) Tx('P$p', (ty) => ty.caption, color: p == '50' ? ds.brand : ds.text2), Tx(t('● your child', '● আপনার সন্তান'), (ty) => ty.caption, color: ds.accent)]),
-            Tx('WHO Child Growth Standards', (ty) => ty.caption.copyWith(fontSize: 10), color: ds.text2),
+            Tx(t('WHO Child Growth Standards', 'WHO শিশু বৃদ্ধির মান'), (ty) => ty.caption.copyWith(fontSize: 10), color: ds.text2),
           ]))),
           if (last != null) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final p in (last['points'] as List)) Padding(padding: const EdgeInsets.only(bottom: 6), child: Tx(plainPct(name, p), (ty) => ty.bodyM)),
