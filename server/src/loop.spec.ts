@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DayService } from './days';
-import { changesFor, levelOffer, LOOP_DEFAULTS as C, LoopItem, pointsFor, prayerEnd, remindersFor, restsFor, roomHint, stateOf, tierOf, windowOf } from './loop';
+import { changesFor, levelOffer, offerFor, LOOP_DEFAULTS as C, LoopItem, pointsFor, prayerEnd, remindersFor, restsFor, roomHint, stateOf, tierOf, windowOf } from './loop';
 
 const pt = { fajr: '05:05', sunrise: '06:28', dhuhr: '11:54', asr: '15:38', maghrib: '17:14', isha: '18:34' };
 const it = (id: string, time: string | null, more: Partial<LoopItem> = {}): LoopItem & { label: string } => ({ id, time, category: 'CUSTOM', status: 'PENDING', label: id, ...more });
@@ -116,4 +116,15 @@ test('E.6: level up after 14 days at 80%, ease off under 50% for a week, otherwi
   assert.equal(levelOffer(0.85, 10), null);
   assert.equal(levelOffer(0.4, 7), 'DOWN');
   assert.equal(levelOffer(0.6, 14), null);
+});
+
+test('loop: a level offer respects the top level and rests 14 days after an answer', () => {
+  const base = { rate14: 0.9, days14: 14, rate7: 0.9, planned7: 20, level: 1, today: '2026-12-20' };
+  assert.equal(offerFor(base), 'UP');
+  assert.equal(offerFor({ ...base, level: 3 }), null, 'nothing above "advanced"');
+  assert.equal(offerFor({ ...base, answered: '2026-12-10' }), null, 'answered 10 days ago: stay quiet');
+  assert.equal(offerFor({ ...base, answered: '2026-12-06' }), 'UP', 'asked again after 14 days');
+  assert.equal(offerFor({ ...base, rate14: 0.6, rate7: 0.3 }), 'DOWN');
+  assert.equal(offerFor({ ...base, rate14: 0.6, rate7: 0.3, planned7: 0 }), null, 'nothing planned, nothing to ease');
+  assert.equal(offerFor({ ...base, rate14: 0.6, rate7: 0.6 }), null);
 });

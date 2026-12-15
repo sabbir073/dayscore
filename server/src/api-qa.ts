@@ -186,7 +186,7 @@ export class QaAdminController {
     const ids: string[] = [];
     for (const [i, nm] of names.entries()) {
       const email = `qa${i + 1}${TEST_DOMAIN}`;
-      const u = await this.db.user.upsert({ where: { email }, create: { email, name: `${nm} Test`, passwordHash: pass, role: 'QA_TESTER', locale: i % 2 ? 'en' : 'bn', coachStyle: ['GENTLE', 'DIRECT', 'FIRM'][i % 3], allowAsExample: i !== 3 } as any, update: { qaDayOffset: 0, passwordHash: pass } });
+      const u = await this.db.user.upsert({ where: { email }, create: { email, name: `${nm} Test`, passwordHash: pass, role: 'QA_TESTER', emailVerifiedAt: new Date(), locale: i % 2 ? 'en' : 'bn', coachStyle: ['GENTLE', 'DIRECT', 'FIRM'][i % 3], allowAsExample: i !== 3 } as any, update: { qaDayOffset: 0, passwordHash: pass } });
       await this.db.profile.upsert({ where: { userId: u.id }, create: { userId: u.id, religionCode: i < 6 ? 'ISLAM' : 'HINDUISM', onboardingDone: true }, update: {} }).catch(() => undefined);
       ids.push(u.id);
     }

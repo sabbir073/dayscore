@@ -528,6 +528,8 @@ class NotificationSettingsScreen extends ConsumerWidget {
         SetRow(t('Most per day', 'দিনে সর্বোচ্চ'), LucideIcons.timer, value: t('$maxDay', '${n(maxDay)}টি'), onTap: () => sheet(context, title: t('Most per day', 'দিনে সর্বোচ্চ'), (c) => Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final v in [3, 5, 10, 15, 20]) RowTile(t('$v a day', 'দিনে ${n(v)}টি'), trail: RadioDot(v == maxDay), onTap: () { ref.setSetting('nMaxPerDay', v); Navigator.pop(c); }),
         ])))),
+        SetRow(t('Reminders arriving late?', 'রিমাইন্ডার দেরিতে আসছে?'), LucideIcons.batteryWarning, sub: t('Stop your phone from holding them back', 'আপনার ফোন যেন এগুলো আটকে না রাখে'), onTap: () => context.push('/battery-guide')),
+        if (ref.on('loop.levels')) SetRow(t('Growing my routine', 'রুটিন বাড়ানো'), LucideIcons.trendingUp, sub: t('Levels and step-up offers', 'ধাপ ও বাড়ানোর প্রস্তাব'), onTap: () => context.push('/levels')),
       ]),
       Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(20)), child: Row(children: [
         const SizedBox(width: 40, height: 40, child: Companion(mood: 'wave', size: 40, portrait: true)), gap12,

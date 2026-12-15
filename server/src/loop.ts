@@ -222,6 +222,23 @@ export function restsFor(changes: Change[]): Set<string> {
   return s;
 }
 
+/** E.6: the three levels of an area. */
+export const LEVELS = [{ n: 1, en: 'Starting', bn: 'শুরু' }, { n: 2, en: 'Steady', bn: 'নিয়মিত' }, { n: 3, en: 'Advanced', bn: 'এগিয়ে' }];
+
+/**
+ * E.6: the offer an area may show today. Nothing at the top level for "up", and nothing for 14 days after the
+ * person answered (accepted or said "keep it as it is"), so the same question does not come back every morning.
+ */
+export function offerFor(p: { rate14: number; days14: number; rate7: number; planned7: number; level: number; answered?: string | null; today: string }): 'UP' | 'DOWN' | null {
+  if (p.answered) {
+    const gap = Math.round((Date.parse(`${p.today}T00:00:00Z`) - Date.parse(`${p.answered}T00:00:00Z`)) / 86400000);
+    if (gap < 14) return null;
+  }
+  if (levelOffer(p.rate14, p.days14) === 'UP') return p.level >= 3 ? null : 'UP';
+  if (p.planned7 > 0 && levelOffer(p.rate7, 7) === 'DOWN') return 'DOWN';
+  return null;
+}
+
 /** E.6: level offers per area from the last 14 days (rate 0-1 and days with the area planned). */
 export function levelOffer(rate: number, days: number): 'UP' | 'DOWN' | null {
   if (days >= 14 && rate >= 0.8) return 'UP';

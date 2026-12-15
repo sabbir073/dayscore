@@ -330,6 +330,29 @@ Future<void> loopNotificationAction(NotificationResponse r) async {
 /// M47 E.2b: the server's next 48 hours of reminders, kept on the phone so medicines and prayers ring without internet.
 class LoopReminders {
   static const _key = 'loop.nids';
+  static const _times = 'loop.times', _lateCount = 'loop.lateCount', _lateAt = 'loop.lateAt', _guideSeen = 'loop.batteryGuideSeen';
+
+  /// E.2b point 6: the battery guide is due once reminders were late twice, and only until the person has opened it.
+  static bool guideDue(SharedPreferences prefs) => (prefs.getInt(_lateCount) ?? 0) >= 2 && prefs.getBool(_guideSeen) != true;
+  static Future<void> guideSeen(SharedPreferences prefs) => prefs.setBool(_guideSeen, true);
+
+  /// A reminder whose time passed more than ten minutes ago but is still waiting in the phone's alarm list did not
+  /// ring on time (battery saver or a brand's app killer held it). Counted at most once an hour.
+  static Future<void> _noteLate(SharedPreferences prefs) async {
+    final times = prefs.getStringList(_times) ?? const <String>[];
+    if (times.isEmpty || !_android) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - (prefs.getInt(_lateAt) ?? 0) < 3600000) return;
+    final waiting = {for (final p in await _notes.pendingNotificationRequests()) p.id};
+    final late = times.any((s) {
+      final parts = s.split('|');
+      final id = int.tryParse(parts.first), at = int.tryParse(parts.last);
+      return id != null && at != null && waiting.contains(id) && now - at > 600000 && now - at < 43200000;
+    });
+    if (!late) return;
+    await prefs.setInt(_lateAt, now);
+    await prefs.setInt(_lateCount, (prefs.getInt(_lateCount) ?? 0) + 1);
+  }
 
   static NotificationDetails details(String title, int tier, DateTime? at, DateTime? until, bool actions) {
     final channel = tier <= 1 ? 'loop_care' : tier == 2 ? 'loop_plan' : 'loop_nudge';
@@ -383,6 +406,7 @@ class LoopReminders {
       return false;
     }
     await PrayerAlerts._init();
+    try { await _noteLate(prefs); } catch (_) {/* counting late reminders must never stop a sync */}
     for (final id in prefs.getStringList(_key) ?? const <String>[]) { await _notes.cancel(id: int.parse(id)); }
     for (var i = 1000; i < 1200; i++) { await _notes.cancel(id: i); } // the old 15-minute task reminders
     final a = _notes.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -403,6 +427,7 @@ class LoopReminders {
     final sibs = <String, List<int>>{};
     for (final x in list) { for (final id in (x['items'] as List? ?? const [])) { (sibs['${x['date']}|$id'] ??= []).add((x['nid'] as num).toInt()); } }
     final ids = <String>[];
+    final times = <String>[];
     for (var i = 0; i < list.length; i++) {
       final x = list[i];
       final when = at(x, 'at');
@@ -418,14 +443,15 @@ class LoopReminders {
         final nextAt = next.isEmpty ? null : at(next, 'at');
         if (nextAt != null && until != null && nextAt.isBefore(until)) {
           await _schedule(nid, when, details('${x['title']}', tier, when, until, true).android!, until, nextAt, x, items, sibs, tier <= 1 && exact, tier);
-          ids.add('$nid');
+          ids.add('$nid'); times.add('$nid|${when.millisecondsSinceEpoch}');
           continue;
         }
       }
       await _schedule(nid, when, details('${x['title']}', tier, when, until, live && items.isNotEmpty).android!, until, until, x, items, sibs, tier <= 1 && exact, tier);
-      ids.add('$nid');
+      ids.add('$nid'); times.add('$nid|${when.millisecondsSinceEpoch}');
     }
     await prefs.setStringList(_key, ids);
+    await prefs.setStringList(_times, times);
     try { await api.post('/loop/synced', {'at': DateTime.now().toUtc().toIso8601String()}); } catch (_) {}
     return true;
   }

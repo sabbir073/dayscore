@@ -115,3 +115,15 @@
 | H6.8 | A staple picked from search becomes the person's own item, so it shows in the "প্রায়ই" chips. | One "often" list from one table. |
 | H6.9 | Family wallets keep their own fixed category list for now; own categories apply to the personal book only. | Family money uses a separate table with string categories; sharing custom names needs a family-level design. |
 | H6.10 | Fixed: the budget screen sent `planned` while the server read `amount`, so a budget saved in the app showed ৳0 planned. The server now accepts both. | Found while testing budgets on own categories. |
+
+## E.6 and E.2b leftovers — level offers and the battery guide
+
+| # | Decision | Why |
+| --- | --- | --- |
+| L.1 | Levels (শুরু, নিয়মিত, এগিয়ে) are kept per area in the profile settings. "Up" adds one catalog item the person picks; "down" pauses one item they pick; "keep it as it is" changes nothing. | PRD: the user always chooses. |
+| L.2 | Any answer rests that area's question for 14 days. No "up" offer at the top level. | The same card every morning would be nagging. |
+| L.3 | A medicine is never offered as a next step. | Medicines come from a doctor, not from a level. |
+| L.4 | The level card is not shown on Home while the "know you better" banner is still there. | One ask at a time. |
+| L.5 | "Late" is measured on the phone: a reminder whose time passed more than 10 minutes ago and is still waiting in the phone's alarm list. Counted at most once an hour; at two the Home card for the battery guide shows until the guide is opened once. Android only. | No server can see when a local alarm rang. |
+| L.6 | The guide explains the steps per phone maker and opens the app's settings page. It does not request the "ignore battery optimisation" permission. | Google Play restricts that permission and can reject the app for it. |
+| L.7 | QA and persona test accounts are created with a verified email. | They could not sign in to the app past the email-code screen. |

@@ -10,10 +10,11 @@ import { SickService } from './api-sick';
 import { addDays, dstr, L, toDate, Uid } from './common';
 import { Db } from './db';
 import { DayService } from './days';
-import { Feature } from './features';
+import { Feature, Features } from './features';
+import { PlanController } from './plan-catalog';
 import { prayerTimes, prayerKey, tzOffset } from './prayer-times';
 import { timeOfDay } from './anchors';
-import { bnNum, Change, changesFor, clock, hm, kindOf, levelOffer, LoopCfg, mergeCfg, remindersFor, roomHint, stateOf, windowOf } from './loop';
+import { bnNum, Change, changesFor, clock, hm, kindOf, LEVELS, offerFor, LoopCfg, mergeCfg, remindersFor, roomHint, stateOf, windowOf } from './loop';
 
 const REASONS = ['NO_TIME', 'SICK', 'FORGOT', 'NOT_FELT', 'OTHER'];
 const AREA_OF: Record<string, string> = { FAITH: 'FAITH', FITNESS: 'FITNESS', FOOD: 'FOOD', SLEEP: 'HEALTH', PHONE: 'MIND', FINANCE: 'MONEY', MIND: 'MIND', FAMILY: 'PEOPLE', WORK: 'WORK', STUDY: 'WORK', CUSTOM: 'HOME' };
@@ -25,7 +26,7 @@ const WHY: Record<string, L> = {
 
 @Controller('loop')
 export class LoopController {
-  constructor(private db: Db, private days: DayService, private ai: Ai, private sick: SickService) {}
+  constructor(private db: Db, private days: DayService, private ai: Ai, private sick: SickService, private features: Features) {}
 
   private async isSick(uid: string) { return !!(await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { sick: true } }))?.sick; }
 
@@ -233,34 +234,75 @@ export class LoopController {
     return row ? { ...(await this.preview(uid, row.id, date, row.changes as Change[])), accepted: !!row.acceptedAt } : null;
   }
 
-  /** E.6: per area, the last 14 days' done share and an offer to step up (>= 80%) or ease off (< 50% over 7 days). */
+  /**
+   * E.6: per area, the level (শুরু, নিয়মিত, এগিয়ে), the last 14 days' done share and, when earned, an offer:
+   * step up (>= 80% over 14 days) with up to three things to add, or ease off (< 50% over 7 days) with the items to pause.
+   * The person always chooses; an answer rests the question for 14 days.
+   */
   @Feature('loop.levels') @Get('levels') async levels(@Uid() uid: string) {
-    const { today } = await this.days.ctx(uid);
+    const { today, profile } = await this.days.ctx(uid);
     const from = addDays(today, -14);
     const [tasks, logs] = await Promise.all([
-      this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { id: true, category: true, rrule: true, startDate: true } }),
+      this.db.userTask.findMany({ where: { userId: uid, active: true, paused: false }, select: { id: true, category: true, rrule: true, startDate: true, title: true, icon: true, catalogId: true, templateId: true, areaId: true } }),
       this.db.taskLog.findMany({ where: { userId: uid, date: { gte: toDate(from), lt: toDate(today) } }, select: { userTaskId: true, status: true, date: true } }),
     ]);
     const { ruleMatches } = await import('./common.js');
-    const area = new Map(tasks.map((t) => [t.id, AREA_OF[t.category] ?? 'HOME']));
+    const area = new Map(tasks.map((t) => [t.id, t.areaId ?? AREA_OF[t.category] ?? 'HOME']));
     const plan = new Map<string, { planned: number; done: number; days: Set<string>; planned7: number; done7: number }>();
+    const perTask = new Map<string, { planned7: number; done7: number }>();
     for (let i = 1; i <= 14; i++) {
       const d = addDays(today, -i);
       for (const t of tasks) if (ruleMatches(t.rrule, dstr(t.startDate), d)) {
         const a = area.get(t.id)!;
         const p = plan.get(a) ?? { planned: 0, done: 0, days: new Set<string>(), planned7: 0, done7: 0 };
-        p.planned++; p.days.add(d); if (i <= 7) p.planned7++;
+        p.planned++; p.days.add(d);
+        if (i <= 7) { p.planned7++; const q = perTask.get(t.id) ?? { planned7: 0, done7: 0 }; q.planned7++; perTask.set(t.id, q); }
         plan.set(a, p);
       }
     }
     for (const g of logs) if (g.status === 'DONE' || g.status === 'DONE_LATE') {
       const a = area.get(g.userTaskId); const p = a ? plan.get(a) : null; if (!p) continue;
-      p.done++; if (dstr(g.date) >= addDays(today, -7)) p.done7++;
+      p.done++;
+      if (dstr(g.date) >= addDays(today, -7)) { p.done7++; const q = perTask.get(g.userTaskId); if (q) q.done7++; }
     }
-    return [...plan.entries()].map(([a, p]) => {
-      const up = levelOffer(p.planned ? p.done / p.planned : 0, p.days.size) === 'UP';
-      const down = p.planned7 > 0 && levelOffer(p.done7 / p.planned7, 7) === 'DOWN';
-      return { area: a, rate: p.planned ? Math.round((p.done / p.planned) * 100) : 0, days: p.days.size, offer: up ? 'UP' : down ? 'DOWN' : null };
+    const saved = ((profile.settings as any)?.levels ?? {}) as Record<string, { level?: number; answered?: string }>;
+    const out = [...plan.entries()].map(([a, p]) => {
+      const level = Math.min(3, Math.max(1, saved[a]?.level ?? 1));
+      const offer = offerFor({ rate14: p.planned ? p.done / p.planned : 0, days14: p.days.size, rate7: p.planned7 ? p.done7 / p.planned7 : 0, planned7: p.planned7, level, answered: saved[a]?.answered, today });
+      return { area: a, rate: p.planned ? Math.round((p.done / p.planned) * 100) : 0, days: p.days.size, level, levelName: LEVELS[level - 1], offer, choices: [] as { id: string; title: unknown; icon: string | null; note?: unknown }[] };
     });
+    if (out.some((o) => o.offer === 'UP')) {
+      const have = new Set(tasks.flatMap((t) => [t.catalogId, t.templateId ? `tpl:${t.templateId}` : null]).filter(Boolean) as string[]);
+      const items = (await new PlanController(this.db, this.days, this.features).itemsFor(uid)).filter((i) => !have.has(i.id));
+      for (const o of out) if (o.offer === 'UP') {
+        // A medicine is taken because a doctor said so, never as a "next step".
+        o.choices = items.filter((i) => i.area === o.area && !/^med(icine)?[:.]/.test(i.id) && !/^med(icine)?[:.]/.test(i.source ?? '')).slice(0, 3).map((i) => ({ id: i.id, title: i.title, icon: i.icon ?? null }));
+        if (!o.choices.length) o.offer = null;
+      }
+    }
+    for (const o of out) if (o.offer === 'DOWN') {
+      o.choices = tasks.filter((t) => area.get(t.id) === o.area && (perTask.get(t.id)?.planned7 ?? 0) > 0)
+        .map((t) => ({ t, q: perTask.get(t.id)! })).sort((x, y) => x.q.done7 / x.q.planned7 - y.q.done7 / y.q.planned7).slice(0, 3)
+        .map(({ t, q }) => ({ id: t.id, title: t.title, icon: t.icon, note: { en: `Done ${q.done7} of ${q.planned7} times this week`, bn: `এ সপ্তাহে ${bnNum(q.planned7)} বারের মধ্যে ${bnNum(q.done7)} বার হয়েছে` } }));
+      if (!o.choices.length) o.offer = null;
+    }
+    return out;
+  }
+
+  /** The person's answer to a level offer: add one thing (UP), pause one thing (DOWN) or keep the plan as it is (STAY). */
+  @Feature('loop.levels') @Post('levels/:area') async answer(@Uid() uid: string, @Param('area') areaKey: string, @Body() b: { answer?: string; id?: string }) {
+    const { today, profile } = await this.days.ctx(uid);
+    const row = (await this.levels(uid)).find((o) => o.area === areaKey);
+    if (!row) throw new NotFoundException('Nothing is planned in this area.');
+    let level = row.level;
+    if (b.answer === 'UP' || b.answer === 'DOWN') {
+      if (row.offer !== b.answer || !row.choices.some((c) => c.id === b.id)) throw new BadRequestException('This offer is no longer open.');
+      if (b.answer === 'UP') { await new PlanController(this.db, this.days, this.features).add(uid, { id: b.id! }); level = Math.min(3, level + 1); }
+      else { await this.db.userTask.updateMany({ where: { id: b.id, userId: uid }, data: { paused: true } }); level = Math.max(1, level - 1); await this.days.recompute(uid, today); }
+    } else if (b.answer !== 'STAY') throw new BadRequestException('Choose up, down or stay.');
+    const settings = { ...((profile.settings as object) ?? {}) } as Record<string, any>;
+    settings.levels = { ...(settings.levels ?? {}), [areaKey]: { level, answered: today } };
+    await this.db.profile.update({ where: { userId: uid }, data: { settings } });
+    return { area: areaKey, level, levelName: LEVELS[level - 1] };
   }
 }

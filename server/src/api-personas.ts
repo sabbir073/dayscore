@@ -51,7 +51,7 @@ export class PersonasController {
 
   private async setup(p: Persona, pass: string) {
     const email = `persona-${p.slug}${DOMAIN}`;
-    const u = await this.db.user.upsert({ where: { email }, create: { email, name: p.name, passwordHash: pass, role: 'QA_TESTER', locale: 'bn' } as any, update: { qaDayOffset: 0, passwordHash: pass, recoveryUntil: null } });
+    const u = await this.db.user.upsert({ where: { email }, create: { email, name: p.name, passwordHash: pass, role: 'QA_TESTER', locale: 'bn', emailVerifiedAt: new Date() } as any, update: { qaDayOffset: 0, emailVerifiedAt: new Date(), passwordHash: pass, recoveryUntil: null } });
     const settings = { gender: p.sex, dob: p.dob, hasChildren: p.children };
     await this.db.profile.upsert({ where: { userId: u.id }, create: { userId: u.id, religionCode: p.religion, onboardingDone: true, settings }, update: { religionCode: p.religion, onboardingDone: true, settings } });
     const hp = { sex: p.sex, conditions: p.conditions, pregnancy: p.pregnantWeeks ? 'PREGNANT' : 'NO', heightCm: p.sex === 'MALE' ? 168 : 156, weightKg: p.sex === 'MALE' ? 72 : 58, sick: false };
