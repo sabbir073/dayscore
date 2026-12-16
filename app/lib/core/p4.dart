@@ -50,6 +50,7 @@ class Boot {
     unawaited(PrayerAlerts.schedule(ref).catchError((_) {}));
     unawaited(LoopReminders.sync(api, ref.read(prefsProvider)).then((ok) { if (!ok) unawaited(TaskReminders.sync(ref)); }));
     // E.2b point 4: push is the backup path; it starts only when admin has saved the push keys.
+    PushBackup.onForeground = PrayerAlerts.showPush;
     unawaited(PushBackup.start(api));
   }
 
@@ -151,6 +152,14 @@ class PrayerAlerts {
       ]) { await a.createNotificationChannel(c); }
     }
     _notesReady = true;
+  }
+
+  /// A push that arrives while the app is open: Firebase does not show it by itself, so we do.
+  static Future<void> showPush(String title, String body, String? link) async {
+    await _init();
+    await _notes.show(id: DateTime.now().millisecondsSinceEpoch ~/ 1000 % 100000 + 900000, title: title, body: body,
+      notificationDetails: const NotificationDetails(android: AndroidNotificationDetails('task_reminders', 'Task reminders', importance: Importance.high, priority: Priority.high),
+        iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true)), payload: link ?? '/home');
   }
 
   /// Asks for notification permission (Android 13+ / iOS) and for exact alarms (so the adhan is on time).

@@ -14,6 +14,9 @@ class PushBackup {
   static bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
   static bool get on => _started;
   static StreamSubscription<String>? _sub;
+  static StreamSubscription<RemoteMessage>? _fg;
+  /// Shows a push that arrives while the app is open (set by Boot; uses the app's own notification channels).
+  static Future<void> Function(String title, String body, String? link)? onForeground;
 
   /// Called once after sign-in. Never throws: push is a backup and must not get in the way of the app starting.
   static Future<void> start(Api api) async {
@@ -31,6 +34,14 @@ class PushBackup {
       // The app's own explainer already asked for notifications; this does not show a second dialog on Android.
       final token = await fm.getToken();
       if (token != null) await api.post('/loop/push/token', {'token': token});
+      // Android 13+: make sure notifications are allowed (no dialog if the app's explainer already granted it).
+      try { await fm.requestPermission(); } catch (_) {}
+      await fm.setForegroundNotificationPresentationOptions(alert: true, sound: true);
+      // While the app is open Firebase hands the message to the app instead of showing it; show it ourselves.
+      _fg ??= FirebaseMessaging.onMessage.listen((m) {
+        final n = m.notification;
+        if (n != null && !_ios) unawaited(onForeground?.call(n.title ?? 'DayScore', n.body ?? '', m.data['link'] as String?));
+      });
       _sub ??= fm.onTokenRefresh.listen((t) { unawaited(api.post('/loop/push/token', {'token': t}).catchError((_) => null)); });
     } catch (_) {
       _started = false;

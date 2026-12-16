@@ -8,7 +8,7 @@ import { tripFor } from './travel';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Ai } from './ai';
 import { SickService } from './api-sick';
-import { addDays, AuthUser, dstr, L, Me, toDate, Uid } from './common';
+import { addDays, ADMIN_ROLES, AuthUser, dstr, L, Me, Roles, toDate, Uid } from './common';
 import { Db } from './db';
 import { DayService } from './days';
 import { Feature, FeatureExempt, Features } from './features';
@@ -361,5 +361,32 @@ export class LoopController {
     settings.levels = { ...(settings.levels ?? {}), [areaKey]: { level, answered: today } };
     await this.db.profile.update({ where: { userId: uid }, data: { settings } });
     return { area: areaKey, level, levelName: LEVELS[level - 1] };
+  }
+}
+
+
+/** Admin: see which phones of a person can get push, and send them a test (optionally after a delay, so the app can be closed first). */
+@FeatureExempt('admin push test')
+@Roles(...ADMIN_ROLES)
+@Controller('admin/push')
+export class AdminPushController {
+  constructor(private db: Db, private push: Push) {}
+
+  @Get('phones') async phones(@Query('email') email: string) {
+    const u = await this.db.user.findFirst({ where: { email: String(email ?? '').trim().toLowerCase() }, select: { id: true } });
+    if (!u) throw new NotFoundException('No account with this email');
+    const rows = await this.db.session.findMany({ where: { userId: u.id, pushToken: { not: null } }, select: { id: true, createdAt: true } });
+    return { ready: await this.push.ready(), phones: rows.length, sessions: rows.map((r) => ({ id: r.id.slice(-6), since: r.createdAt })) };
+  }
+
+  @Post('test') async test(@Me() me: AuthUser, @Body() b: { email?: string; delaySec?: number; body?: string }) {
+    const u = await this.db.user.findFirst({ where: { email: String(b?.email ?? '').trim().toLowerCase() }, select: { id: true } });
+    if (!u) throw new NotFoundException('No account with this email');
+    const delay = Math.max(0, Math.min(120, Number(b?.delaySec) || 0));
+    const msg = { title: 'DayScore', body: (b?.body || 'Test notification from DayScore Admin').slice(0, 200) };
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'push.test', entity: 'User', entityId: u.id, after: { delay } } }).catch(() => undefined);
+    if (!delay) return this.push.toUser(u.id, msg);
+    setTimeout(() => void this.push.toUser(u.id, msg).catch(() => undefined), delay * 1000);
+    return { queued: true, delaySec: delay };
   }
 }
