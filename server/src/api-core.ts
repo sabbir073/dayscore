@@ -1,5 +1,6 @@
 import { Accent, FESTIVAL_ACCENTS, FestRow, festivalToday } from './festival-accents';
 import { tripFor } from './travel';
+import { applyFaith } from './faith-switch';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthUser, DATE_RE, L, Me, Public, Uid, addDays, dow, dstr, l, need, pick, ruleMatches, toDate, todayStr } from './common';
 import { Feature, Features } from './features';
@@ -52,7 +53,10 @@ export class CoreController {
     const u = pick(b, ['name', 'nickname', 'avatarUrl', 'locale', 'phone']);
     const p = pick(b.profile, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'breakfastTime', 'lunchTime', 'dinnerTime', 'goals', 'timezone', 'city', 'settings']);
     if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
+    const before = 'religionCode' in p ? (await this.db.profile.findUnique({ where: { userId: uid }, select: { religionCode: true } }))?.religionCode ?? null : undefined;
     if (Object.keys(p).length) await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p }, update: p });
+    // Faith switch: hide the old faith's plan items and programs (kept, not deleted); switching back brings them back.
+    if (before !== undefined && before !== (p.religionCode ?? null)) await applyFaith(this.db, uid, before, (p.religionCode as string) ?? null);
     // K.2: a new wake, sleep, work or meal time moves today's plan at once.
     if (ANCHOR_FIELDS.some((k) => k in p)) await this.replan(uid);
     if (p.settings || p.religionCode) this.features.forget(uid);
@@ -85,7 +89,9 @@ export class CoreController {
     const p = pick(b, ['religionCode', 'professionCode', 'wakeTime', 'sleepTime', 'workStart', 'workEnd', 'breakfastTime', 'lunchTime', 'dinnerTime', 'goals']);
     const u = pick(b, ['name', 'nickname', 'locale', 'avatarUrl']);
     if (Object.keys(u).length) await this.db.user.update({ where: { id: uid }, data: u });
+    const before = (await this.db.profile.findUnique({ where: { userId: uid }, select: { religionCode: true } }))?.religionCode ?? null;
     await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, ...p, onboardingDone: true }, update: { ...p, onboardingDone: true } });
+    if ('religionCode' in p && before !== (p.religionCode ?? null)) await applyFaith(this.db, uid, before, (p.religionCode as string) ?? null);
     const ids: string[] = Array.isArray(b.templateIds) ? b.templateIds : [];
     if (ids.length && (await this.db.userTask.count({ where: { userId: uid } })) === 0) {
       const { today } = await this.days.ctx(uid);

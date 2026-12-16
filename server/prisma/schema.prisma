@@ -236,6 +236,9 @@ model UserTask {
   target       Int?
   remind       Boolean   @default(true)
   paused       Boolean   @default(false)
+  /// Faith switch: the faith this task belongs to (null = not a faith task), and hidden because the person now follows another faith.
+  faith        String?
+  faithOff     Boolean   @default(false)
   createdAt    DateTime  @default(now())
   logs         TaskLog[]
 
@@ -287,6 +290,8 @@ model Program {
   schedule     Json          @default("[]")
   variantOf    String?
   audience     String        @default("ALL")
+  /// Only for people of this faith (null = everyone)
+  religionCode String?
   steps        ProgramStep[]
 }
 

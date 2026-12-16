@@ -253,10 +253,10 @@ class ReflectionBody extends ConsumerWidget {
       ])),
       Sec(t('Your tradition', 'আপনার ধর্মবিশ্বাস')),
       Chips([for (final r in religions) lx(r['name'])], isOn: (i) => religions[i]['code'] == (current ?? 'NONE'), onTap: (i) async {
-        await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {'religionCode': religions[i]['code']}}));
-        ref.reload(['/faith/today', '/faith/content', '/home']);
+        if (religions[i]['code'] == current) return;
+        if (await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {'religionCode': religions[i]['code']}})) && context.mounted) afterFaithChange(context, ref);
       }),
-      Tx(t('Changing this updates daily moments, festivals and readings across the app.', 'এটি বদলালে অ্যাপজুড়ে প্রতিদিনের মুহূর্ত, উৎসব ও পাঠ বদলে যাবে।'), (ty) => ty.caption, color: ds.text2),
+      Tx(t('Changing this updates daily moments, festivals and readings across the app. Plan items and programs of the previous faith are hidden, not deleted, and come back if you switch back.', 'এটি বদলালে অ্যাপজুড়ে প্রতিদিনের মুহূর্ত, উৎসব ও পাঠ বদলে যাবে। আগের ধর্মের প্ল্যান ও প্রোগ্রাম লুকানো থাকবে, মুছে যাবে না; আবার আগের ধর্মে ফিরলে ফিরে আসবে।'), (ty) => ty.caption, color: ds.text2),
     ]);
   }
 }
@@ -378,7 +378,8 @@ class PrayerSettingsScreen extends ConsumerWidget {
               RowTile(t('Faith', 'ধর্ম'), icon: LucideIcons.bookOpen, trailText: relName, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
                 for (final r in religions) RowTile(lx(r['name']), trail: RadioDot(r['code'] == f['religionCode']), onTap: () async {
                   Navigator.pop(c);
-                  if (await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {'religionCode': r['code']}}))) ref.reload(['/faith/today', '/home']);
+                  if (r['code'] == f['religionCode']) return;
+                  if (await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {'religionCode': r['code']}})) && context.mounted) afterFaithChange(context, ref);
                 }),
               ]))),
               RowTile(t('Calculation method', 'হিসাবের পদ্ধতি'), icon: LucideIcons.calendar, sub: t(methods[method]?.$1 ?? method, methods[method]?.$2 ?? method), chev: true, onTap: () => choose('prayerMethod', {for (final e in methods.entries) e.key: t(e.value.$1, e.value.$2)}, method)),
@@ -596,4 +597,12 @@ Future<void> pickPrayerPlace(BuildContext context, WidgetRef ref) async {
   ])));
   q.dispose();
   search.dispose();
+}
+
+/// After a faith change the server hides the old faith's plan items and programs (kept, not deleted).
+/// Everything on screen is read again so only the new faith shows, and the person can add new items from the plan builder.
+void afterFaithChange(BuildContext context, WidgetRef ref) {
+  ref.invalidate(getProvider);
+  ref.read(featuresProvider.notifier).load();
+  toast(context, t('Faith changed. Items of your previous faith are hidden (not deleted). Add new ones from Plan.', 'ধর্ম বদলানো হয়েছে। আগের ধর্মের কাজগুলো লুকানো হয়েছে (মুছে ফেলা হয়নি)। প্ল্যান থেকে নতুন কাজ যোগ করুন।'), kind: ToastKind.success);
 }

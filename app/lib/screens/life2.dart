@@ -185,6 +185,17 @@ class _SleepState extends ConsumerState<SleepScreen> {
     return Theme(data: buildTheme(Ds.of(faith, dark: true), Lang.code), child: Builder(builder: (context) => Load('/sleep', (s) {
       final ds = context.ds;
       final set = ref.settings;
+      final prof = (ref.watch(authProvider).user?['profile'] as Map?) ?? const {};
+      Future<void> saveTime(String key, String now) async {
+        final v = await pickTime(context, now);
+        if (v == null || !context.mounted) return;
+        final ok = await attempt(context, () => ref.read(authProvider.notifier).saveProfile({'profile': {key: v}}));
+        if (ok) {
+          await ref.setSetting(key == 'wakeTime' ? 'wakeAlarmAt' : 'bedReminderAt', v);
+          ref.reload(['/home', '/today', '/tasks', '/sleep']);
+          if (context.mounted) toast(context, t('Saved. Your plan follows the new time.', 'সেভ হয়েছে। পরিকল্পনা নতুন সময় মেনে চলবে।'), kind: ToastKind.success);
+        }
+      }
       final prefs = ref.watch(prefsProvider);
       final nights = (s['nights'] as List).cast<Map>();
       final last = nights.isEmpty ? null : nights.last;
@@ -250,10 +261,11 @@ class _SleepState extends ConsumerState<SleepScreen> {
         ])),
         Tx(t('Routine', 'রুটিন'), (ty) => ty.caption, color: ds.text2),
         Group([
-          RowTile(t('Bedtime', 'ঘুমানোর সময়'), icon: LucideIcons.moon, trailText: clock(set['bedReminderAt'] ?? '23:00'), chev: true,
-              onTap: () async { final v = await pickTime(context, set['bedReminderAt'] ?? '23:00'); if (v != null) ref.setSetting('bedReminderAt', v); }),
-          RowTile(t('Wake-up time', 'ওঠার সময়'), icon: LucideIcons.sun, trailText: clock(set['wakeAlarmAt'] ?? '05:30'), chev: true,
-              onTap: () async { final v = await pickTime(context, set['wakeAlarmAt'] ?? '05:30'); if (v != null) ref.setSetting('wakeAlarmAt', v); }),
+          // One wake-up and one bedtime for the whole app: the same values as Settings → My day times (profile).
+          RowTile(t('Bedtime', 'ঘুমানোর সময়'), icon: LucideIcons.moon, trailText: clock(prof['sleepTime'] ?? set['bedReminderAt'] ?? '23:00'), chev: true,
+              onTap: () => saveTime('sleepTime', prof['sleepTime'] ?? set['bedReminderAt'] ?? '23:00')),
+          RowTile(t('Wake-up time', 'ওঠার সময়'), icon: LucideIcons.sun, trailText: clock(prof['wakeTime'] ?? set['wakeAlarmAt'] ?? '06:00'), chev: true,
+              onTap: () => saveTime('wakeTime', prof['wakeTime'] ?? set['wakeAlarmAt'] ?? '06:00')),
         ]),
         Tx(t('Phone limit', 'ফোন সীমা'), (ty) => ty.caption, color: ds.text2),
         Box(onTap: screenSheet, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -33,6 +33,17 @@ export const DEFAULT_RULES: Record<string, Audience> = {
   'kids.profiles': {},
   'fitness.kids': { children: true },
   'health.calories': { adultsOnly: true },
+  // Faith mapping: Islamic tools show only to a person whose faith is Islam (or who has not chosen a faith yet).
+  'faith.quran': { religions: ['ISLAM'] },
+  'faith.quran.plans': {},
+  'faith.qibla': { religions: ['ISLAM'] },
+  'faith.prayerTimes': { religions: ['ISLAM'] },
+  'faith.hajjUmrah': { religions: ['ISLAM'] },
+  'faith.pilgrimage': { religions: ['ISLAM'] },
+  'faith.qadaPrayer': { religions: ['ISLAM'] },
+  'faith.hadith': { religions: ['ISLAM'] },
+  'faith.adhkar': { religions: ['ISLAM'] },
+  'money.zakat': { religions: ['ISLAM'] },
 };
 
 export function ruleFor(key: string, rules: Record<string, Audience> = DEFAULT_RULES): Audience | null {
@@ -52,7 +63,8 @@ export function fits(w: Who, a: Audience | null | undefined, optedIn = false): b
   }
   if (a.lifeStage?.length && !a.lifeStage.some((s) => (s === 'PREGNANT' && w.pregnant) || (s === 'POSTPARTUM' && w.postpartum))) return false;
   if (a.children && !w.hasChildren) return false;
-  if (a.religions?.length && !a.religions.includes(w.religion ?? '')) return false;
+  // No faith chosen yet (null) keeps everything; a chosen faith only sees its own tools.
+  if (a.religions?.length && w.religion != null && !a.religions.includes(w.religion)) return false;
   if (a.conditions?.length && !a.conditions.some((c) => w.conditions?.includes(c))) return false;
   if (a.adultsOnly && (minor(w) || w.eatingDisorder)) return false;
   return true;

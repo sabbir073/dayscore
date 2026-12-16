@@ -25,7 +25,10 @@ export class LifeController {
     const { today } = await this.days.ctx(uid);
     const by = new Map(mine.map((m) => [m.programId, m]));
     // K.4: programs for another sex or life stage are not sent.
-    const fit = keepFitting(await whoOf(this.db, uid), rows, (p) => `${p.id} ${JSON.stringify(p.title)}`, (p: any) => (p.audience === 'WOMEN' ? { sex: 'FEMALE', optIn: true } : p.audience === 'MEN' ? { sex: 'MALE', optIn: true } : null));
+    const who = await whoOf(this.db, uid);
+    const fit = keepFitting(who, rows, (p) => `${p.id} ${JSON.stringify(p.title)}`, (p: any) => (p.audience === 'WOMEN' ? { sex: 'FEMALE', optIn: true } : p.audience === 'MEN' ? { sex: 'MALE', optIn: true } : null))
+      // Faith mapping: a program of one faith is only for people of that faith.
+      .filter((p: any) => !p.religionCode || p.religionCode === who.religion || who.religion == null);
     return fit.map((p) => ({ ...p, enrollment: by.has(p.id) ? this.progress(by.get(p.id)!, p.durationDays, today) : null }));
   }
   private progress(e: { id: string; startDate: Date; status: string; minutes: number; days: unknown; time: string }, duration: number, today: string) {
