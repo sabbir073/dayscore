@@ -23,7 +23,7 @@ export const ONBOARDING_QUESTIONS = [
   { key: 'children', chapter: 'family', order: 22, type: 'CHILDREN', showIf: "maritalStatus != null && maritalStatus != 'SINGLE'",
     text: l('Do you have children?', 'আপনার কি সন্তান আছে?'),
     line: l('Add each child. A name is optional.', 'প্রতিটি সন্তান যোগ করুন। নাম না দিলেও চলবে।'),
-    help: l('Children become part of your family plan. "Uses a phone" is kept for the DayScore Kids app later.', 'সন্তানরা আপনার পরিবারের পরিকল্পনায় থাকবে। "ফোন ব্যবহার করে" তথ্যটি পরে DayScore Kids অ্যাপের জন্য রাখা হবে।') },
+    help: l('Children become part of your family plan. "Uses a phone" lets them use Kid Mode on your phone or their own.', 'সন্তানরা আপনার পরিবারের পরিকল্পনায় থাকবে। "ফোন ব্যবহার করে" হলে তারা আপনার বা নিজের ফোনে কিড মোড ব্যবহার করতে পারবে।') },
   { key: 'household', chapter: 'family', order: 24, type: 'MULTI',
     text: l('Who lives with you?', 'আপনার সাথে কে কে থাকেন?'),
     options: [o('SPOUSE', 'Spouse', 'স্বামী/স্ত্রী', 'heart'), o('PARENTS', 'Parents', 'বাবা-মা', 'users'), o('IN_LAWS', 'In-laws', 'শ্বশুরবাড়ির লোক', 'users'), o('SIBLINGS', 'Siblings', 'ভাই-বোন', 'users-round'), o('HELPER', 'Home helper', 'গৃহকর্মী', 'hand-helping'), o('ALONE', 'I live alone', 'একা থাকি', 'user')] },
