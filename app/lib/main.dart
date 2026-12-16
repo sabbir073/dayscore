@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'screens/festival.dart';
 import 'ui/popup_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,15 +8,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/a11y.dart';
 import 'core/applock.dart';
+import 'core/crash.dart';
 import 'core/p4.dart';
 import 'core/router.dart';
 import 'core/state.dart';
 import 'core/theme.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final prefs = await SharedPreferences.getInstance();
-  runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const DayScoreApp()));
+  await runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    final prefs = await SharedPreferences.getInstance();
+    Crash.install(prefs);
+    runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const DayScoreApp()));
+  }, (e, s) => Crash.report('ZONE', e, s));
 }
 
 class DayScoreApp extends ConsumerStatefulWidget {
@@ -28,6 +34,12 @@ class _DayScoreAppState extends ConsumerState<DayScoreApp> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Crash.token = () => ref.read(apiProvider).accessToken;
+    Crash.locale = () => ref.read(settingsProvider).locale;
+    final router = ref.read(routerProvider);
+    router.routerDelegate.addListener(() {
+      try { Crash.screen(router.routerDelegate.currentConfiguration.uri.toString()); } catch (_) {}
+    });
     Future.microtask(() => ref.read(authProvider.notifier).start());
     // Widget taps, shortcuts and prayer alerts ask for a screen; open it once the router is ready.
     pendingRoute.addListener(_openPending);
@@ -50,6 +62,7 @@ class _DayScoreAppState extends ConsumerState<DayScoreApp> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    Crash.crumb('app ${state.name}');
     if (state == AppLifecycleState.resumed) Boot.resumed(ref);
   }
 

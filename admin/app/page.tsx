@@ -1,6 +1,6 @@
 'use client';
 
-import { FlaskConical, Languages, Film, Image as ImageIcon, Building2, MessageSquareText, CreditCard, KeyRound, ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
+import { Bug, FlaskConical, Languages, Film, Image as ImageIcon, Building2, MessageSquareText, CreditCard, KeyRound, ToggleRight, Apple, Bell, BookOpen, CalendarDays, Check, Flame, HeartPulse, Home, LayoutGrid, LogOut, Moon, PlayCircle, Plus, Search, Settings, ShieldCheck, Sparkles, Trash2, User, Users as UsersIcon, Wallet, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REVIEWERS, Session, api, getSession, signIn, signOut } from '@/lib/api';
 import { FeaturesPage } from './p3/features';
@@ -12,6 +12,7 @@ import { BillingPage, OrgsPage } from './p3/billing';
 import { SmsPatternsPage } from './p3/sms';
 import { OnboardingPage } from './p3/onboarding';
 import { PopupsPage } from './p3/popups';
+import { CrashesPage } from './p3/crashes';
 import { ControlsPage } from './p3/controls';
 import { ChatPhotosPage, DishPhotosPage, WeekPicturesPage, VideosPage } from './p3/media';
 import { ExperimentsPage, LanguagesPage } from './p3/platform';
@@ -24,6 +25,7 @@ const PAGES: Page[] = [
   { key: 'overview', label: ['Overview', 'সারসংক্ষেপ'], icon: Home },
   { key: 'users', label: ['Users', 'ব্যবহারকারী'], icon: User },
   { qa: true, key: 'qa', label: ['QA and verify', 'QA ও যাচাই'], icon: ShieldCheck },
+  { key: 'crashes', label: ['Crash reports', 'ক্র্যাশ রিপোর্ট'], icon: Bug },
   { key: 'features', label: ['Feature control', 'ফিচার নিয়ন্ত্রণ'], icon: ToggleRight },
   { key: 'integrations', label: ['Integrations and keys', 'ইন্টিগ্রেশন ও কী'], icon: KeyRound },
   { key: 'billing', label: ['Payments', 'পেমেন্ট'], icon: CreditCard },
@@ -417,6 +419,7 @@ export default function Admin() {
         {p.key === 'sms' && <SmsPatternsPage toast={toast} />}
         {p.key === 'onboarding' && <OnboardingPage toast={toast} />}
         {p.key === 'popups' && <PopupsPage toast={toast} />}
+        {p.key === 'crashes' && <CrashesPage toast={toast} />}
         {p.key === 'controls' && <ControlsPage me={session.user} toast={toast} />}
         {p.key === 'videos' && <VideosPage toast={toast} />}
         {p.key === 'dish-photos' && <DishPhotosPage toast={toast} />}

@@ -5,6 +5,9 @@ import 'package:adhan_dart/adhan_dart.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../core/p4.dart';
+import 'package:flutter/services.dart';
+
+import '../ui/compass.dart';
 import '../ui/kit.dart';
 import 'faith3.dart';
 import '../ui/more.dart' show ReviewNote, shareCard;
@@ -267,24 +270,69 @@ class ReflectionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Load('/faith/today', (f) => ReflectionBody(f as Map));
 }
 
-class QiblaScreen extends ConsumerWidget {
+class QiblaScreen extends ConsumerStatefulWidget {
   const QiblaScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/faith/today', (f) {
+  ConsumerState<QiblaScreen> createState() => _QiblaState();
+}
+
+/// Live Qibla compass: the dial turns with the phone so N always points to true north and the arrow always points
+/// to the Qibla. Without a compass (web, some tablets) the fixed dial is shown as before.
+class _QiblaState extends ConsumerState<QiblaScreen> {
+  StreamSubscription<Heading>? _sub;
+  Heading? _h;
+  String? _at;
+  bool _aligned = false;
+
+  void _listen(double lat, double lng) {
+    final at = '$lat,$lng';
+    if (_at == at) return;
+    _at = at;
+    _sub?.cancel();
+    _sub = trueHeading(lat, lng).listen((h) {
+      if (!mounted) return;
+      setState(() => _h = h);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Load('/faith/today', (f) {
         final ds = context.ds;
         final cfg = (f['prayer'] as Map?) ?? const {'lat': 23.8103, 'lng': 90.4125, 'city': 'Dhaka'};
-        final deg = Qibla.qibla(Coordinates((cfg['lat'] as num).toDouble(), (cfg['lng'] as num).toDouble()));
+        final lat = (cfg['lat'] as num).toDouble(), lng = (cfg['lng'] as num).toDouble();
+        _listen(lat, lng);
+        final deg = Qibla.qibla(Coordinates(lat, lng));
+        final h = _h;
         final dir = [t('North', 'উত্তর'), t('North-east', 'উত্তর-পূর্ব'), t('East', 'পূর্ব'), t('South-east', 'দক্ষিণ-পূর্ব'), t('South', 'দক্ষিণ'), t('South-west', 'দক্ষিণ-পশ্চিম'), t('West', 'পশ্চিম'), t('North-west', 'উত্তর-পশ্চিম')][((deg + 22.5) % 360) ~/ 45];
+        // Live: the whole dial turns by -heading, so N sits on real north and the arrow on the real Qibla.
+        final dial = h == null ? 0.0 : -h.deg * math.pi / 180;
+        final off = h == null ? null : angleDiff(deg, h.deg);
+        final aligned = off != null && off.abs() <= 4;
+        if (aligned && !_aligned) HapticFeedback.mediumImpact();
+        _aligned = aligned;
+        final turn = off == null ? null : off > 0 ? t('Turn right ${n(off.round())}°', 'ডানে ${n(off.round())}° ঘুরুন') : t('Turn left ${n((-off).round())}°', 'বামে ${n((-off).round())}° ঘুরুন');
         return Screen(back: true, title: t('Qibla direction', 'কিবলার দিক'), children: [
           Center(child: SizedBox.square(dimension: 240, child: Stack(alignment: Alignment.center, children: [
-            Container(decoration: BoxDecoration(color: ds.surface, shape: BoxShape.circle, border: Border.all(color: ds.primarySoft, width: 10))),
+            Container(decoration: BoxDecoration(color: ds.surface, shape: BoxShape.circle, border: Border.all(color: aligned ? ds.accent : ds.primarySoft, width: 10))),
             Container(width: 150, height: 150, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle)),
-            for (final (l, a) in [('N', Alignment.topCenter), ('E', Alignment.centerRight), ('S', Alignment.bottomCenter), ('W', Alignment.centerLeft)]) Align(alignment: a, child: Padding(padding: const EdgeInsets.all(16), child: Tx(l, (ty) => ty.label, color: ds.text2))),
-            Transform.rotate(angle: deg * math.pi / 180, child: SizedBox(width: 28, height: 190, child: Column(children: [CustomPaint(size: const Size(28, 95), painter: _Needle(ds.accent)), const SizedBox(height: 95)]))),
+            Transform.rotate(angle: dial, child: Stack(alignment: Alignment.center, children: [
+              for (final (l, a) in [('N', Alignment.topCenter), ('E', Alignment.centerRight), ('S', Alignment.bottomCenter), ('W', Alignment.centerLeft)]) Align(alignment: a, child: Padding(padding: const EdgeInsets.all(16), child: Transform.rotate(angle: -dial, child: Tx(l, (ty) => ty.label, color: l == 'N' && h != null ? ds.brand : ds.text2)))),
+              Transform.rotate(angle: deg * math.pi / 180, child: SizedBox(width: 28, height: 190, child: Column(children: [CustomPaint(size: const Size(28, 95), painter: _Needle(ds.accent)), const SizedBox(height: 95)]))),
+            ])),
             Container(width: 20, height: 20, decoration: BoxDecoration(color: ds.accent, shape: BoxShape.circle)),
           ]))),
           Big('${n(deg.round())}°', sub: '$dir · ${cfg['city']}'),
-          NoteCard('', t('The arrow shows the Qibla measured from north. Turn so that the top of the dial (N) points north, then face where the arrow points.', 'তীরটি উত্তর দিক থেকে মাপা কিবলার দিক দেখায়। ডায়ালের উপরের দিক (N) উত্তরে রাখুন, তারপর তীরের দিকে মুখ করুন।'), color: ds.infoSoft),
+          if (h != null) Center(child: SoftPill(aligned ? t('You are facing the Qibla', 'আপনি কিবলার দিকে মুখ করে আছেন') : turn!, icon: aligned ? LucideIcons.circleCheck : LucideIcons.navigation, bg: aligned ? ds.accentSoft : ds.muted, fg: aligned ? ds.accentStrong : ds.text2)),
+          if (h?.poor == true) NoteCard('', t('The compass needs calibrating: move the phone in a figure 8 a few times, away from metal and magnets.', 'কম্পাস ঠিক করতে ফোনটি কয়েকবার ৮-এর মতো ঘোরান, ধাতু ও চুম্বক থেকে দূরে রাখুন।'), color: ds.warningSoft),
+          NoteCard('', h != null
+              ? t('Hold the phone flat. The dial turns with you: N always points north and the arrow points to the Qibla. Face the way the arrow points.', 'ফোনটি সমান করে ধরুন। ডায়াল আপনার সাথে ঘোরে: N সবসময় উত্তর দেখায় আর তীর কিবলার দিক দেখায়। তীরের দিকে মুখ করুন।')
+              : t('The arrow shows the Qibla measured from north. Turn so that the top of the dial (N) points north, then face where the arrow points.', 'তীরটি উত্তর দিক থেকে মাপা কিবলার দিক দেখায়। ডায়ালের উপরের দিক (N) উত্তরে রাখুন, তারপর তীরের দিকে মুখ করুন।'), color: ds.infoSoft),
         ]);
       });
 }

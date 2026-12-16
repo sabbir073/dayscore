@@ -3757,3 +3757,48 @@ model WisdomCard {
 
   @@index([situation, status])
 }
+
+/// Crash reporting (owner 2026-12-16): errors from phones, grouped by the same error and place in the code.
+model CrashGroup {
+  id          String       @id @default(cuid())
+  fingerprint String       @unique
+  kind        String
+  message     String
+  topFrame    String       @default("")
+  fatal       Boolean      @default(false)
+  count       Int          @default(0)
+  users       Int          @default(0)
+  firstSeen   DateTime     @default(now())
+  lastSeen    DateTime     @default(now())
+  firstVersion String      @default("")
+  lastVersion String       @default("")
+  /// OPEN, FIXED (comes back to OPEN if it happens again in a newer version), IGNORED
+  status      String       @default("OPEN")
+  note        String?
+  events      CrashEvent[]
+
+  @@index([status, lastSeen])
+}
+
+model CrashEvent {
+  id         String     @id @default(cuid())
+  groupId    String
+  group      CrashGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId     String?
+  appVersion String
+  build      String     @default("")
+  platform   String
+  osVersion  String     @default("")
+  device     String     @default("")
+  locale     String     @default("")
+  route      String     @default("")
+  message    String
+  stack      String
+  /// Last screens and actions before the error, newest last
+  breadcrumbs Json      @default("[]")
+  extra      Json       @default("{}")
+  createdAt  DateTime   @default(now())
+
+  @@index([groupId, createdAt])
+  @@index([createdAt])
+}
