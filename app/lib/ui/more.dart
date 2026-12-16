@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../screens/p4.dart' show shareStudio;
 
+import 'avatar.dart' show avatarSrc;
 import 'kit.dart';
 
 /// Shared pieces for the Phase 2 screens.
@@ -22,8 +24,10 @@ class LinkGrid extends ConsumerWidget {
 
 /// A round letter avatar.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 40, this.ring = false});
+  const Avatar(this.name, {super.key, this.size = 40, this.ring = false, this.url});
   final String name;
+  /// The person's own picture (avatarUrl), when they added one.
+  final Object? url;
   final double size;
   final bool ring;
   @override
@@ -31,6 +35,12 @@ class Avatar extends StatelessWidget {
     final ds = context.ds;
     final i = name.isEmpty ? 0 : name.codeUnitAt(0);
     final (bg, fg) = tone(context, i);
+    final src = avatarSrc(url);
+    if (src != null) {
+      return Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, border: ring ? Border.all(color: ds.accent, width: 2) : null),
+          child: ClipOval(child: CachedNetworkImage(imageUrl: src, width: size, height: size, fit: BoxFit.cover, memCacheWidth: (size * 3).round(),
+              errorWidget: (_, _, _) => Container(color: bg))));
+    }
     return Container(width: size, height: size, alignment: Alignment.center,
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: ring ? Border.all(color: ds.accent, width: 2) : null),
         child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleS.copyWith(fontSize: size * .4), color: fg));

@@ -225,10 +225,10 @@ export class LifeOsController {
     await this.makeBazar(uid, m, Math.max(1, Math.min(20, Number(b.familySize))), Number(b.budget ?? 0));
     return this.bazar(uid, m);
   }
-  @Feature('home.bazarPlanner') @Patch('bazar/items/:id') async bazarItem(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number; qty?: number }) {
+  @Feature('home.bazarPlanner') @Patch('bazar/items/:id') async bazarItem(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number; qty?: number; unit?: string }) {
     const it = await this.db.bazarItem.findFirst({ where: { id, plan: { userId: uid } } });
     if (!it) throw new NotFoundException('Not found');
-    const row = await this.db.bazarItem.update({ where: { id }, data: pick(b, ['done', 'price', 'qty']) });
+    const row = await this.db.bazarItem.update({ where: { id }, data: { ...pick(b, ['done', 'price', 'qty']), ...(typeof b.unit === 'string' && b.unit.trim() ? { unit: b.unit.trim().slice(0, 12) } : {}) } });
     if (b.price && it.stapleId && row.qty > 0) await this.db.priceMemory.upsert({ where: { userId_item: { userId: uid, item: it.stapleId } }, create: { userId: uid, item: it.stapleId, unitPrice: Math.round(b.price / row.qty) }, update: { unitPrice: Math.round(b.price / row.qty) } });
     return row;
   }

@@ -190,7 +190,7 @@ class _CircleState extends ConsumerState<CircleScreen> {
                           child: Tx(n(i + 1), (ty) => ty.caption, color: i == 0 ? Colors.white : ds.text2)),
                       gap12,
                     ],
-                    Avatar(m['name'], size: 40), gap12,
+                    Avatar(m['name'], size: 40, url: m['avatarUrl']), gap12,
                     Expanded(child: Tx(m['me'] == true ? t('$me (you)', '$me (আপনি)') : m['name'], (ty) => ty.titleS, color: m['me'] == true ? ds.brand : ds.text, max: 1)),
                     Tx('${n(m['today'])}%', (ty) => ty.label, color: m['me'] == true ? ds.brand : ds.text),
                   ]),
@@ -232,7 +232,7 @@ class _CircleState extends ConsumerState<CircleScreen> {
               Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(children: [
                 for (final (i, m) in board.indexed) InkWell(onTap: m['me'] == true && !lead ? null : () => _member(context, c, m as Map, blocks, lead), borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
                   if (c['showRanks'] == true) SizedBox(width: 24, child: Tx(n(i + 1), (ty) => ty.label, color: ds.text2)),
-                  Avatar(m['name'], size: 36, ring: m['buddy'] == true), gap8,
+                  Avatar(m['name'], size: 36, ring: m['buddy'] == true, url: m['avatarUrl']), gap8,
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [Flexible(child: Tx(m['me'] == true ? t('You', 'আপনি') : m['name'], (ty) => ty.label, max: 1)), if (m['buddy'] == true) ...[gap4, Tag(t('Buddy', 'বাডি'))], if (m['askedMe'] == true) ...[gap4, Tag(t('Wants to be your buddy', 'আপনার বাডি হতে চায়'), i: 1)], if (m['asked'] == true) ...[gap4, Tag(t('Asked', 'অনুরোধ পাঠানো'), i: 3)], if (m['role'] == 'LEADER') ...[gap4, Tag(t('Leader', 'লিডার'), i: 2)]]),
                     gap4, Wrap(spacing: 4, children: [for (final b in blocks) Icon((m['blocks']?[b['id']] == true) ? LucideIcons.circleCheck : LucideIcons.circle, size: 14, color: (m['blocks']?[b['id']] == true) ? Ds.success : ds.border)]),
@@ -286,7 +286,7 @@ class _CircleState extends ConsumerState<CircleScreen> {
 
   /// Member actions (2.23): nudge, buddy, and for the leader, move or skip this member's block.
   void _member(BuildContext context, Map c, Map m, List blocks, bool lead) => sheet(context, (s) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [Avatar(m['name'], size: 44), gap12, Expanded(child: Tx(m['me'] == true ? t('You', 'আপনি') : m['name'], (ty) => ty.titleM)), Tx('${n(m['today'])}%', (ty) => ty.titleM, color: s.ds.brand)]), gap12,
+        Row(children: [Avatar(m['name'], size: 44, url: m['avatarUrl']), gap12, Expanded(child: Tx(m['me'] == true ? t('You', 'আপনি') : m['name'], (ty) => ty.titleM)), Tx('${n(m['today'])}%', (ty) => ty.titleM, color: s.ds.brand)]), gap12,
         if (m['me'] != true && m['full'] != true) RowTile(t('Send a kind nudge', 'সদয়ভাবে মনে করান'), icon: LucideIcons.handHeart, onTap: () async {
           Navigator.pop(s);
           try { final r = await ref.api.post('$path/nudge', {'userId': m['id']}) as Map; if (context.mounted) toast(context, t('Nudge sent. ${r['left']} left today', 'মনে করানো হয়েছে। আজ আর ${n(r['left'] ?? 0)}টি')); } catch (e) { if (context.mounted) toast(context, e.toString()); }
@@ -557,7 +557,7 @@ class _BoardState extends ConsumerState<LeaderboardScreen> {
           else Box(pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(children: [
             for (final r in rows) Container(decoration: BoxDecoration(color: r['me'] == true ? ds.primarySoft : null, borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), child: Row(children: [
               SizedBox(width: 30, child: r['rank'] <= 3 ? Icon(LucideIcons.medal, size: 20, color: [const Color(0xFFE0A526), const Color(0xFF9AA3AE), const Color(0xFFB87333)][r['rank'] - 1]) : Tx(n(r['rank']), (ty) => ty.label, color: ds.text2)),
-              Avatar(r['name'], size: 34), gap8,
+              Avatar(r['name'], size: 34, url: r['avatarUrl']), gap8,
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(r['me'] == true ? t('You', 'আপনি') : r['name'], (ty) => ty.label), Tx(t('${r['consistency']}% consistent', '${n(r['consistency'])}% নিয়মিত'), (ty) => ty.caption, color: ds.text2)])),
               Tx(n(r['score']), (ty) => ty.titleS, color: ds.brand),
             ])),

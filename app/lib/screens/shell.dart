@@ -24,9 +24,10 @@ class AppShell extends ConsumerWidget {
     final active = tabFor(location);
     // M54 (L.2): admin can rename the tabs in App controls -> Home layout (AppConfig home.layout.tabs).
     final names = (cfg?['home.layout']?['tabs'] ?? const {}) as Map;
-    String tab(String key, String en, String bn) { final v = lx(names[key]); return v.isEmpty ? t(en, bn) : v; }
+    // Owner 2026-12-16: "Companion" was cut off under the icon; the tab is "Chat". An old saved name is read as the new one.
+    String tab(String key, String en, String bn) { final v = lx(names[key]); return v.isEmpty || v == 'Companion' || v == 'সঙ্গী' ? t(en, bn) : v; }
     final items = [
-      (LucideIcons.house, tab('home', 'Home', 'হোম')), (LucideIcons.layers, tab('plan', 'Plan', 'প্ল্যান')), (LucideIcons.messageCircle, tab('companion', 'Companion', 'সঙ্গী')),
+      (LucideIcons.house, tab('home', 'Home', 'হোম')), (LucideIcons.layers, tab('plan', 'Plan', 'প্ল্যান')), (LucideIcons.messageCircle, tab('companion', 'Chat', 'চ্যাট')),
       (LucideIcons.chartNoAxesColumn, tab('report', 'Report', 'রিপোর্ট')), (LucideIcons.user, tab('profile', 'Profile', 'প্রোফাইল')),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 720;

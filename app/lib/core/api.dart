@@ -78,6 +78,9 @@ class Api {
     return Uint8List.fromList(r.data as List<int>);
   }
 
+  /// Sends a file as the raw request body (profile picture and other photos the server resizes).
+  Future<dynamic> postBytes(String path, Uint8List data, String mime) async => _unwrap(await _raw('POST', path, body: data, contentType: mime));
+
   /// A fresh access token, for links the phone opens itself (for example the money CSV download).
   Future<String?> token() async {
     if (_access == null) await refreshNow();
@@ -127,14 +130,15 @@ class Api {
 
   Future<bool> refreshNow() => _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
 
-  Future<Response<dynamic>> _raw(String method, String path, {Object? body, bool auth = true, ResponseType? type}) async {
+  Future<Response<dynamic>> _raw(String method, String path, {Object? body, bool auth = true, ResponseType? type, String? contentType}) async {
     if (_kid != null) {
-      final r = await dio.request(path, data: body, options: Options(method: method, responseType: type, headers: {if (auth) 'authorization': 'Bearer $_kid'}));
+      final r = await dio.request(path, data: body, options: Options(method: method, responseType: type, contentType: contentType, headers: {if (auth) 'authorization': 'Bearer $_kid'}));
       if (r.statusCode == 401 && auth) onKidEnded?.call();
       return r;
     }
     Future<Response<dynamic>> go() => dio.request(path,
-        data: body, options: Options(method: method, responseType: type, headers: {if (auth && _access != null) 'authorization': 'Bearer $_access'}));
+        data: body is Uint8List ? Stream.fromIterable([body]) : body,
+        options: Options(method: method, responseType: type, contentType: contentType, headers: {if (auth && _access != null) 'authorization': 'Bearer $_access', if (body is Uint8List) Headers.contentLengthHeader: body.length}));
     if (auth && _access == null && _refresh != null) await refreshNow();
     var r = await go();
     if (r.statusCode == 401 && auth && await refreshNow()) r = await go();

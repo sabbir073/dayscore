@@ -18,7 +18,7 @@ export const HOME_LAYOUT = {
     { key: 'circles', on: true }, { key: 'companion', on: true }, { key: 'tiles', on: true }, { key: 'survey', on: true }, { key: 'lesson', on: true }, { key: 'story', on: true }, { key: 'wisdom', on: true },
   ],
   tabs: {
-    home: { bn: 'হোম', en: 'Home' }, plan: { bn: 'প্ল্যান', en: 'Plan' }, companion: { bn: 'সঙ্গী', en: 'Companion' },
+    home: { bn: 'হোম', en: 'Home' }, plan: { bn: 'প্ল্যান', en: 'Plan' }, companion: { bn: 'চ্যাট', en: 'Chat' },
     report: { bn: 'রিপোর্ট', en: 'Report' }, profile: { bn: 'প্রোফাইল', en: 'Profile' },
   },
 };

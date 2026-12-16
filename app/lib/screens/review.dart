@@ -103,6 +103,9 @@ class _GoalsState extends ConsumerState<GoalsScreen> {
   int tab = 0;
   static const _icons = [('book', LucideIcons.bookOpen), ('activity', LucideIcons.activity), ('wallet', LucideIcons.coins), ('target', LucideIcons.target), ('moon', LucideIcons.moon), ('heart', LucideIcons.heart)];
 
+  static String _iconLabel(String k) => switch (k) {
+        'book' => t('Study', 'পড়াশোনা'), 'activity' => t('Fitness', 'ফিটনেস'), 'wallet' => t('Money', 'টাকা'),
+        'target' => t('Other', 'অন্যান্য'), 'moon' => t('Faith', 'ধর্ম'), 'heart' => t('Health', 'স্বাস্থ্য'), _ => k };
   IconData _icon(String? k) => _icons.firstWhere((x) => x.$1 == k, orElse: () => ('', ic(k))).$2;
 
   Future<void> _edit(String scope, [Map? g]) async {
@@ -117,8 +120,13 @@ class _GoalsState extends ConsumerState<GoalsScreen> {
               Expanded(child: Field(t('Unit', 'একক'), unit, hint: t('times', 'বার'))),
             ]),
             gap12,
-            Wrap(spacing: 8, children: [for (final x in _icons) GestureDetector(onTap: () => set(() => icon = x.$1), child: Container(width: 44, height: 44,
-                decoration: BoxDecoration(color: icon == x.$1 ? context.ds.primary : context.ds.muted, shape: BoxShape.circle), child: Icon(x.$2, size: 20, color: icon == x.$1 ? Colors.white : context.ds.icon)))]),
+            // Owner 2026-12-16: each picture says what kind of goal it is.
+            Wrap(spacing: 8, runSpacing: 10, children: [for (final x in _icons) GestureDetector(onTap: () => set(() => icon = x.$1), child: SizedBox(width: 64, child: Column(children: [
+              Container(width: 44, height: 44,
+                decoration: BoxDecoration(color: icon == x.$1 ? context.ds.primary : context.ds.muted, shape: BoxShape.circle), child: Icon(x.$2, size: 20, color: icon == x.$1 ? Colors.white : context.ds.icon)),
+              gap4,
+              Tx(_iconLabel(x.$1), (ty) => ty.caption, color: icon == x.$1 ? context.ds.primary : context.ds.text2, align: TextAlign.center, max: 1),
+            ])))]),
             gap16,
             Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
           ]))));

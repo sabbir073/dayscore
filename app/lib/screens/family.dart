@@ -774,6 +774,14 @@ class _FamilyBazarState extends ConsumerState<FamilyBazarScreen> {
         final items = b['items'] as List;
         final runs = [('MONTHLY', t('Monthly', 'মাসিক')), ('WEEKLY', t('Weekly', 'সাপ্তাহিক')), ('DAILY', t('Daily', 'দৈনিক'))];
         final manage = (hub as Map)['me']['can']['manage'] == true;
+        Future<void> editItem(Map i) async {
+          final v = await askFields(context, lx(i['label'] ?? i['name']), [(t('Quantity', 'পরিমাণ'), const TextInputType.numberWithOptions(decimal: true)), (t('Unit (kg, L, pcs)', 'একক (কেজি, লিটার, পিস)'), null), (t('Price for this amount (৳)', 'এই পরিমাণের দাম (৳)'), TextInputType.number)],
+              initial: ['${i['qty'] ?? ''}', '${i['unit'] ?? ''}', '${i['price'] ?? ''}']);
+          if (v == null || !context.mounted) return;
+          final qty = num.tryParse(v[0].replaceAll(',', '.')), price = num.tryParse(v[2]);
+          await attempt(context, () => ref.api.patch('/family/bazar/items/${i['id']}', {if (qty != null && qty > 0) 'qty': qty, if (v[1].isNotEmpty) 'unit': v[1], if (price != null && price >= 0) 'price': price}));
+          ref.reload(['/family/bazar']);
+        }
         return Screen(back: true, title: t('Family bazar', 'পরিবারের বাজার'), sub: t('For ${b['familySize']} people · live with your family', '${n(b['familySize'])} জনের জন্য · পরিবারের সাথে একসাথে'),
             actionIcon: manage ? LucideIcons.users : null, onAction: () async {
               final v = await askText(context, t('How many people eat at home?', 'বাসায় কতজন খান?'), initial: '${b['familySize']}', kb: TextInputType.number);
@@ -783,21 +791,17 @@ class _FamilyBazarState extends ConsumerState<FamilyBazarScreen> {
             }, children: [
           Stats([(taka(b['estimate']), t('Estimate', 'আনুমানিক')), (taka(b['bought']), t('Bought', 'কেনা হয়েছে')), ('${n(items.where((i) => i['done'] == true).length)}/${n(items.length)}', t('Items', 'জিনিস'))], colored: true),
           for (final r in runs) if (items.any((i) => i['run'] == r.$1)) ...[
-            Sec(r.$2),
+            Sec(r.$2, sub: r == runs.first ? t('Tap the pencil to set your own amount and price.', 'নিজের পরিমাণ ও দাম দিতে পেনসিলে চাপুন।') : null),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Column(children: [
               for (final i in items.where((i) => i['run'] == r.$1)) InkWell(
                   onTap: () async { await ref.api.patch('/family/bazar/items/${i['id']}', {'done': i['done'] != true}); ref.reload(['/family/bazar']); },
-                  onLongPress: () async {
-                    final v = await askText(context, t('Price paid (৳)', 'দাম (৳)'), initial: '${i['price'] ?? ''}', kb: TextInputType.number);
-                    if (v == null || num.tryParse(v) == null) return;
-                    await ref.api.patch('/family/bazar/items/${i['id']}', {'price': num.parse(v)});
-                    ref.reload(['/family/bazar']);
-                  },
+                  onLongPress: () => editItem(i),
                   child: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(children: [
                     CheckDot(i['done'] == true, size: 22), gap12,
                     Expanded(child: Tx(lx(i['label'] ?? i['name']), (ty) => ty.bodyM, color: i['done'] == true ? ds.text2 : null)),
                     Tx('${n(i['qty'])} ${i['unit']}', (ty) => ty.caption, color: ds.text2), gap12,
                     SizedBox(width: 72, child: Tx(i['price'] == null ? '' : taka(i['price']), (ty) => ty.label, align: TextAlign.right)),
+                    IconButton(tooltip: t('Change amount and price', 'পরিমাণ ও দাম বদলান'), visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.pencil, size: 16, color: ds.text2), onPressed: () => editItem(i)),
                   ]))),
             ])),
           ],

@@ -83,7 +83,7 @@ class _CommunityState extends ConsumerState<CommunityScreen> {
         ]),
         Material(color: ds.surface, borderRadius: BorderRadius.circular(24), child: InkWell(borderRadius: BorderRadius.circular(24), onTap: () => context.push('/community/new').then((_) => ref.invalidate(getProvider('/feed?tab=${tabs[tab]}&page=0'))),
             child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-              Avatar(me, size: 40), gap12,
+              Avatar(me, size: 40, url: ref.watch(authProvider).user?['avatarUrl']), gap12,
               Expanded(child: Tx(t('What did you get done today?', 'আজ কী অর্জন করলেন?'), (ty) => ty.bodyM, color: ds.text2)),
               Icon(LucideIcons.image, color: ds.brand),
             ])))),
@@ -115,7 +115,7 @@ class PostCard extends ConsumerWidget {
     final photo = p['photo'] == true ? ref.watch(_postPhoto(p['id'])).value : null;
     return Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(24)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Avatar(a['name'] ?? '', size: 40), gap12,
+        Avatar(a['name'] ?? '', size: 40, url: a['avatarUrl']), gap12,
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(a['name'] ?? '', (ty) => ty.titleS),
           Tx([ago(p['createdAt']), if (circle != null) circle['name'], if (p['waiting'] == true) t('waiting for a check', 'যাচাইয়ের অপেক্ষায়')].join(' · '), (ty) => ty.caption, color: ds.text2),
@@ -179,7 +179,7 @@ class _CommentsState extends ConsumerState<_Comments> {
         final list = (rows as List).cast<Map>();
         if (list.isEmpty) return Padding(padding: const EdgeInsets.all(16), child: Tx(t('Be the first to cheer.', 'প্রথম উৎসাহটা আপনিই দিন।'), (ty) => ty.bodyM, color: context.ds.text2));
         return ListView(shrinkWrap: true, children: [
-          for (final x in list) RowTile(x['author']['name'], lead: Avatar(x['author']['name'], size: 34), sub: x['body']),
+          for (final x in list) RowTile(x['author']['name'], lead: Avatar(x['author']['name'], size: 34, url: x['author']['avatarUrl']), sub: x['body']),
         ]);
       })),
       gap8,
@@ -233,7 +233,7 @@ class _NewPostState extends ConsumerState<NewPostScreen> {
       ]))),
       Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
         Row(children: [
-          Avatar(me, size: 40), gap12,
+          Avatar(me, size: 40, url: ref.watch(authProvider).user?['avatarUrl']), gap12,
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(me, (ty) => ty.titleS),
             GestureDetector(onTap: () async {
@@ -351,7 +351,7 @@ class _FriendsState extends ConsumerState<FriendsScreen> {
           if (incoming.isNotEmpty) Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(24)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(t('Friend requests (${incoming.length})', 'বন্ধুত্বের অনুরোধ (${n(incoming.length)})'), (ty) => ty.titleS, color: ds.brand),
             gap8,
-            for (final x in incoming) RowTile(x['name'], lead: Avatar(x['name']), sub: t('Wants to be friends', 'বন্ধু হতে চায়'), trail: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final x in incoming) RowTile(x['name'], lead: Avatar(x['name'], url: x['avatarUrl']), sub: t('Wants to be friends', 'বন্ধু হতে চায়'), trail: Row(mainAxisSize: MainAxisSize.min, children: [
               Material(color: ds.primary, shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(), onTap: () async { await attempt(context, () => ref.api.post('/friends/${x['id']}/accept')); reload(); },
                   child: const SizedBox.square(dimension: 36, child: Icon(LucideIcons.check, size: 18, color: Colors.white)))),
               gap8,
@@ -364,7 +364,7 @@ class _FriendsState extends ConsumerState<FriendsScreen> {
             for (final x in friends) InkWell(onTap: () => context.push('/chat/${x['id']}'), onLongPress: () async {
               if (await confirm(context, t('Remove friend?', 'বন্ধু সরাবেন?'), t('You can add them again with their code.', 'কোড দিয়ে আবার যোগ করা যাবে।'), t('Remove', 'সরান'), danger: true)) { await ref.api.delete('/friends/${x['id']}'); reload(); }
             }, child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [
-              Avatar(x['name'], size: 44, ring: x['buddy'] == true), gap12,
+              Avatar(x['name'], size: 44, ring: x['buddy'] == true, url: x['avatarUrl']), gap12,
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Tx(x['name'], (ty) => ty.titleS),
                 Row(children: [const Icon(LucideIcons.flame, size: 14, color: _orange), gap4, Tx(t('${x['streak']}-day streak', '${n(x['streak'])} দিনের ধারা'), (ty) => ty.caption, color: ds.text2)]),

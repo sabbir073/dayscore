@@ -850,7 +850,7 @@ export class FamilyController {
     return this.bazar(uid);
   }
   /** Any adult ticks items live in bazar mode; the app polls every few seconds while the list is open. */
-  @Feature('family.bazar') @Patch('bazar/items/:id') async tick(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number }) {
+  @Feature('family.bazar') @Patch('bazar/items/:id') async tick(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number; qty?: number; unit?: string }) {
     const c = await this.ctx(uid);
     this.must(isAdult(c.me));
     const it = await this.db.bazarItem.findFirst({ where: { id, plan: { userId: this.famKey(c.fam.id) } } });
@@ -858,6 +858,8 @@ export class FamilyController {
     const data: any = {};
     if (typeof b.done === 'boolean') data.done = b.done;
     if (b.price != null) data.price = Math.max(0, Math.round(Number(b.price)));
+    if (b.qty != null && Number(b.qty) > 0) data.qty = Math.round(Number(b.qty) * 100) / 100;
+    if (typeof b.unit === 'string' && b.unit.trim()) data.unit = b.unit.trim().slice(0, 12);
     return this.db.bazarItem.update({ where: { id }, data });
   }
   @Feature('family.bazar') @Post('bazar/items') async addItem(@Uid() uid: string, @Body() b: { name: string; qty?: number; unit?: string; price?: number }) {

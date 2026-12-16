@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../ui/avatar.dart';
 import '../ui/kit.dart';
 import 'p4.dart' show showMyQr;
 import 'finance.dart' show askText;
@@ -54,8 +55,7 @@ class MeScreen extends ConsumerWidget {
     return Screen(title: t('Profile', 'প্রোফাইল'), actionIcon: LucideIcons.slidersHorizontal, onAction: () => context.push('/settings'),
         onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
       Box(onTap: () => context.push('/profile/edit'), child: Row(children: [
-        Container(width: 64, height: 64, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle),
-            child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleL, color: ds.brand)), gap16,
+        GestureDetector(onTap: () => changeAvatar(context, ref), child: ProfilePic(url: a.user?['avatarUrl'], name: name, edit: true)), gap16,
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(name, (ty) => ty.titleM, max: 1),
           Tx([if (city.isNotEmpty) city, if (daysWith != null) t('$daysWith days in', '${n(daysWith)} দিন ধরে')].join(' · '), (ty) => ty.bodyS, color: ds.text2, max: 1),
@@ -259,7 +259,9 @@ class _EditProfileState extends ConsumerState<EditProfileScreen> {
       if (ok) { ref.reload(['/home']); context.pop(); }
     }
     return Screen(back: true, title: t('Edit profile', 'প্রোফাইল সম্পাদনা'), action: t('Save', 'সেভ'), onAction: save, bottom: [Btn(t('Save changes', 'পরিবর্তন সেভ করুন'), busy: busy, onTap: save)], children: [
-      Center(child: Container(width: 88, height: 88, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(name.text.trim().isEmpty ? '?' : name.text.trim().characters.first.toUpperCase(), (ty) => ty.display, color: ds.brand))),
+      Center(child: GestureDetector(onTap: () async { if (await changeAvatar(context, ref)) setState(() {}); },
+          child: ProfilePic(url: ref.watch(authProvider).user?['avatarUrl'], name: name.text, size: 96, edit: true))),
+      Center(child: TextButton(onPressed: () async { if (await changeAvatar(context, ref)) setState(() {}); }, child: Tx(t('Change picture', 'ছবি বদলান'), (ty) => ty.label, color: ds.brand))),
       Field(t('Name', 'নাম'), name, onChanged: (_) => setState(() {})),
       Field(t('Nickname', 'ডাকনাম'), nick, hint: t('What friends call you', 'বন্ধুরা যে নামে ডাকে')),
       Field(t('Phone', 'ফোন'), phone, kb: TextInputType.phone, hint: '+880 1712 345 456'),

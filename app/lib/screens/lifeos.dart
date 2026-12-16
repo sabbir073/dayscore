@@ -242,6 +242,15 @@ class BazarScreen extends ConsumerWidget {
         final items = b['items'] as List;
         final runs = [('MONTHLY', t('Monthly', 'মাসিক')), ('WEEKLY', t('Weekly', 'সাপ্তাহিক')), ('DAILY', t('Daily', 'দৈনিক'))];
         void reload() => ref.reload(['/bazar']);
+        // Owner 2026-12-16: prices and amounts differ from home to home, so each person sets their own.
+        Future<void> editItem(Map i) async {
+          final v = await askFields(context, i['name'], [(t('Quantity', 'পরিমাণ'), const TextInputType.numberWithOptions(decimal: true)), (t('Unit (kg, L, pcs)', 'একক (কেজি, লিটার, পিস)'), null), (t('Price for this amount (৳)', 'এই পরিমাণের দাম (৳)'), TextInputType.number)],
+              initial: ['${i['qty'] ?? ''}', '${i['unit'] ?? ''}', '${i['price'] ?? ''}']);
+          if (v == null) return;
+          final qty = num.tryParse(v[0].replaceAll(',', '.')), price = num.tryParse(v[2]);
+          await attempt(context, () => ref.api.patch('/bazar/items/${i['id']}', {if (qty != null && qty > 0) 'qty': qty, if (v[1].isNotEmpty) 'unit': v[1], if (price != null && price >= 0) 'price': price}));
+          reload();
+        }
         return Screen(back: true, title: t('Monthly bazar', 'মাসের বাজার'), sub: t('For ${b['familySize']} people · this month', '${n(b['familySize'])} জনের জন্য · এই মাস'), actionIcon: LucideIcons.users, onAction: () async {
           final v = await askText(context, t('How many people at home?', 'বাসায় কতজন?'), initial: '${b['familySize']}', kb: TextInputType.number);
           if (v == null || int.tryParse(v) == null) return;
@@ -253,21 +262,17 @@ class BazarScreen extends ConsumerWidget {
             Sec(r.$2, action: t('To shopping list', 'কেনাকাটার তালিকায়'), onAction: () async { final x = await ref.api.post('/bazar/to-shopping', {'run': r.$1}); if (context.mounted) toast(context, t('${(x as Map)['added'] ?? ''} items added', '${n(x['added'] ?? '')}টি যোগ হয়েছে')); }),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Column(children: [
               for (final i in items.where((i) => i['run'] == r.$1)) InkWell(onTap: () async { await ref.api.patch('/bazar/items/${i['id']}', {'done': i['done'] != true}); reload(); },
-                  onLongPress: () async {
-                    final v = await askText(context, t('Price paid (৳)', 'দাম (৳)'), initial: '${i['price'] ?? ''}', kb: TextInputType.number);
-                    if (v == null || num.tryParse(v) == null) return;
-                    await ref.api.patch('/bazar/items/${i['id']}', {'price': num.parse(v)});
-                    reload();
-                  },
+                  onLongPress: () => editItem(i),
                   child: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(children: [
                     CheckDot(i['done'] == true, size: 22), gap12,
                     Expanded(child: Tx(i['name'], (ty) => ty.bodyM, color: i['done'] == true ? ds.text2 : null)),
                     Tx('${n(i['qty'])} ${i['unit']}', (ty) => ty.caption, color: ds.text2), gap12,
                     SizedBox(width: 72, child: Tx(i['price'] == null ? '' : taka(i['price']), (ty) => ty.label, align: TextAlign.right)),
+                    IconButton(tooltip: t('Change amount and price', 'পরিমাণ ও দাম বদলান'), visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.pencil, size: 16, color: ds.text2), onPressed: () => editItem(i)),
                   ]))),
             ])),
           ],
-          Tx(t('Tap to tick. Press and hold to change the price; we remember it for next month.', 'টিক দিতে চাপুন। দাম বদলাতে চেপে ধরুন; পরের মাসে মনে রাখব।'), (ty) => ty.caption, color: ds.text2),
+          Tx(t('Tap to tick. Tap the pencil to change the amount or price; we remember your price for next month.', 'টিক দিতে চাপুন। পরিমাণ বা দাম বদলাতে পেনসিলে চাপুন; আপনার দাম পরের মাসের জন্য মনে রাখা হবে।'), (ty) => ty.caption, color: ds.text2),
         ], bottom: [Btn(t('Add item', 'জিনিস যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () async {
           final v = await askFields(context, t('Add to bazar', 'বাজারে যোগ'), [(t('Name', 'নাম'), null), (t('Quantity', 'পরিমাণ'), TextInputType.number), (t('Unit (kg, L, pcs)', 'একক (কেজি, লিটার, পিস)'), null)]);
           if (v == null || v[0].isEmpty) return;

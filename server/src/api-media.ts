@@ -479,3 +479,58 @@ export class WeekPicturesAdminController {
     return { ok: true };
   }
 }
+
+// ---- Profile pictures (owner 2026-12-16: people add their own photo) ------------------------------------------------------
+
+const AVATAR_FILE = /^[a-z0-9]{8,40}-[a-z0-9]{4,12}\.webp$/;
+const avatarDir = () => join(UPLOAD_DIR, 'avatars');
+
+@FeatureExempt('public media')
+@Controller('media/a')
+export class AvatarFilesController {
+  @Public() @Get(':file') file(@Param('file') file: string, @Res() res: Response) {
+    const path = join(avatarDir(), file);
+    if (!AVATAR_FILE.test(file) || !existsSync(path)) throw new NotFoundException('No such picture');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path);
+  }
+}
+
+@FeatureExempt('own profile')
+@Controller('me/avatar')
+export class AvatarController {
+  constructor(private db: Db) {}
+
+  /** Raw image body (JPEG, PNG or WebP, up to 12 MB). Saved as a 320 px square WebP; the old picture is removed. */
+  @Post() async upload(@Uid() uid: string, @Req() req: Request) {
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the picture as the request body (JPEG, PNG or WebP)');
+    let out: Buffer;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      out = await require('sharp')(body, { failOn: 'error' }).rotate().resize(320, 320, { fit: 'cover', position: 'attention' }).webp({ quality: 80 }).toBuffer();
+    } catch { throw new BadRequestException('This file is not a picture we can read. Use JPEG, PNG or WebP.'); }
+    const file = `${uid.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Date.now().toString(36)}.webp`;
+    if (!AVATAR_FILE.test(file)) throw new BadRequestException('Cannot save this picture');
+    mkdirSync(avatarDir(), { recursive: true });
+    writeFileSync(join(avatarDir(), file), out);
+    await this.dropOld(uid);
+    const avatarUrl = `/media/a/${file}`;
+    await this.db.user.update({ where: { id: uid }, data: { avatarUrl } });
+    return { avatarUrl, bytes: out.length };
+  }
+
+  @Delete() async remove(@Uid() uid: string) {
+    await this.dropOld(uid);
+    await this.db.user.update({ where: { id: uid }, data: { avatarUrl: null } });
+    return { avatarUrl: null };
+  }
+
+  private async dropOld(uid: string) {
+    const u = await this.db.user.findUnique({ where: { id: uid }, select: { avatarUrl: true } });
+    const old = u?.avatarUrl?.startsWith('/media/a/') ? u.avatarUrl.slice('/media/a/'.length) : null;
+    if (old && AVATAR_FILE.test(old)) rmSync(join(avatarDir(), old), { force: true });
+  }
+}
