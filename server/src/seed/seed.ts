@@ -1,10 +1,18 @@
 import { Features } from '../features';
 import { phase3Accounts, phase3Billing, phase3BillingDemo, phase3Content, phase3Cycle, phase3Family, phase3FamilyDemo, phase3Kids, phase3KidsDemo, phase3Meds, phase3MedsDemo, phase3Faith, phase3FaithDemo, phase3Locales, phase3Parent, phase3ParentDemo, phase3Progression } from './seed-p3';
 import { phase3Quran, phase3Tafsir } from './seed-quran';
+import { phase4Content } from './seed-p4';
+import { redesignDemo } from './seed-redesign';
+import { seedOnboarding } from './seed-onboarding';
+import { seedHealth } from './seed-health';
+import { seedMeds } from './seed-meds';
+import { seedPregnancy } from './seed-pregnancy';
+import { seedReadingPlans, seedStories } from './seed-stories';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { addDays, dow, l, toDate, todayStr } from '../common';
 import { DayService } from '../days';
+import { rebuildPlan } from '../anchors';
 import { DATABASE_URL } from '../db';
 import { PrismaClient } from '../generated/prisma/client';
 import * as c from './content';
@@ -35,12 +43,18 @@ async function content() {
   await upsertAll('dailyLesson', 'id', c.lessons);
   await upsertAll('surveyQuestion', 'id', c.survey);
   await upsertAll('finCategory', 'id', c.finCategories);
+  // H.6 defaults are create-only so an admin's later edits stay.
+  for (const row of [...c.finSubCategories, ...c.bazarCategories]) if (!(await db.finCategory.findUnique({ where: { id: row.id } }))) await db.finCategory.create({ data: row as any });
   await upsertAll('featureFlag', 'key', c.flags);
   // Plans are create-only since M33: prices, trials and store ids are edited by the finance admin.
   for (const row of c.plans) if (!(await any.planDef.findUnique({ where: { code: row.code } }))) await any.planDef.create({ data: row });
   await upsertAll('helpResource', 'id', c.help);
   await upsertAll('achievement', 'code', c.achievements);
   for (const [key, value] of Object.entries(c.config)) await db.appConfig.upsert({ where: { key }, create: { key, value: value as any }, update: {} });
+  // The first "coming soon" text named parts that are built now (community, tours, family, health); replace it only if unchanged.
+  const texts = await db.appConfig.findUnique({ where: { key: 'texts' } });
+  const soon = (texts?.value as any)?.['comingSoon.body'];
+  if (typeof soon?.en === 'string' && soon.en.includes('Community, groups, tours')) await db.appConfig.update({ where: { key: 'texts' }, data: { value: { ...(texts!.value as any), 'comingSoon.body': (c.config.texts as any)['comingSoon.body'] } } });
   const year = Number(todayStr().slice(0, 4));
   await upsertAll('importantDate', 'id', [
     { id: 'date_victory', title: l('Victory Day', 'বিজয় দিবস'), date: toDate(`${year}-12-16`), kind: 'HOLIDAY' },
@@ -97,7 +111,7 @@ async function demoData(userId: string) {
   await db.budget.create({ data: { userId, month, income: '35000', lines: [['cat_rent', 12000], ['cat_food', 9000], ['cat_transport', 3000], ['cat_education', 2500], ['cat_family', 2000], ['cat_savings', 5000]].map(([categoryId, amount]) => ({ categoryId, amount })) } });
   await db.bill.createMany({ data: [{ userId, title: 'Electricity', amount: '1450', dueDay: 10 }, { userId, title: 'Internet', amount: '800', dueDay: 5, paidMonth: month }, { userId, title: 'Mobile recharge', amount: '399', dueDay: 20 }] });
   await db.savingsGoal.createMany({ data: [{ userId, title: 'Emergency fund', target: '50000', saved: '18500' }, { userId, title: 'New laptop', target: '65000', saved: '21000' }] });
-  await db.shoppingItem.createMany({ data: [['Potato', '2 kg', 'Vegetables', '60', true], ['Onion', '1 kg', 'Vegetables', '90', true], ['Spinach', '2 bunches', 'Vegetables', null, false], ['Rui fish', '1 kg', 'Fish and meat', '380', true], ['Chicken', '1 kg', 'Fish and meat', null, false], ['Rice', '5 kg', 'Groceries', '350', true], ['Lentils', '1 kg', 'Groceries', null, false]].map(([title, qty, group, price, done]) => ({ userId, title: title as string, qty: qty as string, group: group as string, price: price as string | null, done: done as boolean })) });
+  await db.shoppingItem.createMany({ data: [['Potato', '2 kg', 'bz_veg', '60', true], ['Onion', '1 kg', 'bz_veg', '90', true], ['Spinach', '2 bunches', 'bz_veg', null, false], ['Rui fish', '1 kg', 'bz_fish', '380', true], ['Chicken', '1 kg', 'bz_fish', null, false], ['Rice', '5 kg', 'bz_rice', '350', true], ['Lentils', '1 kg', 'bz_rice', null, false]].map(([title, qty, group, price, done]) => ({ userId, title: title as string, qty: qty as string, group: group as string, price: price as string | null, done: done as boolean })) });
   await db.note.createMany({ data: [{ userId, title: 'Ideas for Friday', body: 'Visit grandparents. Buy fruit on the way.' }, { userId, title: 'Exam plan', body: 'Math: chapters 4 to 6. English: essay practice. Physics: revise formulas.' }, { userId, title: 'Books to read', body: 'Atomic Habits. Himu series.' }] });
   await db.todo.createMany({ data: [{ userId, title: 'Pay electricity bill', dueDate: toDate(addDays(today, 2)) }, { userId, title: 'Submit assignment', dueDate: toDate(addDays(today, 1)), countsToScore: true }, { userId, title: 'Call the tailor', done: true }] });
   await db.goal.createMany({ data: [{ userId, scope: 'MONTH', title: 'Walk on 20 days', icon: 'footprints', target: 20, progress: 14, unit: 'days' }, { userId, scope: 'MONTH', title: 'Finish 2 books', icon: 'book', target: 2, progress: 1, unit: 'books' }, { userId, scope: 'MONTH', title: 'Save ৳ 5,000', icon: 'wallet', target: 5000, progress: 3200, unit: '৳' }, { userId, scope: 'YEAR', title: 'Learn basic spoken English', icon: 'sparkles', target: 12, progress: 4, unit: 'months' }] });
@@ -121,6 +135,13 @@ async function main() {
   await phase2Content(db);
   await phase3Content(db);
   await phase3Progression(db);
+  await phase4Content(db);
+  await seedOnboarding(db);
+  await seedHealth(db);
+  await seedMeds(db as any);
+  await seedPregnancy(db as any);
+  await seedStories(db as any);
+  await seedReadingPlans(db as any);
   await phase3Quran(db);
   await phase3Tafsir(db);
   await phase3Cycle(db);
@@ -147,6 +168,9 @@ async function main() {
   await phase3BillingDemo(db, demo.user.id);
   await phase3MedsDemo(db, demo.user.id);
   await phase3FaithDemo(db, demo.user.id);
+  await redesignDemo(db, demo.user.id);
+  // Demo tasks made before anchors existed: give them their anchors once, so prayers show at the real time (K.2).
+  if (await db.userTask.count({ where: { userId: demo.user.id, anchor: null } })) await rebuildPlan(db, demo.user.id);
   for (const u of await db.user.findMany({ where: { inviteCode: null }, select: { id: true } })) await db.user.update({ where: { id: u.id }, data: { inviteCode: inviteCode() } }).catch(() => undefined);
   console.log(`Seed finished. Content upserted; demo user ${demo.fresh ? 'created with history' : 'already present'}.`);
 }

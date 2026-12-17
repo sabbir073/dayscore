@@ -30,11 +30,18 @@ export const INTEGRATIONS: IntegrationDef[] = [
     help: 'Only a licensed source. Interaction warnings stay off until this is filled. DayScore POSTs {drugs: [names]} to the API URL with "Authorization: Bearer <key>" and expects {interactions: [{drugs: [a, b], severity, description}]}; ask the provider for that adapter.',
     fields: [{ key: 'provider', en: 'Provider name', bn: 'প্রোভাইডার' }, { key: 'licence', en: 'Licence / contract ref', bn: 'লাইসেন্স' }, { key: 'apiUrl', en: 'API URL', bn: 'API URL' }, { key: 'apiKey', en: 'API key', bn: 'API কী', secret: true }] },
   { id: 'push', en: 'Push notifications (FCM)', bn: 'পুশ নোটিফিকেশন (FCM)', group: 'MESSAGING', features: [], required: ['serviceAccountJson'],
-    help: 'Firebase service-account JSON for sending pushes.',
-    fields: [{ key: 'projectId', en: 'Firebase project id', bn: 'ফায়ারবেস প্রজেক্ট' }, { key: 'serviceAccountJson', en: 'Service account JSON', bn: 'সার্ভিস অ্যাকাউন্ট JSON', secret: true, textarea: true }] },
+    help: 'Firebase project for push. Service-account JSON: Firebase console → Project settings → Service accounts → Generate new private key. App id, Web API key and Sender id: Project settings → General (add an Android app with package app.dayscore) and Cloud Messaging. The app starts Firebase only after all of these are saved; no rebuild is needed.',
+    fields: [{ key: 'projectId', en: 'Firebase project id', bn: 'ফায়ারবেস প্রজেক্ট' }, { key: 'androidAppId', en: 'Android app id (1:…:android:…)', bn: 'অ্যান্ড্রয়েড অ্যাপ আইডি' }, { key: 'iosAppId', en: 'iOS app id (optional)', bn: 'iOS অ্যাপ আইডি (ঐচ্ছিক)' },
+      { key: 'apiKey', en: 'Web API key', bn: 'ওয়েব API কী' }, { key: 'senderId', en: 'Sender id (project number)', bn: 'সেন্ডার আইডি' }, { key: 'serviceAccountJson', en: 'Service account JSON', bn: 'সার্ভিস অ্যাকাউন্ট JSON', secret: true, textarea: true }] },
   { id: 'sms', en: 'SMS (OTP)', bn: 'এসএমএস (ওটিপি)', group: 'MESSAGING', features: ['core.auth.phoneOtp'], required: ['apiUrl', 'apiKey'],
     help: 'Bangladeshi SMS gateway for phone sign-in codes.',
     fields: [{ key: 'provider', en: 'Provider', bn: 'প্রোভাইডার' }, { key: 'apiUrl', en: 'API URL', bn: 'API URL' }, { key: 'apiKey', en: 'API key', bn: 'API কী', secret: true }, { key: 'senderId', en: 'Sender id', bn: 'সেন্ডার আইডি' }] },
+  { id: 'email', en: 'Email sending', bn: 'ইমেইল পাঠানো', group: 'MESSAGING', features: ['core.auth.emailVerify'], required: ['apiKey', 'from'],
+    help: 'Sends email verification and password reset codes. Provider: resend, sendgrid or brevo (an API key from that service, and a sender address on a domain verified there).',
+    fields: [{ key: 'provider', en: 'Provider (resend, sendgrid or brevo)', bn: 'প্রোভাইডার (resend, sendgrid বা brevo)', hint: 'resend' }, { key: 'apiKey', en: 'API key', bn: 'API কী', secret: true }, { key: 'from', en: 'Sender address', bn: 'প্রেরকের ঠিকানা', hint: 'DayScore <no-reply@dayscore.app>' }] },
+  { id: 'google', en: 'Google sign-in', bn: 'Google সাইন-ইন', group: 'AUTH', features: ['core.auth.google'], required: ['webClientId'],
+    help: 'OAuth client ids from Google Cloud Console (APIs & Services > Credentials). The Web client id is required; also make an Android client with the app id app.dayscore and the SHA-1 of the release key, and an iOS client for iPhone.',
+    fields: [{ key: 'webClientId', en: 'Web client id', bn: 'ওয়েব ক্লায়েন্ট আইডি', hint: '1234-abc.apps.googleusercontent.com' }, { key: 'androidClientId', en: 'Android client id', bn: 'অ্যান্ড্রয়েড ক্লায়েন্ট আইডি' }, { key: 'iosClientId', en: 'iOS client id', bn: 'আইওএস ক্লায়েন্ট আইডি' }] },
 ];
 
 const KEY = createHash('sha256').update(process.env.SECRETS_KEY ?? process.env.JWT_SECRET ?? 'dayscore-dev-secrets').digest();
@@ -57,7 +64,7 @@ export const mask = (v: string) => (v ? `••••${v.slice(-4)}` : '');
 /** Features that only work once their integration is set up: until then they resolve OFF whatever their switch says. */
 export const GATED: Record<string, string> = {
   'monetization.gateways.bkash': 'bkash', 'monetization.gateways.nagad': 'nagad', 'monetization.gateways.sslcommerz': 'sslcommerz',
-  'monetization.playBilling': 'googlePlay', 'monetization.appStore': 'appStore', 'health.interactions': 'drugData', 'food.photo': 'ai', 'core.auth.phoneOtp': 'sms',
+  'monetization.playBilling': 'googlePlay', 'monetization.appStore': 'appStore', 'health.interactions': 'drugData', 'food.photo': 'ai', 'core.auth.phoneOtp': 'sms', 'core.auth.emailVerify': 'email', 'core.auth.google': 'google',
 };
 export function integrationReady(id: string, row: { config: unknown; secretEnc: string | null; enabled: boolean } | undefined | null) {
   const def = INTEGRATIONS.find((d) => d.id === id);

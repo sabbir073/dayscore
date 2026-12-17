@@ -10,6 +10,7 @@ import '../core/api.dart';
 import '../core/i18n.dart';
 import '../core/state.dart';
 import '../core/theme.dart';
+import 'ds.dart';
 
 export 'package:flutter_riverpod/flutter_riverpod.dart';
 export 'package:go_router/go_router.dart';
@@ -21,6 +22,8 @@ export '../core/features.dart';
 export '../core/i18n.dart';
 export '../core/state.dart';
 export '../core/theme.dart';
+export 'ds.dart';
+export 'faith_art.dart';
 
 // ---- Icons ---------------------------------------------------------------------------------------------------------
 
@@ -39,9 +42,10 @@ IconData ic(String? name) => switch (name) {
       'grid' => LucideIcons.layoutGrid, 'banknote' || 'income' => LucideIcons.banknote, 'zap' => LucideIcons.zap, 'tractor' => LucideIcons.tractor,
       'car' => LucideIcons.car, 'store' => LucideIcons.store, 'laptop' => LucideIcons.laptop, 'school' => LucideIcons.school,
       'heart-pulse' => LucideIcons.heartPulse, 'shopping-bag' => LucideIcons.shoppingBag, 'circle' => LucideIcons.circle, 'piggy-bank' => LucideIcons.piggyBank,
-      'graduation-cap' => LucideIcons.graduationCap, 'sprout' => LucideIcons.sprout, 'sunrise' => LucideIcons.sunrise,
+      'graduation-cap' => LucideIcons.graduationCap, 'sprout' => LucideIcons.sprout, 'sunrise' => LucideIcons.sunrise, 'flag' => LucideIcons.flag, 'flower' => LucideIcons.flower, 'flower-2' => LucideIcons.flower2,
       'shopping-basket' => LucideIcons.shoppingBasket, 'moon-star' => LucideIcons.moonStar, 'wrench' => LucideIcons.wrench, 'circle-dot' => LucideIcons.circleDot,
       'trash-2' => LucideIcons.trash2, 'shirt' => LucideIcons.shirt, 'pill' => LucideIcons.pill, 'landmark' => LucideIcons.landmark, 'bike' => LucideIcons.bike,
+      'droplets' => LucideIcons.droplets, 'eye' => LucideIcons.eye, 'list-checks' => LucideIcons.listChecks, 'phone-off' => LucideIcons.phoneOff, 'brain' => LucideIcons.brain, 'book-open' => LucideIcons.bookOpen, 'activity' => LucideIcons.activity, 'wind' => LucideIcons.wind, 'calendar-heart' => LucideIcons.calendarHeart, 'cup-soda' => LucideIcons.cupSoda, 'smartphone' => LucideIcons.smartphone, 'soup' => LucideIcons.soup, 'thermometer' => LucideIcons.thermometer, 'timer' => LucideIcons.timer,
       _ => LucideIcons.sparkles,
     };
 
@@ -128,26 +132,27 @@ class Tx extends StatelessWidget {
 }
 
 class Box extends StatelessWidget {
-  const Box({super.key, required this.child, this.color, this.pad = const EdgeInsets.all(16), this.radius = 20, this.shadow = true, this.border, this.onTap});
+  const Box({super.key, required this.child, this.color, this.pad = const EdgeInsets.all(16), this.radius = 20, this.shadow = false, this.border, this.onTap, this.onLongPress});
   final Widget child;
   final Color? color, border;
   final EdgeInsets pad;
   final double radius;
+  /// Figma cards are flat on bg/page; only hero cards (ScoreCard) carry the soft shadow.
   final bool shadow;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
-    final plain = color == null;
     final r = BorderRadius.circular(radius);
     return DecoratedBox(
-      decoration: BoxDecoration(color: color ?? ds.surface, borderRadius: r, boxShadow: plain && shadow ? ds.cardShadow : null,
+      decoration: BoxDecoration(color: color ?? ds.surface, borderRadius: r, boxShadow: shadow ? ds.cardShadow : null,
           border: border != null ? Border.all(color: border!, width: 1.5) : null),
-      child: Material(type: MaterialType.transparency, child: InkWell(borderRadius: r, onTap: onTap, child: Padding(padding: pad, child: child))),
+      child: Material(type: MaterialType.transparency, child: InkWell(borderRadius: r, onTap: onTap, onLongPress: onLongPress, child: Padding(padding: pad, child: child))),
     );
   }
 }
 
+/// Icon in a soft round badge (Figma ListRow / SelectCard badge).
 class IconBadge extends StatelessWidget {
   const IconBadge(this.icon, {super.key, this.size = 40, this.bg, this.fg});
   final IconData icon;
@@ -155,17 +160,24 @@ class IconBadge extends StatelessWidget {
   final Color? bg, fg;
   @override
   Widget build(BuildContext context) => Container(width: size, height: size, alignment: Alignment.center,
-      decoration: BoxDecoration(color: bg ?? context.ds.primarySoft, borderRadius: BorderRadius.circular(size * .32)),
+      decoration: BoxDecoration(color: bg ?? context.ds.primarySoft, shape: BoxShape.circle),
       child: Icon(icon, size: size / 2, color: fg ?? context.ds.brand));
 }
 
-/// Soft colour pairs used for variety on cards and badges.
+/// Soft colour pairs used for variety on cards and badges, all from the Figma tokens.
 (Color, Color) tone(BuildContext c, int i) {
   final ds = c.ds;
-  return switch (i % 4) { 0 => (ds.primarySoft, ds.brand), 1 => (ds.successSoft, ds.textSuccess), 2 => (ds.warningSoft, ds.dark ? Ds.warning : const Color(0xFFA9791A)), _ => (ds.infoSoft, Ds.info) };
+  return switch (i % 4) {
+    0 => (ds.primarySoft, ds.brand),
+    1 => (ds.successSoft, ds.textSuccess),
+    2 => (ds.accentSoft, ds.accentStrong),
+    _ => (ds.muted, ds.text),
+  };
 }
 
-enum BtnKind { primary, secondary, soft, text, danger }
+/// Figma Button: primary = black pill (bg/inverse), secondary = soft brand fill, ghost = outline, onBrand = white.
+/// `secondary` keeps its old meaning (outline) so existing screens map to Figma Ghost.
+enum BtnKind { primary, secondary, soft, text, danger, onBrand }
 
 class Btn extends StatelessWidget {
   const Btn(this.label, {super.key, this.onTap, this.kind = BtnKind.primary, this.busy = false, this.icon, this.wide = true});
@@ -179,29 +191,31 @@ class Btn extends StatelessWidget {
     final ds = context.ds;
     final off = onTap == null && !busy;
     final (bg, fg, side) = switch (kind) {
-      BtnKind.primary => (off ? ds.borderStrong : ds.primary, Ds.onPrimary, null),
-      BtnKind.secondary => (ds.surface, ds.text, ds.borderStrong),
+      BtnKind.primary => (off ? ds.track : ds.inverse, off ? ds.disabled : ds.onInverse, null),
+      BtnKind.secondary => (Colors.transparent, ds.text, ds.border),
       BtnKind.soft => (ds.primarySoft, ds.brand, null),
       BtnKind.text => (Colors.transparent, ds.brand, null),
-      BtnKind.danger => (ds.surface, Ds.danger, ds.borderStrong),
+      BtnKind.danger => (Ds.danger, Colors.white, null),
+      BtnKind.onBrand => (Colors.white, const Color(0xFF121217), null),
     };
     final h = kind == BtnKind.text ? 40.0 : 52.0;
     return Material(
       color: bg, shape: StadiumBorder(side: side == null ? BorderSide.none : BorderSide(color: side, width: 1.5)),
       child: InkWell(
         customBorder: const StadiumBorder(), onTap: busy ? null : onTap,
-        child: Container(height: h, width: wide ? double.infinity : null, padding: const EdgeInsets.symmetric(horizontal: 22), alignment: wide ? Alignment.center : null,
+        child: Container(height: h, width: wide ? double.infinity : null, padding: const EdgeInsets.symmetric(horizontal: 24), alignment: wide ? Alignment.center : null,
           child: busy
               ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: fg))
               : Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                   if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 8)],
-                  Flexible(child: Tx(label, (ty) => kind == BtnKind.text ? ty.label : ty.titleS.copyWith(fontSize: 16), color: fg, max: 1)),
+                  Flexible(child: Tx(label, (ty) => kind == BtnKind.text ? ty.label : ty.button, color: fg, max: 1)),
                 ])),
       ),
     );
   }
 }
 
+/// Figma Chip: surface with a subtle border; selected = brand fill with white text.
 class Pill extends StatelessWidget {
   const Pill(this.label, {super.key, this.selected = false, this.onTap, this.icon});
   final String label;
@@ -211,13 +225,14 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
+    final fg = selected ? Colors.white : ds.text;
     return Material(
-      color: selected ? ds.primarySoft : ds.surface,
-      shape: StadiumBorder(side: BorderSide(color: selected ? ds.accent : ds.border, width: 1.5)),
+      color: selected ? ds.primary : ds.surface,
+      shape: StadiumBorder(side: selected ? BorderSide.none : BorderSide(color: ds.border, width: 1.5)),
       child: InkWell(customBorder: const StadiumBorder(), onTap: onTap,
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9), child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 16, color: selected ? ds.brand : ds.icon), const SizedBox(width: 6)],
-          Tx(label, (ty) => ty.label, color: selected ? ds.brand : ds.text),
+        child: Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: selected ? 9.5 : 8), child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 6)],
+          Tx(label, (ty) => ty.bodyM, color: fg),
         ]))),
     );
   }
@@ -233,6 +248,7 @@ class Chips extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [for (var i = 0; i < labels.length; i++) Pill(labels[i], selected: isOn(i), onTap: () => onTap(i))]);
 }
 
+/// Figma Toggle: 48 × 28, brand when on, track/empty when off.
 class Sw extends StatelessWidget {
   const Sw(this.on, {super.key, this.onChanged});
   final bool on;
@@ -243,15 +259,17 @@ class Sw extends StatelessWidget {
     return Semantics(toggled: on, child: GestureDetector(
       onTap: onChanged == null ? null : () => onChanged!(!on), behavior: HitTestBehavior.opaque,
       child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160), width: 46, height: 28, padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: on ? ds.accent : ds.borderStrong, borderRadius: BorderRadius.circular(14)),
+        duration: const Duration(milliseconds: 160), width: 48, height: 28, padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: on ? ds.primary : ds.track, borderRadius: BorderRadius.circular(14)),
         child: AnimatedAlign(duration: const Duration(milliseconds: 160), alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(width: 22, height: 22, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle))),
+            child: Container(width: 22, height: 22, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 2, offset: Offset(0, 1))]))),
       )),
     ));
   }
 }
 
+/// Figma SelectCard radio: 22, track ring when off, brand fill with a white tick when on.
 class RadioDot extends StatelessWidget {
   const RadioDot(this.on, {super.key});
   final bool on;
@@ -259,26 +277,27 @@ class RadioDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final ds = context.ds;
     return Container(width: 22, height: 22, alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? ds.accent : ds.borderStrong, width: 2)),
-        child: on ? Container(width: 12, height: 12, decoration: BoxDecoration(color: ds.accent, shape: BoxShape.circle)) : null);
+        decoration: BoxDecoration(shape: BoxShape.circle, color: on ? ds.primary : null, border: on ? null : Border.all(color: ds.track, width: 2)),
+        child: on ? const Icon(LucideIcons.check, size: 14, color: Colors.white) : null);
   }
 }
 
+/// Figma TaskRow check: 28 round, brand fill with a white tick when done, track ring when pending.
 class CheckDot extends StatelessWidget {
-  const CheckDot(this.on, {super.key, this.size = 26, this.square = false});
+  const CheckDot(this.on, {super.key, this.size = 28, this.square = false});
   final bool on, square;
   final double size;
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
     return Semantics(checked: on, child: AnimatedContainer(duration: const Duration(milliseconds: 160), width: size, height: size, alignment: Alignment.center,
-        decoration: BoxDecoration(color: on ? Ds.success : Colors.transparent, borderRadius: BorderRadius.circular(square ? 7 : size),
-            border: on ? null : Border.all(color: ds.borderStrong, width: 2)),
-        child: on ? Icon(LucideIcons.check, size: size * .62, color: Colors.white) : null));
+        decoration: BoxDecoration(color: on ? ds.primary : Colors.transparent, borderRadius: BorderRadius.circular(square ? 8 : size),
+            border: on ? null : Border.all(color: ds.track, width: 2)),
+        child: on ? Icon(LucideIcons.check, size: size * .58, color: Colors.white) : null));
   }
 }
 
-/// A list row: leading icon or picture, title, small line, trailing text / chevron / switch.
+/// Figma ListRow: icon in a soft circle, title, helper line, value and chevron.
 class RowTile extends StatelessWidget {
   const RowTile(this.title, {super.key, this.sub, this.icon, this.image, this.lead, this.trail, this.trailText, this.chev = false, this.onTap, this.toneIndex = 0, this.trailColor, this.dim = false});
   final String title;
@@ -292,29 +311,30 @@ class RowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
-    final (bg, fg) = tone(context, toneIndex);
     return InkWell(
-      onTap: onTap, borderRadius: BorderRadius.circular(12),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
-        if (lead != null) ...[lead!, gap12] else if (image != null) ...[Img(image, w: 48, h: 48, radius: 12), gap12] else if (icon != null) ...[IconBadge(icon!, bg: bg, fg: fg), gap12],
+      onTap: onTap, borderRadius: BorderRadius.circular(14),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
+        if (lead != null) ...[lead!, gap12] else if (image != null) ...[Img(image, w: 48, h: 48, radius: 14), gap12] else if (icon != null) ...[IconBadge(icon!), gap12],
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(title, (ty) => ty.titleS.copyWith(fontSize: 16), color: dim ? ds.disabled : null),
-          if (sub != null && sub!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Tx(sub!, (ty) => ty.caption, color: ds.text2)),
+          Tx(title, (ty) => ty.titleS, color: dim ? ds.disabled : null),
+          if (sub != null && sub!.isNotEmpty) Tx(sub!, (ty) => ty.bodyS, color: ds.text2),
         ])),
-        if (trailText != null) ...[gap8, Tx(trailText!, (ty) => ty.label, color: trailColor ?? ds.brand)],
+        if (trailText != null) ...[gap8, Tx(trailText!, (ty) => ty.bodyM, color: trailColor ?? ds.text2)],
         if (trail != null) ...[gap8, trail!],
-        if (chev) ...[gap4, Icon(LucideIcons.chevronRight, size: 20, color: ds.icon)],
+        if (chev) ...[gap4, Icon(LucideIcons.chevronRight, size: 20, color: ds.text2)],
       ])),
     );
   }
 }
 
-/// A labelled text box, as in the Figma "Field" block.
+/// Figma Input: a 54 px pill with a subtle border; the label sits above it as a caption.
 class Field extends StatelessWidget {
-  const Field(this.label, this.ctl, {super.key, this.hint, this.obscure = false, this.kb, this.lines = 1, this.onChanged, this.suffix, this.autofocus = false, this.action, this.onSubmit, this.readOnly = false, this.onTap});
+  const Field(this.label, this.ctl, {super.key, this.hint, this.obscure = false, this.kb, this.lines = 1, this.onChanged, this.suffix, this.autofocus = false, this.action, this.onSubmit, this.readOnly = false, this.onTap, this.prefix});
   final String label;
   final TextEditingController ctl;
   final String? hint;
+  /// Text before a divider inside the pill, e.g. "+৮৮০" on the phone input.
+  final String? prefix;
   final bool obscure, autofocus, readOnly;
   final TextInputType? kb;
   final int lines;
@@ -325,59 +345,89 @@ class Field extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ds = context.ds, ty = context.ty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
-      decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: ds.border)),
-      child: Row(children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(label, (ty) => ty.caption, color: ds.text2),
-          TextField(
+    final multi = lines > 1;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      if (label.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 4, bottom: 6), child: Tx(label, (ty) => ty.caption, color: ds.text2)),
+      Container(
+        constraints: const BoxConstraints(minHeight: 54), padding: EdgeInsets.fromLTRB(20, multi ? 10 : 0, suffix == null ? 20 : 8, multi ? 10 : 0),
+        decoration: BoxDecoration(color: ds.surface, borderRadius: BorderRadius.circular(multi ? 20 : 27), border: Border.all(color: ds.border, width: 1.5)),
+        child: Row(children: [
+          if (prefix != null) ...[Tx(prefix!, (ty) => ty.titleS), const SizedBox(width: 10), Container(width: 1, height: 20, color: ds.border), const SizedBox(width: 10)],
+          Expanded(child: TextField(
             controller: ctl, obscureText: obscure, keyboardType: kb, maxLines: lines, minLines: 1, onChanged: onChanged, autofocus: autofocus,
-            textInputAction: action, onSubmitted: onSubmit, readOnly: readOnly, onTap: onTap, style: ty.bodyL, cursorColor: ds.primary,
-            decoration: InputDecoration(isDense: true, border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 4), hintText: hint, hintStyle: ty.bodyL.c(ds.disabled)),
-          ),
-        ])),
-        if (suffix != null) suffix!,
-      ]),
-    );
+            textInputAction: action, onSubmitted: onSubmit, readOnly: readOnly, onTap: onTap, style: ty.bodyM, cursorColor: ds.primary,
+            decoration: InputDecoration(isDense: true, filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14), hintText: hint, hintStyle: ty.bodyM.c(ds.disabled)),
+          )),
+          if (suffix != null) suffix!,
+        ]),
+      ),
+    ]);
   }
 }
 
-/// Section title with an optional action on the right.
+/// Section heading (Figma H2) with an optional caption or link on the right.
 class Sec extends StatelessWidget {
-  const Sec(this.title, {super.key, this.action, this.onAction});
+  const Sec(this.title, {super.key, this.action, this.onAction, this.sub});
   final String title;
-  final String? action;
+  final String? action, sub;
   final VoidCallback? onAction;
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Expanded(child: Tx(title, (ty) => ty.titleS)),
-        if (action != null) InkWell(onTap: onAction, borderRadius: BorderRadius.circular(8), child: Padding(padding: const EdgeInsets.all(4), child: Tx(action!, (ty) => ty.label, color: context.ds.brand))),
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Tx(title, (ty) => ty.titleM)),
+          if (action != null) InkWell(onTap: onAction, borderRadius: BorderRadius.circular(8), child: Padding(padding: const EdgeInsets.all(4),
+              child: Tx(action!, (ty) => onAction == null ? ty.caption : ty.label.copyWith(fontSize: 13), color: onAction == null ? context.ds.text2 : context.ds.brand))),
+        ]),
+        if (sub != null) Tx(sub!, (ty) => ty.bodyS),
       ]);
 }
 
+/// A row of Figma StatTiles.
 class Stats extends StatelessWidget {
-  const Stats(this.items, {super.key, this.colored = false});
+  const Stats(this.items, {super.key, this.colored = false, this.icons});
   final List<(String, String)> items;
+  final List<IconData>? icons;
   final bool colored;
   @override
   Widget build(BuildContext context) => IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) gap12,
-          Expanded(child: Box(pad: const EdgeInsets.all(12), radius: 16, color: colored ? tone(context, i == 0 ? 2 : i == 1 ? 0 : 3).$1 : null,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(items[i].$1, (ty) => ty.titleM), gap4, Tx(items[i].$2, (ty) => ty.caption, color: context.ds.text2)]))),
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: StatTile(items[i].$1, items[i].$2, icon: icons != null && i < icons!.length ? icons![i] : null)),
         ],
       ]));
 }
 
+/// Figma StatTile: optional icon in a soft square, value (Title) and label (Caption).
+class StatTile extends StatelessWidget {
+  const StatTile(this.value, this.label, {super.key, this.icon, this.onTap});
+  final String value, label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    return Box(pad: const EdgeInsets.all(14), radius: 20, onTap: onTap, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (icon != null) ...[
+        Container(width: 36, height: 36, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, size: 20, color: ds.brand)),
+        gap8,
+      ],
+      Tx(value, (ty) => ty.titleS),
+      Tx(label, (ty) => ty.caption, color: ds.text2),
+    ]));
+  }
+}
+
+/// Progress track (Figma track/empty with a brand fill, 6 px).
 class Bar extends StatelessWidget {
-  const Bar(this.value, {super.key, this.color, this.h = 8, this.track});
+  const Bar(this.value, {super.key, this.color, this.h = 6, this.track});
   final double value, h;
   final Color? color, track;
   @override
   Widget build(BuildContext context) => ClipRRect(borderRadius: BorderRadius.circular(h), child: Stack(children: [
-        Container(height: h, color: track ?? context.ds.primarySoft),
-        FractionallySizedBox(widthFactor: value.clamp(0.0, 1.0).toDouble(), child: Container(height: h, decoration: BoxDecoration(color: color ?? context.ds.accent, borderRadius: BorderRadius.circular(h)))),
+        Container(height: h, color: track ?? context.ds.track),
+        FractionallySizedBox(widthFactor: value.clamp(0.0, 1.0).toDouble(), child: Container(height: h, decoration: BoxDecoration(color: color ?? context.ds.primary, borderRadius: BorderRadius.circular(h)))),
       ]));
 }
 
@@ -395,7 +445,7 @@ class Bars extends StatelessWidget {
       for (var i = 0; i < values.length; i++)
         Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 26, height: math.max(6, values[i].clamp(0, 1) * h),
-              decoration: BoxDecoration(color: values[i] <= 0 ? ds.muted : (i == (highlight ?? values.length - 1) ? ds.accent : ds.primarySoft), borderRadius: BorderRadius.circular(8))),
+              decoration: BoxDecoration(color: values[i] <= 0 ? ds.track : (i == (highlight ?? values.length - 1) ? ds.primary : ds.primarySoft), borderRadius: BorderRadius.circular(8))),
           const SizedBox(height: 6),
           Tx(i < labels.length ? labels[i] : '', (ty) => ty.caption, color: ds.text2),
         ]),
@@ -484,8 +534,8 @@ class ScoreRing extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: score / 100), duration: const Duration(milliseconds: 700), curve: Curves.easeOutCubic,
       builder: (_, v, _) => SizedBox.square(dimension: size, child: Stack(alignment: Alignment.center, children: [
-        SizedBox.square(dimension: size, child: CircularProgressIndicator(value: 1, strokeWidth: size * .1, color: ds.primarySoft)),
-        SizedBox.square(dimension: size, child: CircularProgressIndicator(value: v, strokeWidth: size * .1, color: ds.accent, strokeCap: StrokeCap.round)),
+        SizedBox.square(dimension: size, child: CircularProgressIndicator(value: 1, strokeWidth: size * .1, color: ds.track)),
+        SizedBox.square(dimension: size, child: CircularProgressIndicator(value: v, strokeWidth: size * .1, color: ds.primary, strokeCap: StrokeCap.round)),
         Column(mainAxisSize: MainAxisSize.min, children: [
           Tx(n(score), (ty) => ty.titleL.copyWith(fontSize: size * .3, height: 1.1)),
           if (label != null) Tx(label!, (ty) => ty.caption.copyWith(fontSize: 9), color: ds.text2),
@@ -495,63 +545,67 @@ class ScoreRing extends StatelessWidget {
   }
 }
 
-/// One task of the day with its tick circle and points.
+/// One task of the day as a Figma TaskRow: round tick, title, time on the right.
+/// Tap opens the task (why card and details); long-press opens the actions.
 class TaskCard extends StatelessWidget {
-  const TaskCard(this.task, {super.key, required this.onToggle, this.onMore, this.waiting = false});
+  const TaskCard(this.task, {super.key, required this.onToggle, this.onMore, this.onWhy, this.waiting = false});
   final Map task;
   final VoidCallback onToggle;
   final VoidCallback? onMore;
+  /// Phase 4 11.3: one tap opens the "why" card.
+  final VoidCallback? onWhy;
   final bool waiting;
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
     final status = task['status'], done = status == 'DONE', rested = status == 'RESTED' || status == 'MOVED' || status == 'PAUSED';
     final time = clock(task['time']);
-    final sub = [if (time.isNotEmpty) time, if (waiting) t('Waiting to sync', 'সিঙ্কের অপেক্ষায়') else if (rested) (status == 'MOVED' ? t('Moved to tomorrow', 'আগামীকালে সরানো') : status == 'PAUSED' ? t('Paused', 'বিরতি') : t('Rested', 'বিশ্রাম')) else catName(task['category'])].join(' · ');
+    final note = waiting ? t('Waiting to sync', 'সিঙ্কের অপেক্ষায়') : rested ? (status == 'MOVED' ? t('Moved to tomorrow', 'আগামীকালে সরানো') : status == 'PAUSED' ? t('Paused', 'বিরতি') : t('Rested', 'বিশ্রাম')) : null;
     return Box(
-      pad: const EdgeInsets.fromLTRB(4, 4, 14, 4), onTap: onMore,
+      pad: const EdgeInsets.fromLTRB(4, 2, 14, 2), radius: 14, onTap: onWhy ?? onMore, onLongPress: onMore,
       child: Row(children: [
         Semantics(button: true, checked: done, label: done ? t('Done: ${lx(task['title'])}. Tap to undo', 'হয়েছে: ${lx(task['title'])}। ফেরাতে চাপুন') : t('Mark done: ${lx(task['title'])}', 'হয়েছে চিহ্ন দিন: ${lx(task['title'])}'),
-            excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: onToggle, child: Padding(padding: const EdgeInsets.all(12), child: CheckDot(done)))),
+            excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: onToggle, child: Padding(padding: const EdgeInsets.all(10), child: CheckDot(done)))),
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(lx(task['title']), (ty) => ty.bodyM.copyWith(fontWeight: FontWeight.w600), color: rested ? ds.disabled : null),
-          const SizedBox(height: 2),
-          Tx(sub, (ty) => ty.caption, color: ds.text2),
+          Tx(lx(task['title']), (ty) => ty.titleS, color: rested ? ds.disabled : null),
+          if (note != null) Tx(note, (ty) => ty.caption, color: ds.text2),
         ]))),
-        Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: done ? ds.successSoft : ds.primarySoft, borderRadius: BorderRadius.circular(10)),
-            child: Tx('+${n(task['weight'] ?? 0)}', (ty) => ty.caption, color: done ? ds.textSuccess : ds.brand)),
+        if (task['mode'] == 'COUNT' && task['target'] != null && !done) ...[gap8, Tx(t('${task['progress'] ?? 0}/${task['target']}', '${n(task['progress'] ?? 0)}/${n(task['target'])}'), (ty) => ty.caption, color: ds.primary)],
+        if (time.isNotEmpty) ...[gap8, Tx(time, (ty) => ty.caption, color: ds.text2)],
       ]),
     );
   }
 }
 
-/// Step dots at the top of the first-run screens.
+/// Chapter progress at the top of the first-run screens (Figma onboarding header).
 class StepBar extends StatelessWidget {
   const StepBar(this.step, this.total, {super.key});
   final int step, total;
   @override
   Widget build(BuildContext context) => Row(children: [
-        for (var i = 0; i < total; i++) Expanded(child: Container(height: 4, margin: EdgeInsets.only(right: i == total - 1 ? 0 : 6),
-            decoration: BoxDecoration(color: i < step ? context.ds.accent : context.ds.border, borderRadius: BorderRadius.circular(2)))),
+        for (var i = 0; i < total; i++) Expanded(child: AnimatedContainer(duration: const Duration(milliseconds: 200), height: 6, margin: EdgeInsets.only(right: i == total - 1 ? 0 : 6),
+            decoration: BoxDecoration(color: i < step ? context.ds.primary : context.ds.track, borderRadius: BorderRadius.circular(3)))),
       ]);
 }
 
+/// Round icon button: surface circle (header bell), or the brand square when `filled`.
 class CircleBtn extends StatelessWidget {
-  const CircleBtn(this.icon, {super.key, this.onTap, this.filled = false, this.size = 40, this.dot = false, this.label});
+  const CircleBtn(this.icon, {super.key, this.onTap, this.filled = false, this.size = 44, this.dot = false, this.label, this.bg});
   final IconData icon;
   /// Screen-reader label; common icons get one automatically.
   final String? label;
   final VoidCallback? onTap;
   final bool filled, dot;
   final double size;
+  final Color? bg;
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
     return Semantics(button: true, label: label ?? iconLabel(icon), excludeSemantics: true, child: Stack(children: [
-      Material(color: filled ? ds.primary : ds.surface, shape: filled ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : const CircleBorder(), elevation: 0,
-          child: InkWell(customBorder: filled ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : const CircleBorder(), onTap: onTap,
-              child: SizedBox.square(dimension: size, child: Icon(icon, size: 20, color: filled ? Colors.white : ds.icon)))),
-      if (dot) Positioned(right: 9, top: 9, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: Ds.danger, shape: BoxShape.circle, border: Border.all(color: ds.surface, width: 1.5)))),
+      Material(color: filled ? ds.inverse : (bg ?? ds.surface), shape: const CircleBorder(), elevation: 0,
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap,
+              child: SizedBox.square(dimension: size, child: Icon(icon, size: size * .5, color: filled ? ds.onInverse : ds.icon)))),
+      if (dot) Positioned(right: size * .24, top: size * .22, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: Ds.danger, shape: BoxShape.circle, border: Border.all(color: ds.surface, width: 1.5)))),
     ]));
   }
 }
@@ -598,24 +652,26 @@ class Screen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ds = context.ds;
     final actionW = actionIcon != null
-        ? CircleBtn(actionIcon!, onTap: onAction, filled: true)
+        ? CircleBtn(actionIcon!, onTap: onAction, size: 40, bg: back ? ds.muted : null)
         : action != null ? InkWell(onTap: onAction, borderRadius: BorderRadius.circular(8), child: Padding(padding: const EdgeInsets.all(6), child: Tx(action!, (ty) => ty.label, color: ds.brand))) : null;
+    // Figma AppBar: 40 px back button on surface-2, title centred (Title 16), a 40 px spacer or action on the right.
     final head = back
-        ? Row(children: [
-            CircleBtn(LucideIcons.chevronLeft, onTap: onBack ?? () => context.canPop() ? context.pop() : context.go('/home')), gap12,
-            Expanded(child: Tx(title ?? '', (ty) => ty.titleM, max: 1)), ?actionW,
-          ])
+        ? SizedBox(height: 44, child: Row(children: [
+            CircleBtn(LucideIcons.chevronLeft, size: 40, bg: ds.muted, onTap: onBack ?? () => context.canPop() ? context.pop() : context.go('/home')), gap8,
+            Expanded(child: Tx(title ?? '', (ty) => ty.titleS, max: 1, align: TextAlign.center)), gap8,
+            actionW ?? const SizedBox(width: 40),
+          ]))
         : title == null ? null : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (over != null) Padding(padding: const EdgeInsets.only(bottom: 2), child: Tx(over!, (ty) => ty.caption, color: ds.text2)),
-              Tx(title!, (ty) => ty.titleL),
-              if (sub != null) Padding(padding: const EdgeInsets.only(top: 4), child: Tx(sub!, (ty) => ty.bodyM, color: ds.text2)),
+              if (over != null) Tx(over!, (ty) => ty.bodyS, color: ds.text2),
+              Tx(title!, (ty) => ty.display),
+              if (sub != null) Padding(padding: const EdgeInsets.only(top: 4), child: Tx(sub!, (ty) => ty.bodyS, color: ds.text2)),
             ])),
             ?actionW,
           ]);
     final items = [?top, ?head, ?header, ...children];
     Widget list = ListView.separated(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, bottom == null ? 24 : 12), itemCount: items.length,
+      padding: EdgeInsets.fromLTRB(16, 8, 16, bottom == null ? 24 : 12), itemCount: items.length,
       separatorBuilder: (_, _) => SizedBox(height: gap), itemBuilder: (_, i) => items[i],
     );
     if (onRefresh != null) list = RefreshIndicator(onRefresh: onRefresh!, color: ds.primary, backgroundColor: ds.surface, child: list);
@@ -623,7 +679,7 @@ class Screen extends StatelessWidget {
       backgroundColor: ds.canvas,
       body: SafeArea(bottom: false, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: Column(children: [
         Expanded(child: list),
-        if (bottom != null) SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 14), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (bottom != null) SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (var i = 0; i < bottom!.length; i++) ...[if (i > 0) gap8, bottom![i]],
         ]))),
       ])))),
@@ -653,43 +709,93 @@ class Load extends ConsumerWidget {
       return bare ? body : Scaffold(backgroundColor: context.ds.canvas, body: SafeArea(child: body));
     }
     final spin = Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: context.ds.accent)));
-    return bare ? Padding(padding: const EdgeInsets.all(32), child: spin) : Scaffold(backgroundColor: context.ds.canvas, body: spin);
+    return bare ? Padding(padding: const EdgeInsets.all(32), child: spin) : Scaffold(backgroundColor: context.ds.canvas, body: const SafeArea(child: Skeleton()));
   }
 }
 
-/// Empty, error and "coming soon" pages share this layout.
+/// Figma S03: soft placeholder blocks while a page loads (a big card, a label, four tiles, list rows), gently pulsing.
+class Skeleton extends StatefulWidget {
+  const Skeleton({super.key});
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    Widget b(double h, {double? w, double r = 16}) => Container(height: h, width: w, decoration: BoxDecoration(color: ds.muted, borderRadius: BorderRadius.circular(r)));
+    return Semantics(label: t('Loading', 'লোড হচ্ছে'), child: FadeTransition(opacity: Tween(begin: .55, end: 1.0).animate(_c), child: ListView(
+      physics: const NeverScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 56, 16, 16), children: [
+        b(200, r: 28), gap24, Align(alignment: Alignment.centerLeft, child: b(22, w: 190, r: 8)), gap16,
+        Row(children: [for (var i = 0; i < 4; i++) ...[if (i > 0) gap12, Expanded(child: b(92, r: 20))]]), gap24,
+        Align(alignment: Alignment.centerLeft, child: b(22, w: 160, r: 8)), gap16,
+        for (var i = 0; i < 4; i++) ...[b(56, r: 16), gap16],
+      ],
+    )));
+  }
+}
+
+/// Empty, error and "coming soon" pages share the Figma EmptyState: companion, H2 title, body, optional black button.
 class StateView extends StatelessWidget {
-  const StateView({super.key, required this.icon, required this.title, required this.body, this.action, this.onAction, this.image});
+  const StateView({super.key, required this.icon, required this.title, required this.body, this.action, this.onAction, this.image, this.mood = 'calm'});
   final IconData icon;
   final String title, body;
   final String? action, image;
   final VoidCallback? onAction;
+  /// Companion pose: wave, joy, calm, worried or sad.
+  final String mood;
   @override
   Widget build(BuildContext context) {
     final ds = context.ds;
-    return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (image != null) Img(image, w: 240, h: 200, fit: BoxFit.contain, tint: Colors.transparent) else Container(width: 96, height: 96, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Icon(icon, size: 40, color: ds.accent)),
-      gap24,
-      Tx(title, (ty) => ty.titleM, align: TextAlign.center), gap8,
+    return Center(child: SingleChildScrollView(padding: const EdgeInsets.all(32), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (image != null) Img(image, w: 240, h: 200, fit: BoxFit.contain, tint: Colors.transparent) else Companion(mood: mood, size: 170),
+      const SizedBox(height: 10),
+      Tx(title, (ty) => ty.titleM, align: TextAlign.center), const SizedBox(height: 10),
       Tx(body, (ty) => ty.bodyM, color: ds.text2, align: TextAlign.center),
-      if (action != null) ...[gap24, Btn(action!, onTap: onAction, wide: false)],
+      if (action != null) ...[const SizedBox(height: 14), Btn(action!, onTap: onAction, wide: false)],
     ])));
   }
 }
 
-/// Small empty state used inside lists.
+/// Small empty state used inside lists (Figma E01–E12): a smaller companion, title and body.
 class Empty extends StatelessWidget {
-  const Empty(this.title, this.body, {super.key, this.icon = LucideIcons.leaf});
+  const Empty(this.title, this.body, {super.key, this.icon = LucideIcons.leaf, this.mood = 'calm', this.action, this.onAction});
   final String title, body;
   final IconData icon;
+  final String mood;
+  final String? action;
+  final VoidCallback? onAction;
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 28), child: Column(children: [
-        IconBadge(icon, size: 64), gap12, Tx(title, (ty) => ty.titleS, align: TextAlign.center), gap4,
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Column(children: [
+        Companion(mood: mood, size: 130), const SizedBox(height: 6), Tx(title, (ty) => ty.titleM, align: TextAlign.center), gap4,
         Tx(body, (ty) => ty.bodyM, color: context.ds.text2, align: TextAlign.center),
+        if (action != null) ...[gap12, Btn(action!, onTap: onAction, wide: false)],
       ]));
 }
 
-void toast(BuildContext context, String msg) => ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+enum ToastKind { success, error, info, offline }
+
+/// Figma Toast: black bar with an icon, a short message and an optional action, 3 seconds.
+void toast(BuildContext context, String msg, {ToastKind kind = ToastKind.info, String? action, VoidCallback? onAction}) {
+  final ds = context.ds;
+  final (icon, color) = switch (kind) {
+    ToastKind.success => (LucideIcons.circleCheck, const Color(0xFF4ADE80)),
+    ToastKind.error => (LucideIcons.circleAlert, const Color(0xFFFF6B6B)),
+    ToastKind.offline => (LucideIcons.wifiOff, const Color(0xFFFFB27D)),
+    ToastKind.info => (LucideIcons.info, const Color(0xFFB9A4FF)),
+  };
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: const Duration(seconds: 3), margin: const EdgeInsets.fromLTRB(16, 0, 16, 16), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      content: Row(children: [Icon(icon, size: 20, color: color), const SizedBox(width: 10), Expanded(child: Text(msg, style: context.ty.bodyS.c(ds.onInverse)))]),
+      action: action == null ? null : SnackBarAction(label: action, onPressed: onAction ?? () {}),
+    ));
+}
 
 /// Runs a change, shows the error as a small message, and returns whether it worked.
 Future<bool> attempt(BuildContext context, Future<void> Function() run) async {
@@ -697,29 +803,92 @@ Future<bool> attempt(BuildContext context, Future<void> Function() run) async {
     await run();
     return true;
   } on ApiError catch (e) {
-    if (context.mounted) toast(context, e.offline ? t('No internet. Please try again.', 'ইন্টারনেট নেই। আবার চেষ্টা করুন।') : e.message);
+    if (context.mounted) {
+      e.offline ? toast(context, t('No internet. Please try again.', 'ইন্টারনেট নেই। আবার চেষ্টা করুন।'), kind: ToastKind.offline) : toast(context, e.message, kind: ToastKind.error);
+    }
     return false;
   }
 }
 
-Future<bool> confirm(BuildContext context, String title, String body, String yes, {bool danger = false}) async {
-  final r = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), title: Text(title), content: Text(body),
+/// Figma Dialog (Default or Danger): icon in a soft circle, H2 title, body, black (or red) button and a ghost cancel.
+Future<bool> confirm(BuildContext context, String title, String body, String yes, {bool danger = false, IconData? icon, String? no}) async {
+  final r = await showDialog<bool>(context: context, builder: (c) => AppDialog(
+    icon: icon ?? (danger ? LucideIcons.trash2 : LucideIcons.info), danger: danger, title: title, body: body,
     actions: [
-      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('Cancel', 'বাতিল'), style: TextStyle(color: c.ds.text2))),
-      TextButton(onPressed: () => Navigator.pop(c, true), child: Text(yes, style: TextStyle(color: danger ? Ds.danger : c.ds.brand, fontWeight: FontWeight.w700))),
+      Btn(yes, kind: danger ? BtnKind.danger : BtnKind.primary, onTap: () => Navigator.pop(c, true)),
+      Btn(no ?? t('Cancel', 'বাতিল'), kind: BtnKind.secondary, onTap: () => Navigator.pop(c, false)),
     ],
   ));
   return r == true;
 }
 
-/// Bottom sheet with the app's look.
-Future<T?> sheet<T>(BuildContext context, Widget Function(BuildContext c) builder) => showModalBottomSheet<T>(
+/// The Figma Dialog body, also used for celebrate popups (a joyful companion instead of the icon).
+class AppDialog extends StatelessWidget {
+  const AppDialog({super.key, this.icon, required this.title, required this.body, required this.actions, this.danger = false, this.celebrate = false, this.top});
+  final IconData? icon;
+  final String title, body;
+  final List<Widget> actions;
+  final bool danger, celebrate;
+  final Widget? top;
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    return Dialog(
+      backgroundColor: ds.surface, insetPadding: const EdgeInsets.symmetric(horizontal: 32), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360), child: Padding(padding: const EdgeInsets.all(24), child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (top != null) top!
+        else if (celebrate) const Companion(mood: 'joy', size: 140)
+        else if (icon != null) Container(width: 56, height: 56, alignment: Alignment.center, decoration: BoxDecoration(color: danger ? ds.dangerSoft : ds.primarySoft, shape: BoxShape.circle),
+            child: Icon(icon, size: 28, color: danger ? Ds.danger : ds.brand)),
+        const SizedBox(height: 12),
+        Tx(title, (ty) => ty.titleM, align: TextAlign.center), const SizedBox(height: 12),
+        Tx(body, (ty) => ty.bodyM, color: ds.text2, align: TextAlign.center),
+        const SizedBox(height: 18),
+        for (var i = 0; i < actions.length; i++) ...[if (i > 0) gap8, actions[i]],
+      ])))),
+    );
+  }
+}
+
+/// Figma SheetHeader: handle (drawn by the sheet), H2 title and a round close button.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader(this.title, {super.key, this.close = true});
+  final String title;
+  final bool close;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(children: [
+        Expanded(child: Tx(title, (ty) => ty.titleM)),
+        if (close) CircleBtn(LucideIcons.x, size: 36, bg: context.ds.muted, onTap: () => Navigator.maybePop(context)),
+      ]));
+}
+
+/// Bottom sheet with the Figma look (surface, top corners 28, handle, 16 px sides).
+Future<T?> sheet<T>(BuildContext context, Widget Function(BuildContext c) builder, {String? title}) => showModalBottomSheet<T>(
     context: context, isScrollControlled: true, useRootNavigator: true,
-    builder: (c) => SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom), child: builder(c))));
+    builder: (c) => SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(c).bottom),
+        child: title == null ? builder(c) : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [SheetHeader(title), Flexible(child: builder(c))]))));
+
 
 Future<String?> pickTime(BuildContext context, String? current) async {
   final p = (current ?? '07:00').split(':');
   final r = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.tryParse(p[0]) ?? 7, minute: int.tryParse(p.length > 1 ? p[1] : '0') ?? 0));
   return r == null ? null : '${r.hour.toString().padLeft(2, '0')}:${r.minute.toString().padLeft(2, '0')}';
+}
+
+/// Soft card with the companion's portrait and one line of advice (Figma "companion note" at the end of many screens).
+class CompanionTip extends StatelessWidget {
+  const CompanionTip(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final ds = context.ds;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+      decoration: BoxDecoration(color: ds.primarySoft, borderRadius: BorderRadius.circular(24)),
+      child: Row(children: [
+        const Companion(mood: 'calm', size: 56, portrait: true), const SizedBox(width: 12),
+        Expanded(child: Tx(text, (ty) => ty.bodyS, color: ds.text)),
+      ]),
+    );
+  }
 }

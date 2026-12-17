@@ -361,3 +361,176 @@ export class FoodPhotoController {
     return { items, note: { en: 'Check and confirm. The photo is deleted after 24 hours.', bn: 'দেখে নিশ্চিত করুন। ছবিটি ২৪ ঘণ্টা পর মুছে যাবে।' } };
   }
 }
+
+// ---- Dish photos (admin adds a picture per dish; the diet chart shows it instead of the food group icon) -----------------
+
+const DISH_FILE = /^[a-z0-9_-]{1,60}\.webp$/;
+const dishDir = () => join(UPLOAD_DIR, 'dishes');
+
+@FeatureExempt('public media')
+@Controller('media/d')
+export class DishFilesController {
+  @Public() @Get(':file') file(@Param('file') file: string, @Res() res: Response) {
+    const path = join(dishDir(), file);
+    if (!DISH_FILE.test(file) || !existsSync(path)) throw new NotFoundException('No such photo');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path);
+  }
+}
+
+@FeatureExempt('admin')
+@Roles('SUPER_ADMIN', 'ADMIN', 'PRODUCT_ADMIN')
+@Controller('admin/dish-photos')
+export class DishPhotosAdminController {
+  constructor(private db: Db) {}
+
+  @Get() async list() {
+    const rows = await this.db.dish.findMany({ select: { id: true, name: true, imageKey: true, status: true }, orderBy: { id: 'asc' } });
+    return { dishes: rows.map((d) => ({ ...d, src: d.imageKey ? `/media/${d.imageKey}` : null })), withPhoto: rows.filter((d) => d.imageKey).length };
+  }
+
+  /** Raw image body (Content-Type image/jpeg, png or webp), up to 12 MB. Saved as a 640 px square WebP, usually under 60 KB. */
+  @Post(':id') async upload(@Me() me: AuthUser, @Param('id') id: string, @Req() req: Request) {
+    if (!DISH_FILE.test(`${id}.webp`)) throw new BadRequestException('This dish id cannot hold a photo');
+    const dish = await this.db.dish.findUnique({ where: { id } });
+    if (!dish) throw new NotFoundException('Dish not found');
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the picture as the request body (JPEG, PNG or WebP)');
+    let out: Buffer;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      out = await require('sharp')(body, { failOn: 'error' }).rotate().resize(640, 640, { fit: 'cover', position: 'attention' }).webp({ quality: 78 }).toBuffer();
+    } catch { throw new BadRequestException('This file is not a picture we can read. Use JPEG, PNG or WebP.'); }
+    mkdirSync(dishDir(), { recursive: true });
+    writeFileSync(join(dishDir(), `${id}.webp`), out);
+    // The version makes phones fetch the new picture although the file name stays the same.
+    const imageKey = `d/${id}.webp?v=${Date.now().toString(36)}`;
+    await this.db.dish.update({ where: { id }, data: { imageKey } });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'dish.photo', entity: 'Dish', entityId: id, after: { imageKey, bytes: out.length } } }).catch(() => undefined);
+    return { id, imageKey, src: `/media/${imageKey}`, bytes: out.length };
+  }
+
+  @Delete(':id') async remove(@Me() me: AuthUser, @Param('id') id: string) {
+    const dish = await this.db.dish.findUnique({ where: { id } });
+    if (!dish) throw new NotFoundException('Dish not found');
+    await this.db.dish.update({ where: { id }, data: { imageKey: null } });
+    if (DISH_FILE.test(`${id}.webp`)) rmSync(join(dishDir(), `${id}.webp`), { force: true });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'dish.photo.remove', entity: 'Dish', entityId: id } }).catch(() => undefined);
+    return { id, imageKey: null };
+  }
+}
+
+// ---- Weekly baby pictures (admin adds one picture per pregnancy week; the app shows it beside the size comparison) --------
+
+const WEEK_FILE = /^(?:[1-9]|[1-3][0-9]|4[0-2])\.webp$/;
+const weekDir = () => join(UPLOAD_DIR, 'weeks');
+
+@FeatureExempt('public media')
+@Controller('media/w')
+export class WeekFilesController {
+  @Public() @Get(':file') file(@Param('file') file: string, @Res() res: Response) {
+    const path = join(weekDir(), file);
+    if (!WEEK_FILE.test(file) || !existsSync(path)) throw new NotFoundException('No such picture');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path);
+  }
+}
+
+@FeatureExempt('admin')
+@Roles('SUPER_ADMIN', 'ADMIN', 'PRODUCT_ADMIN')
+@Controller('admin/week-pictures')
+export class WeekPicturesAdminController {
+  constructor(private db: Db) {}
+
+  @Get() async list() {
+    const rows = await this.db.pregnancyWeek.findMany({ select: { week: true, size: true, imageKey: true, status: true }, orderBy: { week: 'asc' } });
+    return { weeks: rows.map((w) => ({ ...w, src: w.imageKey ? `/media/${w.imageKey}` : null })), withPicture: rows.filter((w) => w.imageKey).length };
+  }
+
+  /** Raw image body (JPEG, PNG or WebP), up to 12 MB. Saved as a 640 px square WebP. */
+  @Post(':week') async upload(@Me() me: AuthUser, @Param('week') week: string, @Req() req: Request) {
+    if (!WEEK_FILE.test(`${week}.webp`)) throw new BadRequestException('Pick a week from 1 to 42');
+    const row = await this.db.pregnancyWeek.findUnique({ where: { week: +week } });
+    if (!row) throw new NotFoundException('This week has no note yet');
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the picture as the request body (JPEG, PNG or WebP)');
+    let out: Buffer;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      out = await require('sharp')(body, { failOn: 'error' }).rotate().resize(640, 640, { fit: 'cover', position: 'attention' }).webp({ quality: 80 }).toBuffer();
+    } catch { throw new BadRequestException('This file is not a picture we can read. Use JPEG, PNG or WebP.'); }
+    mkdirSync(weekDir(), { recursive: true });
+    writeFileSync(join(weekDir(), `${+week}.webp`), out);
+    const imageKey = `w/${+week}.webp?v=${Date.now().toString(36)}`;
+    await this.db.pregnancyWeek.update({ where: { week: +week }, data: { imageKey } });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'week.picture', entity: 'PregnancyWeek', entityId: String(+week), after: { imageKey, bytes: out.length } } }).catch(() => undefined);
+    return { week: +week, imageKey, src: `/media/${imageKey}`, bytes: out.length };
+  }
+
+  @Delete(':week') async remove(@Me() me: AuthUser, @Param('week') week: string) {
+    if (!WEEK_FILE.test(`${week}.webp`)) throw new BadRequestException('Pick a week from 1 to 42');
+    await this.db.pregnancyWeek.updateMany({ where: { week: +week }, data: { imageKey: null } });
+    rmSync(join(weekDir(), `${+week}.webp`), { force: true });
+    await this.db.auditLog.create({ data: { actorId: me.id, action: 'week.picture.remove', entity: 'PregnancyWeek', entityId: String(+week) } }).catch(() => undefined);
+    return { ok: true };
+  }
+}
+
+// ---- Profile pictures (owner 2026-12-16: people add their own photo) ------------------------------------------------------
+
+const AVATAR_FILE = /^[a-z0-9]{8,40}-[a-z0-9]{4,12}\.webp$/;
+const avatarDir = () => join(UPLOAD_DIR, 'avatars');
+
+@FeatureExempt('public media')
+@Controller('media/a')
+export class AvatarFilesController {
+  @Public() @Get(':file') file(@Param('file') file: string, @Res() res: Response) {
+    const path = join(avatarDir(), file);
+    if (!AVATAR_FILE.test(file) || !existsSync(path)) throw new NotFoundException('No such picture');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path);
+  }
+}
+
+@FeatureExempt('own profile')
+@Controller('me/avatar')
+export class AvatarController {
+  constructor(private db: Db) {}
+
+  /** Raw image body (JPEG, PNG or WebP, up to 12 MB). Saved as a 320 px square WebP; the old picture is removed. */
+  @Post() async upload(@Uid() uid: string, @Req() req: Request) {
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the picture as the request body (JPEG, PNG or WebP)');
+    let out: Buffer;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      out = await require('sharp')(body, { failOn: 'error' }).rotate().resize(320, 320, { fit: 'cover', position: 'attention' }).webp({ quality: 80 }).toBuffer();
+    } catch { throw new BadRequestException('This file is not a picture we can read. Use JPEG, PNG or WebP.'); }
+    const file = `${uid.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Date.now().toString(36)}.webp`;
+    if (!AVATAR_FILE.test(file)) throw new BadRequestException('Cannot save this picture');
+    mkdirSync(avatarDir(), { recursive: true });
+    writeFileSync(join(avatarDir(), file), out);
+    await this.dropOld(uid);
+    const avatarUrl = `/media/a/${file}`;
+    await this.db.user.update({ where: { id: uid }, data: { avatarUrl } });
+    return { avatarUrl, bytes: out.length };
+  }
+
+  @Delete() async remove(@Uid() uid: string) {
+    await this.dropOld(uid);
+    await this.db.user.update({ where: { id: uid }, data: { avatarUrl: null } });
+    return { avatarUrl: null };
+  }
+
+  private async dropOld(uid: string) {
+    const u = await this.db.user.findUnique({ where: { id: uid }, select: { avatarUrl: true } });
+    const old = u?.avatarUrl?.startsWith('/media/a/') ? u.avatarUrl.slice('/media/a/'.length) : null;
+    if (old && AVATAR_FILE.test(old)) rmSync(join(avatarDir(), old), { force: true });
+  }
+}

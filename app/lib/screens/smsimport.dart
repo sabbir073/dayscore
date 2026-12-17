@@ -136,7 +136,7 @@ class _ConfirmState extends ConsumerState<_ConfirmCard> {
     final accs = ref.watch(getProvider('/finance/accounts')).value;
     final fin = ref.watch(getProvider('/finance/summary')).value;
     final accounts = accs is Map ? (accs['accounts'] as List).cast<Map>() : const <Map>[];
-    final cats = fin is Map ? (fin['categories'] as List).cast<Map>().where((c) => c['type'] == (type == 'INCOME' ? 'INCOME' : 'EXPENSE')).toList() : const <Map>[];
+    final cats = fin is Map ? (fin['categories'] as List).cast<Map>().where((c) => c['hidden'] != true && c['type'] == (type == 'INCOME' ? 'INCOME' : 'EXPENSE')).toList() : const <Map>[];
     final types = [('EXPENSE', t('Spending', 'খরচ')), ('INCOME', t('Income', 'আয়')), ('TRANSFER', t('Transfer', 'ট্রান্সফার'))];
     Widget accPick(String label, String? v, ValueChanged<String?> on) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(label, (ty) => ty.caption, color: ds.text2), gap4,

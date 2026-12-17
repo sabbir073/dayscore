@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { Uid, addDays, dstr, need, toDate } from './common';
 import { Feature } from './features';
 import { Db } from './db';
@@ -27,9 +27,19 @@ export class MoneyController2 {
     });
     return { accounts: rows, total: T(rows.reduce((s, a) => s + P(a.balance), 0)) };
   }
-  @Feature('money.accounts') @Post('accounts') async addAccount(@Uid() uid: string, @Body() b: { name: string; kind?: string; opening?: number }) {
+  @Feature('money.accounts') @Post('accounts') async addAccount(@Uid() uid: string, @Body() b: { name: string; kind?: string; opening?: number; number?: string; note?: string }) {
     need(b, 'name');
-    return this.db.account.create({ data: { userId: uid, name: String(b.name).slice(0, 40), kind: b.kind ?? 'CASH', opening: String(b.opening ?? 0) } });
+    return this.db.account.create({ data: { userId: uid, name: String(b.name).slice(0, 40), kind: b.kind ?? 'CASH', opening: String(b.opening ?? 0), number: b.number ? String(b.number).replace(/[^0-9]/g, '').slice(-14) || null : null, note: b.note ? String(b.note).slice(0, 40) : null } });
+  }
+  @Feature('money.accounts') @Patch('accounts/:id') async editAccount(@Uid() uid: string, @Param('id') id: string, @Body() b: { name?: string; number?: string | null; note?: string | null }) {
+    const a = await this.db.account.findFirst({ where: { id, userId: uid } });
+    if (!a) throw new NotFoundException('Account not found');
+    const row = await this.db.account.update({ where: { id }, data: {
+      ...(b.name ? { name: String(b.name).slice(0, 40) } : {}),
+      ...(b.number !== undefined ? { number: b.number ? String(b.number).replace(/[^0-9]/g, '').slice(-14) || null : null } : {}),
+      ...(b.note !== undefined ? { note: b.note ? String(b.note).slice(0, 40) : null } : {}),
+    } });
+    return { ...row, userId: undefined };
   }
   @Feature('money.accounts') @Post('accounts/:id/archive') async archive(@Uid() uid: string, @Param('id') id: string) {
     await this.db.account.updateMany({ where: { id, userId: uid }, data: { archived: true } });
@@ -139,7 +149,7 @@ export class MoneyController2 {
   async csv(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
     const [tx, cats, accs] = await Promise.all([
       this.db.transaction.findMany({ where: { userId: uid, ...(from || to ? { date: { ...(from ? { gte: toDate(from) } : {}), ...(to ? { lte: toDate(to) } : {}) } } : {}) }, orderBy: { date: 'asc' } }),
-      this.db.finCategory.findMany(), this.db.account.findMany({ where: { userId: uid } }),
+      this.db.finCategory.findMany({ where: { OR: [{ userId: null }, { userId: uid }] } }), this.db.account.findMany({ where: { userId: uid } }),
     ]);
     const c = new Map(cats.map((x) => [x.id, (x.name as any)?.en ?? x.id])); const a = new Map(accs.map((x) => [x.id, x.name]));
     const q = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;

@@ -1,6 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { L, Uid, addDays, dow, DOW, dstr, need, pick, toDate } from './common';
 import { Feature } from './features';
+import { keepFitting, whoOf } from './eligibility';
+import { fromTemplate } from './anchors';
 import { Integrations } from './integrations';
 import { DayService } from './days';
 import { Db } from './db';
@@ -8,7 +10,6 @@ import { P2 } from './p2';
 
 const CAT_AREA: Record<string, string> = { FAITH: 'FAITH', FITNESS: 'FITNESS', FOOD: 'FOOD', SLEEP: 'HEALTH', PHONE: 'MIND', STUDY: 'WORK', WORK: 'WORK', MIND: 'MIND', FAMILY: 'PEOPLE', FINANCE: 'MONEY', CUSTOM: 'HOME' };
 const CATS = ['FAITH', 'FITNESS', 'FOOD', 'SLEEP', 'PHONE', 'STUDY', 'WORK', 'MIND', 'FAMILY', 'FINANCE', 'CUSTOM'];
-const tod = (time: string) => { const h = Number(time.slice(0, 2)); return h < 12 ? 'MORNING' : h < 17 ? 'AFTERNOON' : 'EVENING'; };
 const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
 
 @Controller()
@@ -19,7 +20,9 @@ export class LifeOsController {
     const existing = await this.db.userTask.findMany({ where: { userId: uid, active: true } });
     const have = new Set(existing.map((t) => (t.title as L).en.toLowerCase()));
     const fresh = rows.filter((r) => !have.has(r.title.en.toLowerCase()));
-    await this.db.userTask.createMany({ data: fresh.map((r) => ({ userId: uid, title: r.title as object, category: (CATS.includes(r.category) ? r.category : 'CUSTOM') as any, time: r.time ?? null, timeOfDay: (r.time ? tod(r.time) : 'ANY') as any, weight: r.weight, icon: r.icon, areaId: r.area ?? CAT_AREA[r.category] ?? 'HOME', rrule: r.rrule ?? 'FREQ=DAILY', startDate: toDate(today) })) });
+    const prof = await this.db.profile.findUnique({ where: { userId: uid } });
+    // K.2: preset times were written for a 06:00-23:00 day; they move with this person's own anchors.
+    await this.db.userTask.createMany({ data: fresh.map((r) => ({ userId: uid, title: r.title as object, category: (CATS.includes(r.category) ? r.category : 'CUSTOM') as any, ...(r.time ? fromTemplate({ time: r.time }, prof ?? {}) : { time: null, timeOfDay: 'ANY' as any }), weight: r.weight, icon: r.icon, areaId: r.area ?? CAT_AREA[r.category] ?? 'HOME', rrule: r.rrule ?? 'FREQ=DAILY', startDate: toDate(today) })) });
     await this.days.recompute(uid, today);
     return fresh.length;
   }
@@ -81,7 +84,10 @@ export class LifeOsController {
     return { recommended: best.slice(0, 2), templates: await this.db.routineTemplate.findMany({ where: { id: { in: best.slice(0, 2) } } }) };
   }
 
-  @Feature('mind.articles') @Get('articles') articles(@Query('area') area?: string) { return this.db.selfCareArticle.findMany({ where: { status: 'PUBLISHED', ...(area ? { area } : {}) }, orderBy: { sortOrder: 'asc' } }); }
+  @Feature('mind.articles') @Get('articles') async articles(@Uid() uid: string, @Query('area') area?: string) {
+    const rows = await this.db.selfCareArticle.findMany({ where: { status: 'PUBLISHED', ...(area ? { area } : {}) }, orderBy: { sortOrder: 'asc' } });
+    return keepFitting(await whoOf(this.db, uid), rows, (a) => JSON.stringify(a.title));
+  }
   @Feature('mind.articles') @Get('articles/:id') async article(@Param('id') id: string) { const a = await this.db.selfCareArticle.findUnique({ where: { id } }); if (!a) throw new NotFoundException('Not found'); return a; }
 
   @Feature('mind.quotes') @Get('motivation') async motivation(@Uid() uid: string) {
@@ -219,10 +225,10 @@ export class LifeOsController {
     await this.makeBazar(uid, m, Math.max(1, Math.min(20, Number(b.familySize))), Number(b.budget ?? 0));
     return this.bazar(uid, m);
   }
-  @Feature('home.bazarPlanner') @Patch('bazar/items/:id') async bazarItem(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number; qty?: number }) {
+  @Feature('home.bazarPlanner') @Patch('bazar/items/:id') async bazarItem(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number; qty?: number; unit?: string }) {
     const it = await this.db.bazarItem.findFirst({ where: { id, plan: { userId: uid } } });
     if (!it) throw new NotFoundException('Not found');
-    const row = await this.db.bazarItem.update({ where: { id }, data: pick(b, ['done', 'price', 'qty']) });
+    const row = await this.db.bazarItem.update({ where: { id }, data: { ...pick(b, ['done', 'price', 'qty']), ...(typeof b.unit === 'string' && b.unit.trim() ? { unit: b.unit.trim().slice(0, 12) } : {}) } });
     if (b.price && it.stapleId && row.qty > 0) await this.db.priceMemory.upsert({ where: { userId_item: { userId: uid, item: it.stapleId } }, create: { userId: uid, item: it.stapleId, unitPrice: Math.round(b.price / row.qty) }, update: { unitPrice: Math.round(b.price / row.qty) } });
     return row;
   }
@@ -236,7 +242,7 @@ export class LifeOsController {
     const m = (await this.p2.today(uid)).slice(0, 7);
     const plan = await this.db.bazarPlan.findUnique({ where: { userId_month: { userId: uid, month: m } }, include: { items: { where: { done: false, ...(b.run ? { run: b.run } : {}) } } } });
     if (!plan) return { added: 0 };
-    await this.db.shoppingItem.createMany({ data: plan.items.map((i) => ({ userId: uid, title: i.name, qty: `${i.qty} ${i.unit}`, group: i.run === 'WEEKLY' ? 'Fresh' : 'Groceries', price: i.price ? String(i.price) : null })) });
+    await this.db.shoppingItem.createMany({ data: plan.items.map((i) => ({ userId: uid, title: i.name, qty: String(i.qty), group: i.run === 'WEEKLY' ? 'bz_veg' : 'bz_rice', unit: i.unit, price: i.price ? String(i.price) : null })) });
     return { added: plan.items.length };
   }
 
@@ -274,7 +280,28 @@ export class LifeOsController {
       this.db.activitySession.count({ where: { userId: uid, endedAt: { not: null }, date: { gte: toDate(addDays(today, -6)) } } }),
       this.db.transaction.aggregate({ where: { userId: uid, type: 'EXPENSE', date: { gte: toDate(addDays(today, -6)) } }, _sum: { amount: true } }),
     ]);
-    return { now: a, then: b, change: a - b, best, days: now, badges: badges.map((x) => x.code), sessions, spent: Number(spent._sum.amount ?? 0), message: await this.p2.coach(uid, 'SELF_COMPARE', { now: a, then: b }), intro: await this.p2.coach(uid, 'WEEKLY_REVIEW') };
+    // Figma 46: best and weakest area this week (done / due, tasks × 7 days), and whether this is the best week of the last five.
+    const [tasks, done, older] = await Promise.all([
+      this.db.userTask.findMany({ where: { userId: uid, active: true }, select: { id: true, category: true, createdAt: true } }),
+      this.db.taskLog.findMany({ where: { userId: uid, status: 'DONE', date: { gte: toDate(addDays(today, -6)), lte: toDate(today) } }, select: { userTaskId: true } }),
+      Promise.all([1, 2, 3, 4].map((w) => this.days.range(uid, addDays(today, -6 - 7 * w), addDays(today, -7 * w)))),
+    ]);
+    const cat = new Map(tasks.map((t) => [t.id, t.category]));
+    const by = new Map<string, { done: number; due: number }>();
+    for (const t of tasks) { const c = by.get(t.category) ?? { done: 0, due: 0 }; c.due += 7; by.set(t.category, c); }
+    for (const l of done) { const c = by.get(cat.get(l.userTaskId) ?? ''); if (c) c.done++; }
+    const areas = [...by.entries()].map(([category, v]) => ({ category, done: Math.min(v.done, v.due), due: v.due, rate: v.due ? Math.min(v.done, v.due) / v.due : 0 })).filter((x) => x.due > 0);
+    const top = [...areas].sort((x, y) => y.rate - x.rate || y.done - x.done)[0] ?? null;
+    const weak = areas.length > 1 ? [...areas].sort((x, y) => x.rate - y.rate)[0] : null;
+    const bestWeek = now.some((d) => d.total > 0) && older.every((w) => avg(w.map((s) => s.score)) <= a);
+    const questions = [
+      { en: 'Which task did you enjoy most this week?', bn: 'এই সপ্তাহে কোন কাজটা করতে সবচেয়ে ভালো লেগেছে?' },
+      { en: 'What made a day go well this week?', bn: 'এই সপ্তাহে কোন জিনিসটা দিন ভালো করেছে?' },
+      { en: 'What is one thing you want to try next week?', bn: 'আগামী সপ্তাহে কোন একটা জিনিস চেষ্টা করতে চান?' },
+      { en: 'When did you feel proud of yourself this week?', bn: 'এই সপ্তাহে কখন নিজেকে নিয়ে গর্ব হয়েছে?' },
+    ];
+    const question = questions[Math.floor(toDate(today).getTime() / (7 * 86_400_000)) % questions.length];
+    return { from: addDays(today, -6), to: today, now: a, then: b, change: a - b, best, bestWeek, top, weak, question, days: now, badges: badges.map((x) => x.code), sessions, spent: Number(spent._sum.amount ?? 0), message: await this.p2.coach(uid, 'SELF_COMPARE', { now: a, then: b }), intro: await this.p2.coach(uid, 'WEEKLY_REVIEW') };
   }
 
   /** One search over the person's own things and the shared libraries. Small tables, so matching happens here (any case, both languages). */
@@ -289,7 +316,9 @@ export class LifeOsController {
       this.db.foodItem.findMany({ select: { id: true, name: true, synonyms: true } }), this.db.guidedRoutine.findMany({ where: { status: 'PUBLISHED' }, select: { id: true, slug: true, title: true } }),
       this.db.dua.findMany({ select: { id: true, title: true, situation: true } }), this.db.selfCareArticle.findMany({ select: { id: true, title: true } }),
     ]);
-    const g = (kind: string, rows: any[], title: (r: any) => unknown, link: (r: any) => string) => ({ kind, items: rows.slice(0, 5).map((r) => ({ id: r.id ?? r.slug, title: title(r), link: link(r) })) });
+    // K.4: search never shows another sex's or life stage's items.
+    const who = await whoOf(this.db, uid);
+    const g = (kind: string, all: any[], title: (r: any) => unknown, link: (r: any) => string, rows = keepFitting(who, all, (r) => `${r.slug ?? ''} ${JSON.stringify(title(r))}`)) => ({ kind, items: rows.slice(0, 5).map((r) => ({ id: r.id ?? r.slug, title: title(r), link: link(r) })) });
     return { q: s, groups: [
       g('TASK', tasks.filter((r) => hit(r.title)), (r) => r.title, () => '/home'), g('NOTE', notes, (r) => r.title, () => '/notes'), g('TODO', todos, (r) => r.title, () => '/todos'),
       g('PERSON', people, (r) => r.name, () => '/people'), g('FOOD', foods.filter((r) => hit(r.name, r.id, r.synonyms.join(' '))), (r) => r.name, (r) => `/food/item/${r.id}`),

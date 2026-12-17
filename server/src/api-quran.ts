@@ -130,7 +130,7 @@ export class QuranController {
       translations: translations.map((t) => ({ ...t, pendingReview: pending(t.status) })),
       reciters: reciters.map((r) => ({ ...r, pendingReview: pending(r.status) })),
       wordSets: sets.map((w) => ({ ...w, pendingReview: pending(w.status) })),
-      display: display?.value ?? {},
+      display: readerDisplay(display?.value),
     };
   }
 
@@ -316,7 +316,7 @@ export class QuranAdminController {
       this.db.quranSchedule.findMany({ where: { date: { gte: toDate(addDays(dstr(new Date()), -7)) } }, orderBy: { date: 'asc' } }),
     ]);
     const words = await this.db.quranWord.count();
-    return { editions, translations, wordSets: wordSets.map((w) => ({ ...w })), words, reciters, tafsir, openReports: reports, pendingEdits: edits, surahs, display: display?.value ?? {}, schedule };
+    return { editions, translations, wordSets: wordSets.map((w) => ({ ...w })), words, reciters, tafsir, openReports: reports, pendingEdits: edits, surahs, display: readerDisplay(display?.value), schedule };
   }
 
   // Imports: { id, name, source, sourceUrl, licence, format: 'pipe' | 'json', content } -> DRAFT, counts and checksum checked.
@@ -546,4 +546,12 @@ export class QuranAdminController {
     return this.db.quranSchedule.upsert({ where: key, create: { date: toDate(b.date), kind: b.kind, ...data }, update: data });
   }
   @Delete('schedule/:id') async unschedule(@Me() me: AuthUser, @Param('id') id: string) { this.canEdit(me); await this.db.quranSchedule.delete({ where: { id } }); return { ok: true }; }
+}
+
+/** Reader defaults as the app reads them: translation is a mode (auto, bn, en, both, none), never a bare true/false. */
+export function readerDisplay(v: unknown): Record<string, unknown> {
+  const d = { ...((v && typeof v === 'object' ? v : {}) as Record<string, unknown>) };
+  if (d.translation === true) d.translation = 'auto';
+  else if (d.translation === false) d.translation = 'none';
+  return d;
 }

@@ -352,12 +352,12 @@ export class AnimationsAdminController {
   constructor(private db: Db, private j: Journey) {}
 
   @Get() async list() {
-    const rows = await this.db.poseAnimation.findMany({ select: { itemSlug: true, archetype: true, view: true, repDurationMs: true, hold: true, character: true, mediaUrl: true, reviewedAt: true, updatedAt: true }, orderBy: { itemSlug: 'asc' } });
+    const rows = await this.db.poseAnimation.findMany({ select: { itemSlug: true, archetype: true, view: true, repDurationMs: true, hold: true, character: true, mediaUrl: true, reviewedAt: true, updatedAt: true, linkUrl: true, linkStart: true, linkEnd: true, linkSource: true, linkLicense: true, linkOk: true, preferred: true }, orderBy: { itemSlug: 'asc' } });
     const items = new Map((await this.db.activityItem.findMany({ where: { slug: { in: rows.map((r) => r.itemSlug) } }, select: { slug: true, name: true, kind: true } })).map((i) => [i.slug, i]));
     // How many routines use each item, so the most used ones are reviewed first (top 50 by trainer, Part 9.4).
     const used = await this.db.routineStep.groupBy({ by: ['itemSlug'], _count: { _all: true } });
     const uses = new Map(used.map((u) => [u.itemSlug, u._count._all]));
-    const missing = (await this.db.activityItem.findMany({ where: { kind: { in: ['EXERCISE', 'KIDS'] } }, select: { slug: true } })).map((i) => i.slug).filter((s) => !rows.some((r) => r.itemSlug === s));
+    const missing = (await this.db.activityItem.findMany({ select: { slug: true } })).map((i) => i.slug).filter((s) => !rows.some((r) => r.itemSlug === s));
     return { rows: rows.map((r) => ({ ...r, name: items.get(r.itemSlug)?.name ?? null, kind: items.get(r.itemSlug)?.kind ?? null, uses: uses.get(r.itemSlug) ?? 0 })).sort((a, b) => b.uses - a.uses), missing };
   }
 

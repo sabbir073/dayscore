@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
-import 'onboarding.dart' show dayLabels;
 
 String today() => ymd(DateTime.now());
 String slotName(String? s) => switch (s) { 'BREAKFAST' => t('Breakfast', 'সকালের নাশতা'), 'LUNCH' => t('Lunch', 'দুপুরের খাবার'), 'DINNER' => t('Dinner', 'রাতের খাবার'), _ => t('Snack', 'হালকা খাবার') };
@@ -42,92 +41,6 @@ class FoodScreen extends ConsumerWidget {
           Btn(t('Make a shopping list', 'বাজারের তালিকা বানান'), kind: BtnKind.secondary, onTap: () => context.push('/finance/shopping')),
         ]);
       }));
-}
-
-class WaterScreen extends ConsumerWidget {
-  const WaterScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/water', (w) {
-        final g = w['glasses'] as int, goal = w['goal'] as int;
-        final week = w['week'] as List;
-        Future<void> set(Map<String, dynamic> b) async { await attempt(context, () => ref.api.put('/water', b)); ref.reload(['/water', '/home']); }
-        return Screen(back: true, title: t('Water', 'পানি'), children: [
-          const Img('water', h: 150),
-          Big(t('$g of $goal', '${n(goal)}-এর মধ্যে ${n(g)}'), sub: t('glasses today', 'গ্লাস, আজ')),
-          Btn(t('Add a glass', 'এক গ্লাস যোগ করুন'), icon: LucideIcons.plus, onTap: () => set({'glasses': g + 1})),
-          Row(children: [
-            Expanded(child: Btn(t('Remove one', 'একটি কমান'), kind: BtnKind.secondary, onTap: g > 0 ? () => set({'glasses': g - 1}) : null)), gap12,
-            Expanded(child: Btn(t('Goal: $goal', 'লক্ষ্য: ${n(goal)}'), kind: BtnKind.soft, onTap: () => set({'goal': goal >= 12 ? 6 : goal + 1}))),
-          ]),
-          Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(t('This week', 'এই সপ্তাহ'), (ty) => ty.titleS), gap16,
-            Bars([for (final d in week) (d['glasses'] as int) / ((d['goal'] as int) == 0 ? 8 : d['goal'] as int)], [for (final d in week) dayShort(parseDay(d['date'])!)]),
-          ])),
-        ]);
-      });
-}
-
-class MealPlanScreen extends ConsumerStatefulWidget {
-  const MealPlanScreen({super.key});
-  @override
-  ConsumerState<MealPlanScreen> createState() => _MealPlanState();
-}
-
-class _MealPlanState extends ConsumerState<MealPlanScreen> {
-  int week = 0;
-  bool busy = false;
-  static const _ideas = {
-    'BREAKFAST': [('Paratha, egg', 'পরোটা, ডিম'), ('Khichuri', 'খিচুড়ি'), ('Bread, banana', 'পাউরুটি, কলা'), ('Oats, fruit', 'ওটস, ফল'), ('Ruti, vegetables', 'রুটি, সবজি')],
-    'LUNCH': [('Rice, fish, dal', 'ভাত, মাছ, ডাল'), ('Rice, chicken', 'ভাত, মুরগি'), ('Rice, vegetables, dal', 'ভাত, সবজি, ডাল'), ('Rice, egg curry', 'ভাত, ডিমের তরকারি')],
-    'DINNER': [('Ruti, vegetables', 'রুটি, সবজি'), ('Ruti, dal', 'রুটি, ডাল'), ('Fish curry, rice', 'মাছের তরকারি, ভাত'), ('Vegetable khichuri', 'সবজি খিচুড়ি')],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final sat = DateTime(now.year, now.month, now.day).subtract(Duration(days: (now.weekday + 1) % 7)).add(Duration(days: 7 * week));
-    final from = ymd(sat), to = ymd(sat.add(const Duration(days: 6)));
-    final path = '/r/meals?from=$from&to=$to';
-    final ds = context.ds;
-    return Load(path, (rows) {
-      final meals = rows as List;
-      Map? at(String d, String s) => meals.where((m) => m['date'] == d && m['slot'] == s).firstOrNull;
-      final labels = dayLabels();
-      return Screen(back: true, title: t('Meal plan', 'খাবারের পরিকল্পনা'), children: [
-        Chips([t('This week', 'এই সপ্তাহ'), t('Next week', 'আগামী সপ্তাহ')], isOn: (i) => i == week, onTap: (i) => setState(() => week = i)),
-        Box(pad: const EdgeInsets.all(10), child: Column(children: [
-          Row(children: [const SizedBox(width: 40), for (final s in slots.take(3)) Expanded(child: Tx(slotName(s), (ty) => ty.caption.copyWith(fontSize: 10), color: ds.text2, align: TextAlign.center, max: 1))]),
-          for (var d = 0; d < 7; d++) Padding(padding: const EdgeInsets.only(top: 6), child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(width: 40, child: Align(alignment: Alignment.centerLeft, child: Tx(labels[d], (ty) => ty.caption, color: ds.text2))),
-            for (final s in slots.take(3)) () {
-              final date = ymd(sat.add(Duration(days: d)));
-              final m = at(date, s);
-              return Expanded(child: InkWell(onTap: () => context.push('/food/add?slot=$s&date=$date').then((_) => ref.invalidate(getProvider(path))),
-                  child: Container(margin: const EdgeInsets.only(left: 4), padding: const EdgeInsets.all(6), constraints: const BoxConstraints(minHeight: 40), alignment: Alignment.centerLeft,
-                      decoration: BoxDecoration(color: m == null ? ds.muted : ds.primarySoft, borderRadius: BorderRadius.circular(8)),
-                      child: Tx(m == null ? t('+ Add', '+ যোগ') : m['title'], (ty) => ty.caption.copyWith(fontSize: 11), color: m == null ? ds.brand : ds.text, max: 2))));
-            }(),
-          ]))),
-        ])),
-        NoteCard(t('Shopping list', 'বাজারের তালিকা'), t('${meals.length} meals planned this week. Build your bazaar list from them.', 'এ সপ্তাহে ${n(meals.length)}টি খাবার পরিকল্পনা করা আছে। সেখান থেকে বাজারের তালিকা বানান।'), foot: t('Open shopping list', 'বাজারের তালিকা খুলুন'), color: ds.successSoft, onTap: () => context.push('/finance/shopping')),
-        Btn(t('Fill the week for me', 'সপ্তাহটি সাজিয়ে দিন'), kind: BtnKind.soft, busy: busy, onTap: () async {
-          setState(() => busy = true);
-          await attempt(context, () async {
-            for (var d = 0; d < 7; d++) {
-              final date = ymd(sat.add(Duration(days: d)));
-              for (final s in slots.take(3)) {
-                if (at(date, s) != null) continue;
-                final idea = _ideas[s]![(d + s.length) % _ideas[s]!.length];
-                await ref.api.post('/r/meals', {'date': date, 'slot': s, 'title': t(idea.$1, idea.$2), 'planned': true});
-              }
-            }
-          });
-          ref.invalidate(getProvider(path));
-          if (mounted) setState(() => busy = false);
-        }),
-      ]);
-    });
-  }
 }
 
 class AddMealScreen extends ConsumerStatefulWidget {
@@ -171,134 +84,6 @@ class _AddMealState extends ConsumerState<AddMealScreen> {
       })),
     ]);
   }
-}
-
-// ---- Study ---------------------------------------------------------------------------------------------------------
-
-class StudyScreen extends ConsumerStatefulWidget {
-  const StudyScreen({super.key});
-  @override
-  ConsumerState<StudyScreen> createState() => _StudyState();
-}
-
-class _StudyState extends ConsumerState<StudyScreen> {
-  final subject = TextEditingController();
-  int minutes = 25;
-  @override
-  Widget build(BuildContext context) => Load('/r/study', (rows) {
-        final ds = context.ds;
-        final list = rows as List;
-        final by = <String, (int, int)>{};
-        for (final s in list) { final c = by[s['subject']] ?? (0, 0); by[s['subject']] = (c.$1 + 1, c.$2 + (s['minutes'] as int)); }
-        if (subject.text.isEmpty && by.isNotEmpty) subject.text = by.keys.first;
-        final todayMin = list.where((s) => s['date'] == today()).fold<int>(0, (a, s) => a + (s['minutes'] as int));
-        String dur(int m) => m >= 60 ? t('${m ~/ 60}h ${m % 60}m', '${n(m ~/ 60)} ঘণ্টা ${n(m % 60)} মিনিট') : t('$m min', '${n(m)} মিনিট');
-        return Screen(back: true, title: t('Study', 'পড়াশোনা'), children: [
-          Tx(t('Small, steady sessions add up.', 'ছোট ছোট নিয়মিত সেশন মিলেই বড় কিছু হয়।'), (ty) => ty.bodyM, color: ds.text2),
-          const Img('art-study', h: 140),
-          Box(color: ds.primarySoft, child: Column(children: [
-            Tx(t('FOCUS SESSION', 'মনোযোগের সেশন'), (ty) => ty.caption, color: ds.brand), gap8,
-            Tx(n('$minutes:00'), (ty) => ty.display), gap8,
-            Chips([for (final m in [15, 25, 45]) t('$m min', '${n(m)} মিনিট')], isOn: (i) => [15, 25, 45][i] == minutes, onTap: (i) => setState(() => minutes = [15, 25, 45][i])), gap12,
-            Field(t('What will you study?', 'কী পড়বেন?'), subject, hint: t('Math, chapter 4', 'গণিত, অধ্যায় ৪')), gap12,
-            Btn(t('Start', 'শুরু করুন'), onTap: () => context.push('/study/timer?min=$minutes&subject=${Uri.encodeComponent(subject.text.trim().isEmpty ? t('Study', 'পড়াশোনা') : subject.text.trim())}')),
-          ])),
-          Stats([(dur(todayMin), t('Today', 'আজ')), (n(list.length), t('Sessions', 'সেশন')), (n(by.length), t('Subjects', 'বিষয়'))]),
-          if (by.isNotEmpty) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final (i, e) in by.entries.indexed) RowTile(e.key, icon: LucideIcons.bookOpen, toneIndex: i, sub: t('${e.value.$1} sessions', '${n(e.value.$1)}টি সেশন'), trailText: dur(e.value.$2), trailColor: ds.text2, onTap: () => setState(() => subject.text = e.key)),
-          ])),
-        ]);
-      });
-}
-
-class StudyTimerScreen extends ConsumerStatefulWidget {
-  const StudyTimerScreen({super.key, required this.subject, required this.minutes});
-  final String subject;
-  final int minutes;
-  @override
-  ConsumerState<StudyTimerScreen> createState() => _StudyTimerState();
-}
-
-class _StudyTimerState extends ConsumerState<StudyTimerScreen> {
-  late int left = widget.minutes * 60;
-  bool paused = false, saving = false;
-  Timer? timer;
-
-  @override
-  void initState() {
-    super.initState();
-    timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (paused || saving) return;
-      setState(() => left--);
-      if (left <= 0) end();
-    });
-  }
-
-  @override
-  void dispose() { timer?.cancel(); super.dispose(); }
-
-  Future<void> end() async {
-    timer?.cancel();
-    final mins = ((widget.minutes * 60 - left) / 60).round();
-    if (mins < 1) return context.pop();
-    setState(() => saving = true);
-    await attempt(context, () => ref.api.post('/r/study', {'date': today(), 'subject': widget.subject, 'minutes': mins}));
-    ref.reload(['/r/study', '/home']);
-    if (!mounted) return;
-    toast(context, t('$mins minutes saved. Well done.', '${n(mins)} মিনিট সেভ হয়েছে। দারুণ।'));
-    context.pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final total = widget.minutes * 60;
-    return Screen(back: true, onBack: end, title: t('Focus', 'মনোযোগ'), bottom: [
-      Btn(paused ? t('Resume', 'চালিয়ে যান') : t('Pause', 'থামান'), kind: BtnKind.soft, onTap: () => setState(() => paused = !paused)),
-      Btn(t('End session', 'সেশন শেষ করুন'), kind: BtnKind.secondary, busy: saving, onTap: end),
-    ], children: [
-      const Img('art-study', h: 170),
-      Big(n('${(left ~/ 60).toString().padLeft(2, '0')}:${(left % 60).toString().padLeft(2, '0')}'), sub: t('${widget.subject} · ${widget.minutes} minute session', '${widget.subject} · ${n(widget.minutes)} মিনিটের সেশন')),
-      Bar(1 - left / total),
-      NoteCard('', t('Put your phone face down. One thing at a time.', 'ফোনটি উল্টো করে রাখুন। একবারে একটি কাজ।')),
-    ]);
-  }
-}
-
-// ---- Sleep ---------------------------------------------------------------------------------------------------------
-
-class SleepScreen extends ConsumerWidget {
-  const SleepScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/sleep', (s) {
-        final ds = context.ds;
-        final nights = s['nights'] as List;
-        final last = nights.isEmpty ? null : nights.last as Map;
-        final set = ref.settings;
-        Future<void> log() async {
-          final bed = await pickTime(context, last?['bedTime'] ?? '23:00');
-          if (bed == null || !context.mounted) return;
-          final wake = await pickTime(context, last?['wakeTime'] ?? '06:30');
-          if (wake == null || !context.mounted) return;
-          await attempt(context, () => ref.api.put('/sleep', {'bedTime': bed, 'wakeTime': wake}));
-          ref.reload(['/sleep']);
-        }
-        return Screen(back: true, title: t('Sleep', 'ঘুম'), children: [
-          if (last == null) Empty(t('No sleep logged yet', 'এখনো ঘুমের তথ্য নেই'), t('Log last night to see your week.', 'সপ্তাহের চিত্র দেখতে গত রাতের ঘুম লিখুন।'), icon: LucideIcons.bed)
-          else Big(hoursText(last['hours'] as num), sub: t('Last night · ${clock(last['bedTime'])} to ${clock(last['wakeTime'])}', 'গত রাত · ${clock(last['bedTime'])} থেকে ${clock(last['wakeTime'])}')),
-          if (nights.isNotEmpty) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Expanded(child: Tx(t('This week', 'এই সপ্তাহ'), (ty) => ty.titleS)), Tx(t('avg ${hoursText(s['avgHours'] as num)}', 'গড় ${hoursText(s['avgHours'] as num)}'), (ty) => ty.caption, color: ds.text2)]), gap16,
-            Bars([for (final d in nights) (d['hours'] as num) / 10], [for (final d in nights) dayShort(parseDay(d['date'])!)]),
-          ])),
-          Btn(t('Log last night', 'গত রাতের ঘুম লিখুন'), kind: BtnKind.soft, onTap: log),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            RowTile(t('Bedtime reminder', 'ঘুমের রিমাইন্ডার'), icon: LucideIcons.moon, sub: clock(set['bedReminderAt'] ?? '22:45'), trail: Sw(set['bedReminder'] != false, onChanged: (v) => ref.setSetting('bedReminder', v)),
-                onTap: () async { final v = await pickTime(context, set['bedReminderAt'] ?? '22:45'); if (v != null) ref.setSetting('bedReminderAt', v); }),
-            RowTile(t('Wake-up alarm', 'ঘুম ভাঙার অ্যালার্ম'), icon: LucideIcons.bell, toneIndex: 2, sub: clock(set['wakeAlarmAt'] ?? '06:30'), trail: Sw(set['wakeAlarm'] == true, onChanged: (v) => ref.setSetting('wakeAlarm', v)),
-                onTap: () async { final v = await pickTime(context, set['wakeAlarmAt'] ?? '06:30'); if (v != null) ref.setSetting('wakeAlarmAt', v); }),
-          ])),
-          NoteCard('', t('Try putting your phone away 30 minutes before bed tonight.', 'আজ রাতে ঘুমানোর ৩০ মিনিট আগে ফোনটি দূরে রাখার চেষ্টা করুন।')),
-        ]);
-      });
 }
 
 // ---- Mind ----------------------------------------------------------------------------------------------------------
@@ -367,11 +152,12 @@ class MindScreen extends ConsumerWidget {
           if (m['showSupport'] == true) NoteCard(t('It sounds like things have been heavy', 'মনে হচ্ছে কয়েকদিন ধরে কঠিন যাচ্ছে'), t('A few hard days in a row can happen to anyone. Talking to someone can help.', 'পরপর কয়েকটি কঠিন দিন যে কারও আসতে পারে। কারও সাথে কথা বললে উপকার হয়।'), foot: t('See who you can talk to', 'কার সাথে কথা বলা যায় দেখুন'), color: ds.infoSoft, onTap: () => context.push('/mind/support')),
           Sec(t('Take a moment', 'একটু সময় নিন')),
           for (final (i, x) in [
+            (LucideIcons.cloudRain, t('Having a hard day?', 'দিনটা কঠিন যাচ্ছে?'), t('Make today lighter', 'আজকের দিনটা হালকা করুন'), () => context.push('/bad-day')),
             (LucideIcons.wind, t('2-minute breathing', '২ মিনিটের শ্বাস-প্রশ্বাস'), t('Slow down with a guided breath', 'নির্দেশিত শ্বাসে ধীর হোন'), () => showBreathing(context)),
             (LucideIcons.bookOpen, t('Write one line', 'এক লাইন লিখুন'), t('A short note about today', 'আজকের দিন নিয়ে ছোট একটি নোট'), () => context.push('/note')),
             (LucideIcons.sparkles, t('Talk to your companion', 'সঙ্গীর সাথে কথা বলুন'), t('Ask anything, any time', 'যেকোনো সময় যেকোনো কিছু জিজ্ঞেস করুন'), () => context.go('/companion')),
             (LucideIcons.heartHandshake, t('You are not alone', 'আপনি একা নন'), t('People and helplines you can reach', 'যাদের সাথে যোগাযোগ করতে পারেন'), () => context.push('/mind/support')),
-          ].indexed) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: RowTile(x.$2, icon: x.$1, toneIndex: [3, 2, 0, 1][i], sub: x.$3, chev: true, onTap: x.$4)),
+          ].indexed) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: RowTile(x.$2, icon: x.$1, toneIndex: [1, 3, 2, 0, 1][i], sub: x.$3, chev: true, onTap: x.$4)),
         ]);
       });
 }

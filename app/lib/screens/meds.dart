@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../ui/kit.dart';
 import '../ui/more.dart';
+import '../ui/popups.dart';
 
 // Medicine assistant v2 (Phase 3 M34): pills left and refill reminders, the prescription vault (photo plus the medicines
 // the user types), a doctor-visit log with questions to ask, and a caregiver view. The app never suggests a dose.
@@ -248,7 +249,7 @@ class _PrescriptionState extends ConsumerState<PrescriptionScreen> {
           Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)), gap8,
         ]));
     if (src == null) return;
-    final f = await ImagePicker().pickImage(source: src, maxWidth: 1600, maxHeight: 1600, imageQuality: 70);
+    final f = await pickPhoto(context, src, size: 1600, quality: 70);
     if (f == null) return;
     final b = await f.readAsBytes();
     setState(() { shown = b; photo = {'mime': f.mimeType ?? (f.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'), 'data': base64Encode(b)}; });
@@ -283,7 +284,7 @@ class _PrescriptionState extends ConsumerState<PrescriptionScreen> {
       Tx(t('Type them from the paper; the app does not read handwriting.', 'কাগজ দেখে লিখুন; অ্যাপ হাতের লেখা পড়ে না।'), (ty) => ty.caption, color: ds.text2),
       for (final (i, m) in meds.indexed) Box(child: Column(children: [
         Row(children: [Expanded(child: Field(t('Medicine', 'ওষুধ'), m.name)), IconButton(onPressed: () => setState(() => meds.removeAt(i)), icon: Icon(LucideIcons.x, color: ds.icon))]), gap8,
-        Row(children: [Expanded(child: Field(t('Strength', 'মাত্রা'), m.strength, hint: '500 mg')), gap8, Expanded(flex: 2, child: Field(t('How to take (as written)', 'কীভাবে খাবেন (যেমন লেখা)'), m.how, hint: t('1+0+1 after food', '১+০+১ খাবার পর')))]),
+        Row(children: [Expanded(child: Field(t('Strength', 'মাত্রা'), m.strength, hint: t('500 mg', '৫০০ মি.গ্রা.'))), gap8, Expanded(flex: 2, child: Field(t('How to take (as written)', 'কীভাবে খাবেন (যেমন লেখা)'), m.how, hint: t('1+0+1 after food', '১+০+১ খাবার পর')))]),
         if (widget.id != null && m.name.text.trim().isNotEmpty && ref.routeShown('/health/medicines')) Align(alignment: Alignment.centerRight, child: Btn(t('Track pills', 'বড়ি গুনে রাখুন'), kind: BtnKind.text, wide: false, onTap: () async {
           final all = await ref.read(apiProvider).get('/health/stock') as Map;
           if (context.mounted) await stockSheet(context, ref, all, prefill: {'name': m.name.text.trim()}, prescriptionId: widget.id);

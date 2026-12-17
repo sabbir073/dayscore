@@ -287,6 +287,14 @@ class PosePainter extends CustomPainter {
       } else if (type == 'bag') {
         final h = Offset.lerp(j['lHand']!, j['rHand']!, 0.5)!;
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: h + Offset(0, unit * 0.05), width: unit * 0.14, height: unit * 0.12), Radius.circular(unit * 0.03)), Paint()..color = const Color(0xFF4F8FD6));
+      } else if (type == 'book') {
+        final h = Offset.lerp(j['lHand']!, j['rHand']!, 0.5)!;
+        final r = Rect.fromCenter(center: h + Offset(dirX * unit * 0.02, -unit * 0.02), width: unit * 0.16, height: unit * 0.11);
+        canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(unit * 0.01)), Paint()..color = const Color(0xFF2E7D5B));
+        canvas.drawLine(r.topCenter, r.bottomCenter, Paint()..color = const Color(0xFFF3E9C6)..strokeWidth = unit * 0.01);
+      } else if (type == 'mat') {
+        final xs = j.values.map((o) => o.dx);
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(xs.reduce(math.min) - unit * 0.12, floorY - unit * 0.012, xs.reduce(math.max) + unit * 0.12, floorY + unit * 0.012), Radius.circular(unit * 0.01)), Paint()..color = const Color(0xFF7656C9).withValues(alpha: 0.35));
       } else if (type == 'bike') {
         final hp = j['hip']!;
         for (final dx in [-0.22, 0.22]) canvas.drawCircle(Offset(hp.dx + dx * unit, floorY - unit * 0.13), unit * 0.13, paint);

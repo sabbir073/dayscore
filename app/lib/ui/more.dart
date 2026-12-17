@@ -1,5 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../screens/p4.dart' show shareStudio;
+
+import 'avatar.dart' show avatarSrc;
 import 'kit.dart';
 
 /// Shared pieces for the Phase 2 screens.
@@ -20,8 +24,10 @@ class LinkGrid extends ConsumerWidget {
 
 /// A round letter avatar.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 40, this.ring = false});
+  const Avatar(this.name, {super.key, this.size = 40, this.ring = false, this.url});
   final String name;
+  /// The person's own picture (avatarUrl), when they added one.
+  final Object? url;
   final double size;
   final bool ring;
   @override
@@ -29,6 +35,12 @@ class Avatar extends StatelessWidget {
     final ds = context.ds;
     final i = name.isEmpty ? 0 : name.codeUnitAt(0);
     final (bg, fg) = tone(context, i);
+    final src = avatarSrc(url);
+    if (src != null) {
+      return Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, border: ring ? Border.all(color: ds.accent, width: 2) : null),
+          child: ClipOval(child: CachedNetworkImage(imageUrl: src, width: size, height: size, fit: BoxFit.cover, memCacheWidth: (size * 3).round(),
+              errorWidget: (_, _, _) => Container(color: bg))));
+    }
     return Container(width: size, height: size, alignment: Alignment.center,
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: ring ? Border.all(color: ds.accent, width: 2) : null),
         child: Tx(name.isEmpty ? '?' : name.characters.first.toUpperCase(), (ty) => ty.titleS.copyWith(fontSize: size * .4), color: fg));
@@ -61,7 +73,7 @@ class Tag extends StatelessWidget {
   final int i;
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: tone(context, i).$1, borderRadius: BorderRadius.circular(10)), child: Tx(text, (ty) => ty.caption, color: tone(context, i).$2));
+      decoration: BoxDecoration(color: tone(context, i).$1, borderRadius: BorderRadius.circular(999)), child: Tx(text, (ty) => ty.caption, color: tone(context, i).$2));
 }
 
 /// Shows a list of earned badges as a friendly toast.
@@ -96,15 +108,8 @@ Future<void> shareLink(WidgetRef ref, String text, String url, {String? cardId, 
   await SharePlus.instance.share(ShareParams(text: '$text\n$url'));
 }
 
-/// Makes a share card on the server (so the link has a preview) and opens the share sheet.
-Future<void> shareCard(BuildContext context, WidgetRef ref, String type, Map<String, dynamic> payload, String text) async {
-  try {
-    final r = await ref.api.post('/share/cards', {'type': type, 'payload': payload}) as Map;
-    await shareLink(ref, text, r['url'], cardId: r['id']);
-  } catch (e) {
-    if (context.mounted) toast(context, e.toString());
-  }
-}
+/// Makes a share card on the server (theme, headline, caption, picture) and opens the share sheet.
+Future<void> shareCard(BuildContext context, WidgetRef ref, String type, Map<String, dynamic> payload, String text) => shareStudio(context, ref, type, payload, text);
 
 String minSec(int s) => '${n(s ~/ 60)}:${n((s % 60).toString().padLeft(2, '0'))}';
 

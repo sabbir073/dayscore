@@ -10,6 +10,7 @@ import { Feature, Features } from './features';
 import { P2 } from './p2';
 import { dec, enc } from './sealed';
 import { allowancePresets, familyCategories } from './seed/p3/family';
+import { FAMILY_FIXED, FAMILY_MAX_OWN, FamCatSettings, familyCats, familyDup, moveFamilyLines } from './own-lists';
 
 /**
  * Family hub and joint budget (Phase 3 Part 5). One family per person, up to 10 members.
@@ -39,6 +40,11 @@ export class FamilyController {
     const members = await this.db.familyMember.findMany({ where: { familyId: me.familyId }, orderBy: { joinedAt: 'asc' } });
     const today = await this.p2.today(uid);
     return { fam: me.family, me, members, s: (me.family.settings ?? {}) as FSettings, today, month: today.slice(0, 7) };
+  }
+  /** The family's category list: admin defaults, renamed or hidden by this family, plus the family's own. */
+  private async cats(fam: { settings?: unknown } | null, all = false) {
+    const cfg = await this.db.appConfig.findUnique({ where: { key: 'family.categories' } });
+    return familyCats((cfg?.value ?? familyCategories) as { id: string; name: L; icon?: string }[], ((fam?.settings ?? {}) as { categories?: FamCatSettings }).categories, all);
   }
   private must(ok: unknown, msg = 'You do not have permission for this in your family') { if (ok !== true) throw new ForbiddenException(msg); }
   private async premium(ownerId: string) {
@@ -129,7 +135,7 @@ export class FamilyController {
     if (!lvl) return;
     await this.db.familyBudget.update({ where: { id: b.id }, data: { alerted: { ...alerted, [cat]: lvl } } });
     const owner = c.members.find((m) => m.role === 'OWNER');
-    const cats = ((await this.db.appConfig.findUnique({ where: { key: 'family.categories' } }))?.value ?? familyCategories) as { id: string; name: L }[];
+    const cats = await this.cats(c.fam, true);
     const nm = cats.find((x) => x.id === cat)?.name ?? { en: cat, bn: cat };
     const line2 = await this.p2.coach(owner?.userId ?? c.me.userId, lvl === 100 ? 'FAMILY_BUDGET_100' : 'FAMILY_BUDGET_80', { cat: nm.bn });
     const en = await this.p2.coach(owner?.userId ?? c.me.userId, lvl === 100 ? 'FAMILY_BUDGET_100' : 'FAMILY_BUDGET_80', { cat: nm.en });
@@ -144,8 +150,7 @@ export class FamilyController {
   @Feature('family.group') @Get() async hub(@Uid() uid: string) {
     const me = await this.mine(uid);
     if (!me) {
-      const cfg = await this.db.appConfig.findUnique({ where: { key: 'family.categories' } });
-      return { family: null, templates: await this.templates(), categories: cfg?.value ?? familyCategories };
+      return { family: null, templates: await this.templates(), categories: await this.cats(null) };
     }
     const c = await this.ctx(uid);
     await this.runAllowances(c);
@@ -188,7 +193,7 @@ export class FamilyController {
       contributions: contrib,
       children: childRows.map((ch) => ({ ...ch, memberId: children.find((m) => m.childId === ch.id)?.id })),
       pocket: myPocket ?? null,
-      categories: cfg?.value ?? familyCategories,
+      categories: await this.cats(c.fam), allCategories: await this.cats(c.fam, true),
       coach: adult ? await this.p2.coach(uid, 'FAMILY_HUB') : await this.p2.coach(uid, 'FAMILY_TEEN'),
       meeting: adult && day === 5 ? await this.meeting(c) : null,
     };
@@ -252,6 +257,84 @@ export class FamilyController {
     if (role === 'TEEN') await this.pocketOf(fam.id, m.id);
     await this.notify([fam.ownerId], 'FAMILY', { en: `${m.name} joined ${fam.name}`, bn: `${m.name} ${fam.name}-এ যোগ দিয়েছেন` }, null);
     return this.hub(uid);
+  }
+
+  // ---- the family's own categories (H.6) ------------------------------------------------------------------------------
+  private async saveCats(c: Ctx, next: FamCatSettings) {
+    await this.db.family.update({ where: { id: c.fam.id }, data: { settings: { ...(c.fam.settings ?? {}), categories: next } as object } });
+  }
+  private catSettings(c: Ctx): FamCatSettings { return { own: [], hidden: [], renamed: {}, ...(((c.fam.settings ?? {}) as { categories?: FamCatSettings }).categories ?? {}) }; }
+  private catName(b: { name?: unknown }) {
+    const raw = b?.name && typeof b.name === 'object' ? (b.name as Record<string, string>) : { bn: String(b?.name ?? ''), en: String(b?.name ?? '') };
+    const bn = String(raw.bn ?? raw.en ?? '').trim().slice(0, 40), en = String(raw.en ?? raw.bn ?? '').trim().slice(0, 40);
+    if (!bn && !en) throw new BadRequestException('Give the category a name');
+    return { bn: bn || en, en: en || bn };
+  }
+
+  @Feature('family.wallets') @Post('categories') async addCat(@Uid() uid: string, @Body() b: { name?: unknown; icon?: string }) {
+    const c = await this.ctx(uid);
+    this.must(canManage(c.me, c.s));
+    const s = this.catSettings(c);
+    if ((s.own ?? []).length >= FAMILY_MAX_OWN) throw new BadRequestException(`A family can add up to ${FAMILY_MAX_OWN} categories of its own`);
+    const name = this.catName(b);
+    const all = await this.cats(c.fam, true);
+    const dup = familyDup(all, name.bn) ?? familyDup(all, name.en);
+    if (dup) {
+      // The same name again: bring a hidden one back instead of making a twin.
+      if (dup.hidden) { await this.saveCats(c, { ...s, hidden: (s.hidden ?? []).filter((x) => x !== dup.id) }); return { id: dup.id, restored: true }; }
+      throw new BadRequestException('Your family already has a category with this name');
+    }
+    const id = `fc_${randomBytes(5).toString('hex')}`;
+    await this.saveCats(c, { ...s, own: [...(s.own ?? []), { id, name, icon: /^[a-z0-9-]{1,30}$/.test(String(b.icon ?? '')) ? String(b.icon) : 'circle-dot' }] });
+    return { id };
+  }
+
+  @Feature('family.wallets') @Patch('categories/:id') async editCat(@Uid() uid: string, @Param('id') id: string, @Body() b: { name?: unknown; icon?: string; hidden?: boolean }) {
+    const c = await this.ctx(uid);
+    this.must(canManage(c.me, c.s));
+    const s = this.catSettings(c);
+    const all = await this.cats(c.fam, true);
+    const cur = all.find((x) => x.id === id);
+    if (!cur) throw new NotFoundException('Category not found');
+    if (b.name !== undefined) {
+      const name = this.catName(b);
+      if (familyDup(all, name.bn, id) ?? familyDup(all, name.en, id)) throw new BadRequestException('Your family already has a category with this name');
+      if (cur.own) s.own = (s.own ?? []).map((o) => (o.id === id ? { ...o, name } : o));
+      else s.renamed = { ...(s.renamed ?? {}), [id]: name };
+    }
+    if (b.icon && cur.own && /^[a-z0-9-]{1,30}$/.test(b.icon)) s.own = (s.own ?? []).map((o) => (o.id === id ? { ...o, icon: b.icon } : o));
+    if (typeof b.hidden === 'boolean') {
+      if (cur.own) throw new BadRequestException('Delete your own category instead of hiding it');
+      if (b.hidden && FAMILY_FIXED.includes(id)) throw new BadRequestException('The app itself uses this category, so it stays');
+      s.hidden = b.hidden ? [...new Set([...(s.hidden ?? []), id])] : (s.hidden ?? []).filter((x) => x !== id);
+    }
+    await this.saveCats(c, s);
+    return { ok: true };
+  }
+
+  /** Removes one of the family's own categories. Its entries, bills, requests and budget lines move to `moveTo` (Other when not given), so no total changes. */
+  @Feature('family.wallets') @Delete('categories/:id') async removeCat(@Uid() uid: string, @Param('id') id: string, @Query('moveTo') moveTo?: string) {
+    const c = await this.ctx(uid);
+    this.must(canManage(c.me, c.s));
+    const s = this.catSettings(c);
+    if (!(s.own ?? []).some((o) => o.id === id)) throw new BadRequestException('Only a category your family added can be deleted. A standard one can be hidden.');
+    const target = (await this.cats(c.fam)).find((x) => x.id === (moveTo || 'other') && x.id !== id);
+    if (!target) throw new BadRequestException('Pick another category to move the entries to');
+    const budgets = await this.db.familyBudget.findMany({ where: { familyId: c.fam.id } });
+    const [tx, bills, reqs] = await this.db.$transaction([
+      this.db.familyTransaction.updateMany({ where: { familyId: c.fam.id, category: id }, data: { category: target.id } }),
+      this.db.familyBill.updateMany({ where: { familyId: c.fam.id, category: id }, data: { category: target.id } }),
+      this.db.spendRequest.updateMany({ where: { familyId: c.fam.id, category: id }, data: { category: target.id } }),
+      ...budgets.filter((x) => ((x.lines ?? []) as { cat: string }[]).some((l) => l.cat === id)).map((x) => this.db.familyBudget.update({ where: { id: x.id }, data: { lines: moveFamilyLines(x.lines as { cat: string; amount: number }[], id, target.id) } })),
+    ]);
+    await this.saveCats(c, { ...s, own: (s.own ?? []).filter((o) => o.id !== id) });
+    return { movedTo: target.id, moved: (tx as { count: number }).count + (bills as { count: number }).count + (reqs as { count: number }).count };
+  }
+
+  @Feature('family.wallets') @Get('categories/:id/usage') async catUsage(@Uid() uid: string, @Param('id') id: string) {
+    const c = await this.ctx(uid);
+    const [entries, bills] = await Promise.all([this.db.familyTransaction.count({ where: { familyId: c.fam.id, category: id } }), this.db.familyBill.count({ where: { familyId: c.fam.id, category: id } })]);
+    return { entries, bills };
   }
 
   // ---- members and settings (owner) -----------------------------------------------------------------------------------
@@ -767,7 +850,7 @@ export class FamilyController {
     return this.bazar(uid);
   }
   /** Any adult ticks items live in bazar mode; the app polls every few seconds while the list is open. */
-  @Feature('family.bazar') @Patch('bazar/items/:id') async tick(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number }) {
+  @Feature('family.bazar') @Patch('bazar/items/:id') async tick(@Uid() uid: string, @Param('id') id: string, @Body() b: { done?: boolean; price?: number; qty?: number; unit?: string }) {
     const c = await this.ctx(uid);
     this.must(isAdult(c.me));
     const it = await this.db.bazarItem.findFirst({ where: { id, plan: { userId: this.famKey(c.fam.id) } } });
@@ -775,6 +858,8 @@ export class FamilyController {
     const data: any = {};
     if (typeof b.done === 'boolean') data.done = b.done;
     if (b.price != null) data.price = Math.max(0, Math.round(Number(b.price)));
+    if (b.qty != null && Number(b.qty) > 0) data.qty = Math.round(Number(b.qty) * 100) / 100;
+    if (typeof b.unit === 'string' && b.unit.trim()) data.unit = b.unit.trim().slice(0, 12);
     return this.db.bazarItem.update({ where: { id }, data });
   }
   @Feature('family.bazar') @Post('bazar/items') async addItem(@Uid() uid: string, @Body() b: { name: string; qty?: number; unit?: string; price?: number }) {

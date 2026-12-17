@@ -199,10 +199,10 @@ export class MedsController {
   }
   /** Recount: "I have 12 left now". */
   @Feature('health.refills') @Post('stock/:id/count') async count(@Uid() uid: string, @Param('id') id: string, @Body() b: { pillsLeft: number }) {
-    await this.stockOf(uid, id);
+    const s0 = await this.stockOf(uid, id);
     const n = Number(b?.pillsLeft);
     if (!Number.isFinite(n) || n < 0 || n > 10000) throw new BadRequestException('Type how many are left');
-    return this.meds.view(await this.db.medicineStock.update({ where: { id }, data: { pillsLeft: n, countedAt: new Date() } }));
+    return this.meds.view(await this.db.medicineStock.update({ where: { id }, data: { pillsLeft: n, countedAt: new Date(), ...(s0.warnDays === 0 ? { warnDays: 5 } : {}) } }));
   }
   /** Bought more: adds to today's estimate. */
   @Feature('health.refills') @Post('stock/:id/refill') async refill(@Uid() uid: string, @Param('id') id: string, @Body() b: { added: number }) {

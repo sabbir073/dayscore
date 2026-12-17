@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { AuthUser, Me, Public, Roles } from './common';
 import { Db } from './db';
 import { GATED, integrationReady } from './integrations-def';
+import { Audience, DEFAULT_RULES, eligible, Who, whoOf } from './eligibility';
 
 export type Eff = 'ON' | 'OFF' | 'SOON' | 'RO' | 'LOCKED';
 export const Feature = (...keys: string[]) => SetMetadata('feature', keys);
@@ -27,6 +28,8 @@ export type FlagRow = {
 export type UserCtx = {
   id: string | null; email?: string | null; role?: string; plan?: string; persona?: string | null; religion?: string | null; country?: string | null;
   locale?: string | null; ageBand?: string | null; platform?: string | null; appVersion?: string | null; family?: boolean; b2b?: boolean;
+  /** Part K.4: who the person is, for the eligibility rules; optIn = modules they turned on by hand. */
+  who?: Who | null; optIn?: Record<string, boolean>;
 };
 const STAFF = ['MODERATOR', 'ADMIN', 'SUPER_ADMIN', 'PRODUCT_ADMIN', 'FINANCE_ADMIN', 'REVIEWER_MEDICAL', 'REVIEWER_FAITH'];
 const verNum = (v?: string | null) => (v ?? '0').split(/[.+]/).slice(0, 3).reduce((s, p, i) => s + (Number(p) || 0) * [1e6, 1e3, 1][i], 0);
@@ -39,7 +42,7 @@ export const armOf = (uid: string, e: { id: string; splitPercent: number }): 'A'
 /** Health, faith and Quran keys never run as experiments (their meaning must not vary between users). */
 export const NO_EXPERIMENT = /^(health|faith|quran|kids|family\.children)\b/;
 
-export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Date(), festivals: Map<string, { date: Date; endDate: Date | null }> = new Map(), notReady: Set<string> = new Set(), experiments: Map<string, ExpRow> = new Map()): Record<string, Eff> {
+export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Date(), festivals: Map<string, { date: Date; endDate: Date | null }> = new Map(), notReady: Set<string> = new Set(), experiments: Map<string, ExpRow> = new Map(), rules: Record<string, Audience> = DEFAULT_RULES): Record<string, Eff> {
   const out: Record<string, Eff> = {};
   const off = (r: FlagRow): Eff => (r.offBehavior === 'SHOW_COMING_SOON' ? 'SOON' : r.offBehavior === 'READ_ONLY' ? 'RO' : 'OFF');
   const own = (r: FlagRow): Eff => {
@@ -47,6 +50,8 @@ export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Dat
     if (notReady.has(r.key)) return off(r);
     const staff = STAFF.includes(u.role ?? '');
     if (r.state === 'OFF') return off(r);
+    // K.4: a module that does not fit the person is simply not there for them (never "coming soon").
+    if (!eligible(r.key, u.who, rules, u.optIn)) return 'OFF';
     if (r.state === 'INTERNAL' && !staff) return off(r);
     if (r.state === 'BETA' && !staff && !(u.id && r.testers.includes(u.id)) && !(u.email && r.testers.includes(u.email))) return off(r);
     const s = r.schedule;
@@ -88,23 +93,26 @@ export function resolveAll(rows: Map<string, FlagRow>, u: UserCtx, now = new Dat
 
 @Injectable()
 export class Features {
-  private cache: { at: number; rows: Map<string, FlagRow>; festivals: Map<string, { date: Date; endDate: Date | null }>; notReady: Set<string>; experiments: Map<string, ExpRow> } | null = null;
+  private cache: { at: number; rows: Map<string, FlagRow>; festivals: Map<string, { date: Date; endDate: Date | null }>; notReady: Set<string>; experiments: Map<string, ExpRow>; rules: Record<string, Audience> } | null = null;
   private users = new Map<string, { at: number; ctx: UserCtx }>();
   version = Date.now();
   constructor(private db: Db) {}
 
   async rows() {
     if (this.cache && Date.now() - this.cache.at < 60_000) return this.cache;
-    const [all, fest, ints, exps] = await Promise.all([
+    const [all, fest, ints, exps, er] = await Promise.all([
       this.db.featureFlag.findMany({ where: { level: { not: null } } }), this.db.festival.findMany({ select: { id: true, date: true, endDate: true } }), this.db.integration.findMany(),
       this.db.experiment.findMany({ where: { status: 'RUNNING' }, select: { id: true, featureKey: true, splitPercent: true } }).catch(() => []),
+      this.db.appConfig.findUnique({ where: { key: 'eligibility.rules' } }).catch(() => null),
     ]);
     const notReady = new Set(Object.entries(GATED).filter(([, id]) => !integrationReady(id, ints.find((i) => i.id === id))).map(([k]) => k));
-    this.cache = { at: Date.now(), rows: new Map(all.map((r) => [r.key, r as unknown as FlagRow])), festivals: new Map(fest.map((f) => [f.id, f])), notReady, experiments: new Map(exps.map((e) => [e.featureKey, e])) };
+    this.cache = { at: Date.now(), rows: new Map(all.map((r) => [r.key, r as unknown as FlagRow])), festivals: new Map(fest.map((f) => [f.id, f])), notReady, experiments: new Map(exps.map((e) => [e.featureKey, e])), rules: { ...DEFAULT_RULES, ...((er?.value ?? {}) as Record<string, Audience>) } };
     return this.cache;
   }
   /** Flag changes call this; the next request (and the app's next poll) sees the new map. */
   invalidate() { this.cache = null; this.users.clear(); this.version = Date.now(); }
+  /** K.4: a person's sex, life stage or children changed; their map is worked out again on the next call. */
+  forget(uid: string) { this.users.delete(uid); }
 
   async userCtx(uid: string | null, hdr: { platform?: string; appVersion?: string } = {}): Promise<UserCtx> {
     if (!uid) return { id: null, platform: hdr.platform ?? null, appVersion: hdr.appVersion ?? null };
@@ -113,7 +121,9 @@ export class Features {
     const u = await this.db.user.findUnique({ where: { id: uid }, select: { email: true, role: true, plan: true, personaCode: true, country: true, locale: true, profile: { select: { religionCode: true } } } });
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { ageBand: true } }).catch(() => null);
     const extra = await this.entitlements(uid);
-    const ctx: UserCtx = { id: uid, email: u?.email, role: u?.role, plan: u?.plan, persona: u?.personaCode, country: u?.country, locale: u?.locale, religion: u?.profile?.religionCode, ageBand: hp?.ageBand ?? null, ...extra };
+    const who = await whoOf(this.db, uid);
+    const optIn = ((await this.db.profile.findUnique({ where: { userId: uid }, select: { settings: true } }).catch(() => null))?.settings as any)?.optIn ?? {};
+    const ctx: UserCtx = { id: uid, email: u?.email, role: u?.role, plan: u?.plan, persona: u?.personaCode, country: u?.country, locale: u?.locale, religion: u?.profile?.religionCode, ageBand: hp?.ageBand ?? null, who, optIn, ...extra };
     this.users.set(uid, { at: Date.now(), ctx });
     return { ...ctx, platform: hdr.platform ?? null, appVersion: hdr.appVersion ?? null };
   }
@@ -128,8 +138,8 @@ export class Features {
   }
 
   async resolve(uid: string | null, hdr: { platform?: string; appVersion?: string } = {}) {
-    const { rows, festivals, notReady, experiments } = await this.rows();
-    return resolveAll(rows, await this.userCtx(uid, hdr), new Date(), festivals, notReady, experiments);
+    const { rows, festivals, notReady, experiments, rules } = await this.rows();
+    return resolveAll(rows, await this.userCtx(uid, hdr), new Date(), festivals, notReady, experiments, rules);
   }
   async isOn(uid: string | null, key: string) {
     const m = await this.resolve(uid);

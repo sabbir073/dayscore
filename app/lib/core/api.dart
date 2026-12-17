@@ -11,7 +11,8 @@ import 'i18n.dart';
 const apiBase = String.fromEnvironment('API_URL', defaultValue: 'https://dayscore-api.gamesyap.com/v1');
 
 /// Sent with every request so the Control Center can target platforms and app versions.
-const appVersion = '1.3.0';
+const appVersion = '1.4.6';
+const appBuild = '11';
 String get appPlatform => kIsWeb ? 'web' : defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
 
 /// Address of a picture served by the backend (photos and illustrations are not bundled, to keep the app small).
@@ -40,6 +41,8 @@ class Api {
   late final Dio dio;
   static const _secure = FlutterSecureStorage();
   String? _access, _refresh;
+  /// The person's sign-in token (not a Kid Mode token), for crash reports.
+  String? get accessToken => _access;
   Future<bool>? _refreshing;
 
   /// True while the last request could not reach the server.
@@ -77,6 +80,9 @@ class Api {
     if ((r.statusCode ?? 500) >= 300) throw ApiError('Not found', status: r.statusCode);
     return Uint8List.fromList(r.data as List<int>);
   }
+
+  /// Sends a file as the raw request body (profile picture and other photos the server resizes).
+  Future<dynamic> postBytes(String path, Uint8List data, String mime) async => _unwrap(await _raw('POST', path, body: data, contentType: mime));
 
   /// A fresh access token, for links the phone opens itself (for example the money CSV download).
   Future<String?> token() async {
@@ -127,14 +133,15 @@ class Api {
 
   Future<bool> refreshNow() => _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
 
-  Future<Response<dynamic>> _raw(String method, String path, {Object? body, bool auth = true, ResponseType? type}) async {
+  Future<Response<dynamic>> _raw(String method, String path, {Object? body, bool auth = true, ResponseType? type, String? contentType}) async {
     if (_kid != null) {
-      final r = await dio.request(path, data: body, options: Options(method: method, responseType: type, headers: {if (auth) 'authorization': 'Bearer $_kid'}));
+      final r = await dio.request(path, data: body, options: Options(method: method, responseType: type, contentType: contentType, headers: {if (auth) 'authorization': 'Bearer $_kid'}));
       if (r.statusCode == 401 && auth) onKidEnded?.call();
       return r;
     }
     Future<Response<dynamic>> go() => dio.request(path,
-        data: body, options: Options(method: method, responseType: type, headers: {if (auth && _access != null) 'authorization': 'Bearer $_access'}));
+        data: body is Uint8List ? Stream.fromIterable([body]) : body,
+        options: Options(method: method, responseType: type, contentType: contentType, headers: {if (auth && _access != null) 'authorization': 'Bearer $_access', if (body is Uint8List) Headers.contentLengthHeader: body.length}));
     if (auth && _access == null && _refresh != null) await refreshNow();
     var r = await go();
     if (r.statusCode == 401 && auth && await refreshNow()) r = await go();
@@ -182,6 +189,25 @@ class Api {
       offline.value = true;
       throw ApiError(e.message ?? 'No connection', offline: true);
     }
+  }
+
+  /// M47 E.2b point 8: a tick made without internet is kept on the phone and sent when the connection returns.
+  /// Returns null when it was queued.
+  Future<dynamic> sendOrQueue(String method, String path, [Object? body]) async {
+    try {
+      return await send(method, path, body);
+    } on ApiError catch (e) {
+      if (!e.offline) rethrow;
+      _queue = [..._queue, jsonEncode({'m': method, 'p': path, 'b': body})];
+      return null;
+    }
+  }
+
+  /// Picks up ticks a notification button queued while the app was closed, then sends them.
+  Future<void> reloadQueue() async {
+    await prefs.reload();
+    pending.value = _queue.length;
+    if (_queue.isNotEmpty) await flush();
   }
 
   Future<dynamic> post(String path, [Object? body]) => send('POST', path, body);

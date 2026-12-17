@@ -2,11 +2,15 @@ import { l } from '../common';
 
 export const religions = [
   { code: 'ISLAM', name: l('Islam', 'ইসলাম'), weeklyReviewDay: 5 },
-  { code: 'HINDUISM', name: l('Hinduism', 'হিন্দু ধর্ম'), weeklyReviewDay: 0 },
-  { code: 'BUDDHISM', name: l('Buddhism', 'বৌদ্ধ ধর্ম'), weeklyReviewDay: 0 },
-  { code: 'CHRISTIANITY', name: l('Christianity', 'খ্রিস্ট ধর্ম'), weeklyReviewDay: 0 },
-  { code: 'OTHER', name: l('Other', 'অন্যান্য'), weeklyReviewDay: 5 },
+  { code: 'CHRISTIANITY', name: l('Christianity', 'খ্রিষ্টধর্ম'), weeklyReviewDay: 0 },
+  { code: 'HINDUISM', name: l('Hinduism', 'হিন্দুধর্ম'), weeklyReviewDay: 0 },
+  { code: 'BUDDHISM', name: l('Buddhism', 'বৌদ্ধধর্ম'), weeklyReviewDay: 0 },
+  // Redesign (Figma 07): Jewish, Sikh and secular join the list; their days use the general theme.
+  { code: 'JUDAISM', name: l('Judaism', 'ইহুদিধর্ম'), weeklyReviewDay: 6 },
+  { code: 'SIKHISM', name: l('Sikhism', 'শিখধর্ম'), weeklyReviewDay: 0 },
+  { code: 'SECULAR', name: l('Not religious', 'ধর্মনিরপেক্ষ'), weeklyReviewDay: 5 },
   { code: 'NONE', name: l('Prefer not to say', 'বলতে চাই না'), weeklyReviewDay: 5 },
+  { code: 'OTHER', name: l('Other', 'অন্যান্য'), weeklyReviewDay: 5 },
 ].map((r, i) => ({ ...r, sortOrder: i }));
 
 export const professions = [
@@ -17,6 +21,7 @@ export const professions = [
 
 type T = [id: string, category: string, timeOfDay: string, time: string | null, weight: number, icon: string, en: string, bn: string, religion?: string | null, profession?: string | null, core?: boolean];
 const T: T[] = [
+  ['wake', 'SLEEP', 'MORNING', '06:00', 3, 'sunrise', 'Wake up', 'ঘুম থেকে ওঠা', null, null, true],
   ['fajr', 'FAITH', 'MORNING', '05:05', 10, 'moon', 'Fajr prayer', 'ফজরের নামাজ', 'ISLAM'],
   ['dhuhr', 'FAITH', 'MIDDAY', '13:15', 10, 'moon', 'Dhuhr prayer', 'যোহরের নামাজ', 'ISLAM'],
   ['asr', 'FAITH', 'AFTERNOON', '16:00', 10, 'moon', 'Asr prayer', 'আসরের নামাজ', 'ISLAM'],
@@ -31,7 +36,7 @@ const T: T[] = [
   ['water', 'FOOD', 'MORNING', '06:00', 5, 'droplet', 'Glass of water after waking', 'ঘুম থেকে উঠে এক গ্লাস পানি', null, null, true],
   ['walk', 'FITNESS', 'MORNING', '07:00', 6, 'footprints', '20-minute walk', '২০ মিনিট হাঁটা', null, null, true],
   ['stretch', 'FITNESS', 'EVENING', '18:30', 4, 'dumbbell', 'Evening stretch', 'সন্ধ্যার স্ট্রেচিং'],
-  ['breakfast', 'FOOD', 'MORNING', '08:00', 4, 'utensils', 'Eat breakfast before 9', '৯টার আগে নাশতা'],
+  ['breakfast', 'FOOD', 'MORNING', '08:00', 4, 'utensils', 'Breakfast', 'সকালের নাশতা'],
   ['read', 'STUDY', 'AFTERNOON', '14:00', 5, 'book', 'Read 10 pages', '১০ পৃষ্ঠা পড়া', null, null, true],
   ['study', 'STUDY', 'EVENING', '19:30', 8, 'graduation-cap', 'Study block, 45 minutes', '৪৫ মিনিট পড়াশোনা', null, 'STUDENT'],
   ['plan', 'WORK', 'MORNING', '09:00', 5, 'list-checks', 'Plan the top 3 tasks of the day', 'দিনের সেরা ৩টি কাজ ঠিক করুন', null, 'OFFICE'],
@@ -40,10 +45,19 @@ const T: T[] = [
   ['family', 'FAMILY', 'NIGHT', '21:30', 6, 'users', 'Family time, no phone', 'পরিবারের সাথে সময়, ফোন ছাড়া'],
   ['parents', 'FAMILY', 'EVENING', '18:00', 5, 'phone', 'Call your parents', 'বাবা-মাকে ফোন করুন'],
   ['phone', 'PHONE', 'NIGHT', '22:00', 5, 'smartphone', 'Phone away 30 minutes before bed', 'ঘুমের ৩০ মিনিট আগে ফোন দূরে'],
-  ['sleep', 'SLEEP', 'NIGHT', '23:00', 6, 'bed', 'In bed by 11', '১১টার মধ্যে ঘুমাতে যাওয়া'],
+  ['sleep', 'SLEEP', 'NIGHT', '23:00', 6, 'bed', 'Go to bed on time', 'সময়মতো ঘুমাতে যাওয়া'],
 ];
+/** Part K.2: where each template sits in the person's own day. The time column above is only the fallback. */
+const ANCHOR: Record<string, [string, number]> = {
+  wake: ['WAKE', 0], fajr: ['PRAYER', 0], dhuhr: ['PRAYER', 0], asr: ['PRAYER', 0], maghrib: ['PRAYER', 0], isha: ['PRAYER', 0],
+  quran: ['WAKE', 20], puja: ['WAKE', 30], gita: ['DINNER', -30], meditate: ['WAKE', 30], bible: ['WAKE', 30],
+  gratitude: ['SLEEP', -90], water: ['WAKE', 0], walk: ['WAKE', 60], stretch: ['WORK_END', 90], breakfast: ['BREAKFAST', 0],
+  read: ['LUNCH', 30], study: ['DINNER', -60], plan: ['WORK_START', 0], accounts: ['DINNER', 0], expense: ['SLEEP', -120],
+  family: ['SLEEP', -90], parents: ['WORK_END', 60], phone: ['SLEEP', -30], sleep: ['SLEEP', 0],
+};
 export const taskTemplates = T.map(([id, category, timeOfDay, time, defaultWeight, icon, en, bn, religionCode, professionCode, isCore], i) => ({
   id: `tpl_${id}`, category, timeOfDay, time, defaultWeight, icon, title: l(en, bn), religionCode: religionCode ?? null, professionCode: professionCode ?? null, isCore: !!isCore, sortOrder: i,
+  anchor: ANCHOR[id]?.[0] ?? null, offsetMin: ANCHOR[id]?.[1] ?? 0,
 }));
 
 type Pg = [slug: string, category: string, image: string, days: number, minutes: number, en: string, bn: string, sen: string, sbn: string, weeks: [string, string, string, string][]];
@@ -190,6 +204,15 @@ export const finCategories = [
   ['salary', 'Salary', 'বেতন', 'banknote', 0, 'INCOME'], ['income-other', 'Other income', 'অন্যান্য আয়', 'plus', 0, 'INCOME'],
 ].map(([id, en, bn, icon, share, type], i) => ({ id: `cat_${id}`, name: l(en as string, bn as string), icon: icon as string, share: share as number, type: type as string, sortOrder: i }));
 
+/** H.6 defaults: two sub-categories under Food, and the shopping-list groups. Admin can edit all of them. */
+export const finSubCategories = [
+  ['food_bazar', 'Bazar', 'বাজার', 'basket', 'cat_food'], ['food_out', 'Eating out', 'বাইরে খাওয়া', 'utensils', 'cat_food'],
+].map(([id, en, bn, icon, parentId], i) => ({ id: `cat_${id}`, name: l(en, bn), icon, share: 0, type: 'EXPENSE', sortOrder: 20 + i, kind: 'MONEY', parentId }));
+export const bazarCategories = [
+  ['rice', 'Rice and lentils', 'চাল-ডাল', 'wheat'], ['veg', 'Vegetables', 'সবজি', 'carrot'], ['fish', 'Fish and meat', 'মাছ-মাংস', 'fish'],
+  ['spice', 'Spices', 'মসলা', 'flame'], ['home', 'Household things', 'ঘরের জিনিস', 'home'], ['other', 'Other', 'অন্যান্য', 'circle'],
+].map(([id, en, bn, icon], i) => ({ id: `bz_${id}`, name: l(en, bn), icon, share: 0, type: 'EXPENSE', sortOrder: i === 5 ? 99 : i, kind: 'BAZAR' }));
+
 export const flags = [
   ['ai_companion', 'AI chat and streamed replies', 'Everyone', true], ['phone_otp', 'Sign in with a phone code', 'Bangladesh', false], ['store_billing', 'Buy Premium in Google Play or App Store', 'Nobody yet', false],
   ['weather_card', 'Weather mini card on Home', 'Everyone', true], ['meal_planner', 'Weekly meal planner', 'Everyone', true], ['social', 'Community and groups (phase 2)', 'Staff only', false],
@@ -223,6 +246,6 @@ export const config: Record<string, unknown> = {
   texts: {
     'home.rest': l('Light days are rest days.', 'হালকা দিন মানে বিশ্রামের দিন।'),
     'premium.note': l("Cancel any time. Store plans renew until you cancel in Google Play or the App Store; bKash, Nagad and card plans don't renew by themselves.", 'যেকোনো সময় বাতিল করুন। স্টোরের প্ল্যান বাতিল না করা পর্যন্ত নবায়ন হয়; বিকাশ, নগদ ও কার্ডের প্ল্যান নিজে থেকে নবায়ন হয় না।'),
-    'comingSoon.body': l('We are still building this part. Community, groups, tours, family sharing and health tools arrive in a later update.', 'এই অংশটি এখনো তৈরি হচ্ছে। কমিউনিটি, গ্রুপ, ট্যুর, পরিবার ও স্বাস্থ্য টুল পরের আপডেটে আসবে।'),
+    'comingSoon.body': l('We are still building this part. It will arrive in a later update.', 'এই অংশটি এখনো তৈরি হচ্ছে। পরের কোনো আপডেটে আসবে।'),
   },
 };

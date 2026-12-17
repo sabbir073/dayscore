@@ -1,13 +1,17 @@
+import 'live.dart';
+import 'push.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'store.dart';
 import 'i18n.dart';
+import 'theme.dart';
 
 final prefsProvider = Provider<SharedPreferences>((_) => throw UnimplementedError());
 final apiProvider = Provider<Api>((ref) => Api(ref.watch(prefsProvider)));
@@ -84,7 +88,7 @@ class AuthCtl extends Notifier<Auth> {
 
   @override
   Auth build() {
-    ref.read(apiProvider).onSignedOut = () => state = const Auth(ready: true);
+    ref.read(apiProvider).onSignedOut = () { sessionExpired = true; state = const Auth(ready: true); };
     ref.read(apiProvider).onKidEnded = () async { await _api.leaveKid(); state = const Auth(ready: true); };
     return const Auth();
   }
@@ -102,6 +106,11 @@ class AuthCtl extends Notifier<Auth> {
         if (saved != null) { state = Auth(ready: true, kid: ((saved as Map)['child'] as Map).cast<String, dynamic>()); } else { await _api.leaveKid(); state = const Auth(ready: true); }
       }
       return;
+    }
+    // Local screenshot builds only: --dart-define=AUTO_SIGNIN=email:password signs in at start (empty in store builds).
+    const auto = String.fromEnvironment('AUTO_SIGNIN');
+    if (!_api.hasSession && auto.contains(':')) {
+      try { await signIn(auto.split(':').first, auto.split(':').skip(1).join(':')); return; } catch (_) {}
     }
     if (!_api.hasSession) {
       state = const Auth(ready: true);
@@ -126,6 +135,18 @@ class AuthCtl extends Notifier<Auth> {
 
   Map<String, String> get _device => {'platform': kIsWeb ? 'web' : defaultTargetPlatform.name, 'deviceName': kIsWeb ? 'Web browser' : switch (defaultTargetPlatform) { TargetPlatform.android => 'Android phone', TargetPlatform.iOS => 'iPhone', _ => 'This device' }};
 
+  /// Phone code sign-in (Figma 03-04). Returns the development code when the server shows it.
+  Future<String?> phoneStart(String phone) async {
+    final r = await _api.send('POST', '/auth/phone/start', {'phone': phone, 'locale': Lang.code}, false, false) as Map;
+    return r['devCode'] as String?;
+  }
+
+  Future<void> phoneVerify(String phone, String code) async {
+    final r = await _api.send('POST', '/auth/phone/verify', {'phone': phone, 'code': code, 'locale': Lang.code, ..._device}, false, false) as Map;
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+  }
+
   Future<void> signIn(String email, String password) async {
     final r = await _api.send('POST', '/auth/login', {'email': email.trim(), 'password': password, ..._device}, false, false) as Map;
     await _api.setTokens(r['accessToken'], r['refreshToken']);
@@ -133,10 +154,45 @@ class AuthCtl extends Notifier<Auth> {
     await refreshMe();
   }
 
+  /// The verification code a development server shows back after sign-up (null on a real server).
+  String? devCode;
+
   Future<void> signUp(String name, String email, String password) async {
     final r = await _api.send('POST', '/auth/register', {'name': name.trim(), 'email': email.trim(), 'password': password, 'locale': Lang.code, ..._device}, false, false) as Map;
+    devCode = r['devCode'] as String?;
     await _api.setTokens(r['accessToken'], r['refreshToken']);
     _signedIn((r['user'] as Map).cast<String, dynamic>(), false);
+  }
+
+  /// Email verification (redesign): ask for a new code, then confirm it.
+  Future<String?> sendEmailCode() async => ((await _api.post('/auth/email/send') as Map)['devCode']) as String?;
+  Future<void> verifyEmail(String code) async {
+    await _api.post('/auth/email/verify', {'code': code});
+    state = Auth(ready: true, user: {...?state.user, 'emailVerified': true}, onboarded: state.onboarded);
+  }
+
+  bool _googleReady = false;
+
+  /// Google sign-in: Google gives the app an ID token, the server checks it. Returns false when the person closes Google's sheet.
+  Future<bool> googleSignIn() async {
+    final g = (await ref.read(configProvider.future))['google'] as Map?;
+    if (g == null) throw ApiError(t('Google sign-in is not set up yet.', 'Google সাইন-ইন এখনো চালু হয়নি।'));
+    final gs = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await gs.initialize(serverClientId: g['webClientId'] as String?, clientId: defaultTargetPlatform == TargetPlatform.iOS ? g['iosClientId'] as String? : null);
+      _googleReady = true;
+    }
+    final GoogleSignInAccount acc;
+    try {
+      acc = await gs.authenticate();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return false;
+      throw ApiError(t('Google sign-in did not finish. Please try again.', 'Google সাইন-ইন শেষ হয়নি। আবার চেষ্টা করুন।'));
+    }
+    final r = await _api.send('POST', '/auth/google', {'idToken': acc.authentication.idToken, 'locale': Lang.code, ..._device}, false, false) as Map;
+    await _api.setTokens(r['accessToken'], r['refreshToken']);
+    _signedIn((r['user'] as Map).cast<String, dynamic>(), r['onboardingDone'] == true);
+    return true;
   }
 
   Future<void> refreshMe() async {
@@ -192,9 +248,13 @@ class AuthCtl extends Notifier<Auth> {
   }
 
   Future<void> signOut() async {
+    // This phone stops getting the account's push reminders (needs the session, so it runs before logout).
+    await PushBackup.stop(_api);
+    await LiveTask.end();
     try {
       await _api.post('/auth/logout');
     } catch (_) {}
+    if (_googleReady) { try { await GoogleSignIn.instance.signOut(); } catch (_) {} }
     await _api.setTokens(null, null);
     final p = ref.read(prefsProvider);
     for (final k in p.getKeys().where((k) => k.startsWith('c:')).toList()) {
@@ -212,6 +272,9 @@ final authProvider = NotifierProvider<AuthCtl, Auth>(AuthCtl.new);
 final getProvider = FutureProvider.autoDispose.family<dynamic, String>((ref, path) => ref.watch(apiProvider).get(path));
 
 /// Public app settings from the backend: texts, limits, feature flags, plans and pick lists.
+/// Set when the server ends the session; the sign-in page then shows Figma P10 once.
+bool sessionExpired = false;
+
 final configProvider = FutureProvider<Map<String, dynamic>>((ref) async => (await ref.watch(apiProvider).get('/config', auth: false) as Map).cast<String, dynamic>());
 
 extension RefX on WidgetRef {
@@ -226,3 +289,40 @@ extension RefX on WidgetRef {
   Future<void> setSetting(String key, Object? value) => read(authProvider.notifier).saveSettings({key: value});
   bool flag(String key) => watch(configProvider).value?['flags']?[key] == true;
 }
+
+// ---- Look: faith theme and companion (PRD Part D.3, D.6) -----------------------------------------------------------
+
+/// The user's faith theme and companion: picked from the profile, or previewed during onboarding before it is saved.
+class Look {
+  const Look(this.faith, {this.female = false, this.hijab = true});
+  final Faith faith;
+  final bool female;
+  /// Faith dress is offered, never assumed (PRD D.6): `false` shows the general outfit even with a faith theme.
+  final bool hijab;
+
+  /// Asset path of the companion in a mood: wave, joy, calm, worried or sad.
+  String companion(String mood) {
+    final f = hijab ? faith.name : Faith.general.name;
+    // Only these five pictures exist for each look; other names fall back to the nearest one.
+    final m = switch (mood) { 'calm' || 'joy' || 'sad' || 'wave' || 'worried' => mood, 'happy' => 'joy', 'think' => 'calm', _ => 'wave' };
+    return 'assets/character/$f-${female ? 'f' : 'm'}-$m.webp';
+  }
+}
+
+class LookCtl extends Notifier<Look?> {
+  @override
+  Look? build() => null;
+  /// Onboarding sets this the moment a religion or gender is tapped, so the theme changes on that screen (Figma F0).
+  void preview(Look? l) => state = l;
+}
+
+final lookPreviewProvider = NotifierProvider<LookCtl, Look?>(LookCtl.new);
+
+final lookProvider = Provider<Look>((ref) {
+  final preview = ref.watch(lookPreviewProvider);
+  if (preview != null) return preview;
+  final p = ref.watch(authProvider.select((a) => a.user?['profile'] as Map?));
+  final s = (p?['settings'] as Map?) ?? const {};
+  final g = '${p?['gender'] ?? s['gender'] ?? ''}'.toUpperCase();
+  return Look(faithOf(p?['religionCode'] as String?), female: g == 'FEMALE' || g == 'F', hijab: s['faithDress'] != false);
+});

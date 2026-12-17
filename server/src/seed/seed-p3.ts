@@ -21,6 +21,9 @@ import { pilgrimageChecklist, pilgrimageDuas, pilgrimageRites, pilgrimageSources
  * Keys that need outside accounts (Play Billing, App Store, gateways, drug interactions, iOS, Apple Health) are not listed: they stay OFF until keys exist.
  */
 export const BUILT: string[] = [
+  'popups', 'loop.pushBackup', 'loop.liveActivity', 'home.festival', 'home.voiceEntry',
+  'faith.stories', 'faith.wisdom', 'money.ownLists',
+  'pregnancy', 'pregnancy.kicks', 'pregnancy.contractions', 'pregnancy.visits', 'pregnancy.plan', 'pregnancy.labour', 'pregnancy.family', 'pregnancy.familyAlerts', 'pregnancy.baby',
   'area.platform', 'area.progression', 'growth.experiments',
   // M37 guided player v3 and progression journey
   'programs.player.demoAnimation', 'programs.player.repCounter', 'programs.player.autoRest', 'programs.player.autoNext', 'programs.player.voiceCount',
@@ -94,7 +97,7 @@ export async function phase3Accounts(db: any, password: string) {
  */
 export async function phase3Progression(db: any) {
   const over = process.env.SEED_UPDATE === '1';
-  const items = await db.activityItem.findMany({ where: { kind: { in: ['EXERCISE', 'KIDS'] } }, select: { slug: true, kind: true, formCue: true } });
+  const items = await db.activityItem.findMany({ select: { slug: true, kind: true, formCue: true } });
   const have = new Set((await db.poseAnimation.findMany({ select: { itemSlug: true } })).map((a: any) => a.itemSlug));
   for (const it of items) {
     const row = animationFor(it.slug, it.kind, it.formCue);

@@ -1,6 +1,7 @@
 /** Shared Phase 2 helpers: safety checks, coach copy, badges and the user's day context. */
 import { Injectable } from '@nestjs/common';
-import { L, addDays, toDate } from './common';
+import { L, addDays, ageOf, toDate } from './common';
+import { Person, ageFromBand, expandConditions } from './diet-chart';
 import { DayService } from './days';
 import { Db } from './db';
 
@@ -19,10 +20,27 @@ export class P2 {
   /** The user's health conditions, including pregnancy and the sick flag, as a set of codes. */
   async conditions(uid: string) {
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid } });
-    const set = new Set<string>(hp?.conditions ?? []);
-    if (hp?.pregnancy && hp.pregnancy !== 'NO') set.add('PREGNANCY');
+    // M48: onboarding codes (DIABETES, HEART, KIDNEY...) also count as their Part F.1 rule-set codes.
+    const set = expandConditions(hp?.conditions ?? []);
+    if (hp?.pregnancy && !['NO', 'NONE', 'TRYING', 'POSTPARTUM', 'BREASTFEEDING'].includes(hp.pregnancy)) set.add('PREGNANCY');
     for (const c of [...set]) for (const x of EXPAND[c] ?? []) set.add(x);
     return { hp, set };
+  }
+
+  /** M48: everything the diet chart and the food check need to know about the person, never asked twice. */
+  async person(uid: string): Promise<Person> {
+    const [{ hp, set }, prof] = await Promise.all([this.conditions(uid), this.db.profile.findUnique({ where: { userId: uid }, select: { religionCode: true, settings: true } })]);
+    const dob = (prof?.settings as Record<string, unknown> | null)?.dob;
+    const age = (typeof dob === 'string' ? ageOf(dob) : null) ?? ageFromBand(hp?.ageBand);
+    const bmi = hp?.weightKg && hp?.heightCm ? hp.weightKg / (hp.heightCm / 100) ** 2 : null;
+    if (bmi != null && bmi >= 27.5) set.add('OBESITY');
+    if (bmi != null && bmi < 18.5) set.add('UNDERWEIGHT');
+    const preg = hp?.pregnancy ?? null;
+    return {
+      sex: hp?.sex === 'FEMALE' || hp?.sex === 'MALE' ? hp.sex : null, age, heightCm: hp?.heightCm ?? null, weightKg: hp?.weightKg ?? null,
+      activity: hp?.activity ?? 'LIGHT', goal: hp?.goal ?? 'WELLNESS', conditions: set, pregnant: !!preg && !['NO', 'NONE', 'TRYING', 'BREASTFEEDING', 'RECENT', 'POSTPARTUM'].includes(preg),
+      breastfeeding: ['BREASTFEEDING', 'RECENT', 'POSTPARTUM'].includes(preg ?? ''), allergies: hp?.allergies ?? [], religion: prof?.religionCode ?? null, edFlag: !!hp?.edFlag, doctorAllows: hp?.doctorAllows ?? [],
+    };
   }
 
   /** RED blocks a routine (show the safe swap); AMBER shows a caution. Contraindications come from the routine and every item in it. */

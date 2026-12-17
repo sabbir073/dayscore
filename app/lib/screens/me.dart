@@ -1,14 +1,37 @@
+import '../ui/popup_host.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../ui/avatar.dart';
 import '../ui/kit.dart';
-import '../core/native.dart';
-import 'privacy.dart';
+import 'p4.dart' show showMyQr;
 import 'finance.dart' show askText;
 import 'life.dart' show today;
 
+/// All the app's modules in one list (Figma 69 "My modules").
+/// M52 H.5: routes that are not relevant to this person yet (no medicines, no trip, no children...).
+Set<String> quietRoutes(WidgetRef ref) {
+  final v = ref.watch(getProvider('/me/needs')).value;
+  return v is Map ? {for (final x in (v['quiet'] as List? ?? const [])) '$x'} : const {};
+}
+
+List<(IconData, String, String)> moduleRows() {
+  return [
+      (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.link, t('My parents', 'আব্বু-আম্মু'), '/teen'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
+      (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
+      (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
+      (LucideIcons.medal, t('Badges', 'ব্যাজ'), '/badges'), (LucideIcons.chartLine, t('Progress', 'অগ্রগতি'), '/progress'), (LucideIcons.sparkle, t('Motivation and coach', 'অনুপ্রেরণা ও কোচ'), '/me/coach'),
+      (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.baby, t('Pregnancy', 'গর্ভকাল'), '/pregnancy'), (LucideIcons.bookHeart, t('Stories of good people', 'ভালো মানুষের গল্প'), '/stories'), (LucideIcons.layoutGrid, t('Life areas and Easy Mode', 'জীবনের দিক ও সহজ মোড'), '/areas'),
+      (LucideIcons.heartHandshake, t('My people', 'আমার মানুষেরা'), '/people'), (LucideIcons.luggage, t('Trips', 'ভ্রমণ'), '/trips'), (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
+      (LucideIcons.house, t('Home chores', 'ঘরের কাজ'), '/chores'), (LucideIcons.sunrise, t('Daily routines', 'দৈনিক রুটিন'), '/routine-templates'), (LucideIcons.bookOpen, t('Read and learn', 'পড়ুন ও শিখুন'), '/articles'),
+      (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),
+      (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.image, t('My share cards', 'আমার শেয়ার কার্ড'), '/share-cards'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
+      (LucideIcons.settings, t('Settings', 'সেটিংস'), '/settings'),
+  ];
+}
+
+/// Figma 69: the Profile tab.
 class MeScreen extends ConsumerWidget {
   const MeScreen({super.key});
   @override
@@ -16,29 +39,43 @@ class MeScreen extends ConsumerWidget {
     final ds = context.ds;
     final a = ref.watch(authProvider);
     final stats = ref.watch(getProvider('/days')).value as Map?;
-    final city = a.user?['profile']?['city'] ?? '';
-    final rows = [
-      (LucideIcons.wallet, t('Money', 'হিসাব'), '/finance'), (LucideIcons.house, t('Family', 'পরিবার'), '/family'), (LucideIcons.baby, t('Children', 'সন্তান'), '/kids'), (LucideIcons.link, t('My parents', 'আব্বু-আম্মু'), '/teen'), (LucideIcons.listTodo, t('Todos and notes', 'করণীয় ও নোট'), '/todos'), (LucideIcons.target, t('Goals', 'লক্ষ্য'), '/goals'),
-      (LucideIcons.calendar, t('Important dates', 'গুরুত্বপূর্ণ তারিখ'), '/dates'), (LucideIcons.trophy, t('Achievements', 'অর্জন'), '/achievements'),
-      (LucideIcons.users, t('Friends', 'বন্ধুরা'), '/friends'), (LucideIcons.usersRound, t('Circles', 'সার্কেল'), '/circles'), (LucideIcons.chartNoAxesColumn, t('Leaderboard', 'লিডারবোর্ড'), '/leaderboard'),
-      (LucideIcons.medal, t('Badges', 'ব্যাজ'), '/badges'), (LucideIcons.chartLine, t('Progress', 'অগ্রগতি'), '/progress'), (LucideIcons.sparkle, t('Motivation and coach', 'অনুপ্রেরণা ও কোচ'), '/me/coach'),
-      (LucideIcons.heartPulse, t('Health profile', 'স্বাস্থ্য প্রোফাইল'), '/me/health/plan'), (LucideIcons.layoutGrid, t('Life areas and Easy Mode', 'জীবনের দিক ও সহজ মোড'), '/areas'),
-      (LucideIcons.heartHandshake, t('My people', 'আমার মানুষেরা'), '/people'), (LucideIcons.luggage, t('Trips', 'ভ্রমণ'), '/trips'), (LucideIcons.shoppingBasket, t('Monthly bazar', 'মাসের বাজার'), '/bazar'),
-      (LucideIcons.house, t('Home chores', 'ঘরের কাজ'), '/chores'), (LucideIcons.sunrise, t('Daily routines', 'দৈনিক রুটিন'), '/routine-templates'), (LucideIcons.bookOpen, t('Read and learn', 'পড়ুন ও শিখুন'), '/articles'),
-      (LucideIcons.bellRing, t('Reminders', 'রিমাইন্ডার'), '/reminders'), (LucideIcons.bell, t('Notifications and quiet hours', 'নোটিফিকেশন ও নীরব সময়'), '/notification-settings'),
-      (LucideIcons.gift, t('Invite friends', 'বন্ধুদের আমন্ত্রণ'), '/invite'), (LucideIcons.shieldPlus, t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), '/safety'),
-      (LucideIcons.settings, t('Settings', 'সেটিংস'), '/settings'),
-    ];
-    return Screen(onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
-      InkWell(onTap: () => context.push('/profile'), borderRadius: BorderRadius.circular(16), child: Row(children: [
-        Container(width: 56, height: 56, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(a.name.isEmpty ? '?' : a.name.characters.first.toUpperCase(), (ty) => ty.titleL, color: ds.brand)), gap12,
+    final home = ref.watch(getProvider('/home')).value as Map?;
+    final ach = ref.on('social.badges') ? (ref.watch(getProvider('/achievements')).value as List?) : null;
+    final city = '${a.user?['profile']?['city'] ?? ''}';
+    final since = DateTime.tryParse('${a.user?['createdAt']}');
+    final daysWith = since == null ? null : DateTime.now().difference(since).inDays + 1;
+    final quiet = quietRoutes(ref);
+    final mods = moduleRows().where((r) => ref.routeShown(r.$3) && !quiet.contains(r.$3)).length;
+    final name = '${a.user?['name'] ?? ''}';
+    Widget num(String v, String l) => Expanded(child: Box(pad: const EdgeInsets.symmetric(vertical: 16, horizontal: 8), child: Column(children: [
+          Tx(v, (ty) => ty.titleL, color: ds.brand), Tx(l, (ty) => ty.caption, color: ds.text2, max: 1, align: TextAlign.center),
+        ])));
+    final tones = [(ds.accentSoft, ds.accentStrong), (ds.primarySoft, ds.brand), (const Color(0xFFDDF5F1), const Color(0xFF0E7C5A)), (ds.primarySoft, ds.brand)];
+    final earned = ach?.where((x) => x['earned'] == true).toList() ?? const [];
+    return Screen(title: t('Profile', 'প্রোফাইল'), actionIcon: LucideIcons.slidersHorizontal, onAction: () => context.push('/settings'),
+        onRefresh: () async { await ref.read(authProvider.notifier).refreshMe(); ref.invalidate(getProvider('/days')); }, children: [
+      Box(onTap: () => context.push('/profile/edit'), child: Row(children: [
+        GestureDetector(onTap: () => changeAvatar(context, ref), child: ProfilePic(url: a.user?['avatarUrl'], name: name, edit: true)), gap16,
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(a.user?['name'] ?? '', (ty) => ty.titleM),
-          Tx('${a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান')}${city.toString().isEmpty ? '' : ' · $city'}', (ty) => ty.caption, color: ds.text2),
+          Tx(name, (ty) => ty.titleM, max: 1),
+          Tx([if (city.isNotEmpty) city, if (daysWith != null) t('$daysWith days in', '${n(daysWith)} দিন ধরে')].join(' · '), (ty) => ty.bodyS, color: ds.text2, max: 1),
+          if (a.premium) Padding(padding: const EdgeInsets.only(top: 6), child: SoftPill(t('Premium', 'প্রিমিয়াম'), icon: LucideIcons.star, bg: ds.accentSoft, fg: ds.accentStrong)),
         ])),
-        Icon(LucideIcons.pencil, size: 18, color: ds.icon),
+        if (ref.routeShown('/invite')) CircleBtn(LucideIcons.qrCode, size: 40, bg: ds.muted, label: t('My QR code', 'আমার QR কোড'), onTap: () => showMyQr(context, ref)),
       ])),
-      Stats([(n(stats?['streak'] ?? '–'), t('Day streak', 'টানা দিন')), (n(stats?['avgScore30'] ?? '–'), t('Avg score', 'গড় স্কোর')), (n(stats?['activeDays30'] ?? '–'), t('Active days', 'সক্রিয় দিন'))], colored: true),
+      Row(children: [
+        num(n(home?['score'] ?? '–'), t('Today’s score', 'আজকের স্কোর')), gap12,
+        num(n(stats?['streak'] ?? '–'), t('Day streak', 'দিনের ধারা')), gap12,
+        num(n(stats?['avgScore30'] ?? '–'), t('Avg (month)', 'গড় (মাস)')),
+      ]),
+      if (ach != null && ach.isNotEmpty) Box(onTap: () => context.push('/achievements'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Expanded(child: Tx(t('Achievements', 'অর্জন'), (ty) => ty.titleS)), Tx('${n(earned.length)}/${n(ach.length)}', (ty) => ty.caption, color: ds.text2)]), gap12,
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (var i = 0; i < 5; i++) i < earned.length && i < 4
+              ? Container(width: 50, height: 50, alignment: Alignment.center, decoration: BoxDecoration(color: tones[i].$1, shape: BoxShape.circle), child: Icon(ic(earned[i]['icon']), size: 22, color: tones[i].$2))
+              : Container(width: 50, height: 50, alignment: Alignment.center, decoration: BoxDecoration(color: ds.muted, shape: BoxShape.circle), child: Icon(LucideIcons.lock, size: 20, color: ds.text2)),
+        ]),
+      ])),
       if (!a.premium) Box(color: ds.primary, onTap: () => context.push('/premium'), child: Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Tx(t('Try Premium', 'প্রিমিয়াম ব্যবহার করুন'), (ty) => ty.titleS, color: Colors.white), gap4,
@@ -46,83 +83,25 @@ class MeScreen extends ConsumerWidget {
         ])),
         const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
       ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        for (final (i, r) in rows.where((r) => ref.routeShown(r.$3)).indexed) RowTile(r.$2, icon: r.$1, toneIndex: i, chev: true, onTap: () => context.push(r.$3)),
-      ])),
+      Group([
+        RowTile(t('My modules', 'আমার মডিউল'), icon: LucideIcons.layers, trailText: t('$mods on', '${n(mods)}টি চালু'), trailColor: ds.text2, chev: true, onTap: () => context.push('/modules')),
+        if (ref.routeShown('/goals')) RowTile(t('Goals', 'লক্ষ্য'), icon: LucideIcons.target, chev: true, onTap: () => context.push('/goals')),
+        if (ref.routeShown('/friends')) RowTile(t('Friends', 'বন্ধুরা'), icon: LucideIcons.users, chev: true, onTap: () => context.push('/friends')),
+        RowTile(t('Premium', 'প্রিমিয়াম'), icon: LucideIcons.star, trailText: a.premium ? t('Active', 'চালু') : t('Free plan', 'ফ্রি প্ল্যান'), trailColor: ds.text2, chev: true, onTap: () => context.push(a.premium ? '/subscription' : '/premium')),
+        UiKey('profile.settings', child: RowTile(t('Settings', 'সেটিংস'), icon: LucideIcons.settings, chev: true, onTap: () => context.push('/settings'))),
+      ]),
     ]);
   }
 }
 
-class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
+class ModulesScreen extends ConsumerWidget {
+  const ModulesScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final a = ref.watch(authProvider);
-    final s = ref.watch(settingsProvider);
-    // Interface languages: Bangla and English always; admin-managed ones (Hindi, Urdu, ...) when switched on.
-    final extra = ((ref.watch(getProvider('/i18n')).value as List?) ?? const []).cast<Map>();
-    final langs = <(String, String, bool)>[('bn', 'বাংলা', false), ('en', 'English', false),
-      for (final l in extra) if (ref.on('platform.languages') && (l['featureKey'] == null || ref.on('${l['featureKey']}'))) ('${l['code']}', '${l['nativeName']}', l['status'] != 'PUBLISHED')];
-    final modeName = switch (s.mode) { ThemeMode.light => t('Light', 'লাইট'), ThemeMode.dark => t('Dark', 'ডার্ক'), _ => t('Same as phone', 'ফোনের মতো') };
-    return Screen(back: true, title: t('Settings', 'সেটিংস'), children: [
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('Account', 'অ্যাকাউন্ট'), icon: LucideIcons.user, sub: '${a.user?['name'] ?? ''} · ${a.user?['email'] ?? ''}', chev: true, onTap: () => context.push('/profile')),
-        RowTile(t('Notifications', 'নোটিফিকেশন'), icon: LucideIcons.bell, toneIndex: 2, sub: t('Prayer, tasks, bills', 'নামাজ, কাজ, বিল'), chev: true, onTap: () => context.push('/notification-settings')),
-        RowTile(t('Appearance', 'চেহারা'), icon: LucideIcons.sparkles, sub: modeName, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (m, label) in [(ThemeMode.system, t('Same as phone', 'ফোনের মতো')), (ThemeMode.light, t('Light', 'লাইট')), (ThemeMode.dark, t('Dark', 'ডার্ক'))])
-            RowTile(label, trail: RadioDot(s.mode == m), onTap: () { ref.read(settingsProvider.notifier).setMode(m); Navigator.pop(c); }),
-        ]))),
-        RowTile(t('Language', 'ভাষা'), icon: LucideIcons.languages, toneIndex: 3, sub: langs.firstWhere((l) => l.$1 == s.locale, orElse: () => (s.locale, s.locale, false)).$2, chev: true, onTap: () => sheet(context, (c) => Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final (code, label, review) in langs) RowTile(label, sub: review ? t('Being reviewed. Some screens stay in English.', 'যাচাই চলছে। কিছু স্ক্রিন ইংরেজিতে থাকবে।') : null, trail: RadioDot(s.locale == code),
-              onTap: () { Navigator.pop(c); ref.read(settingsProvider.notifier).setLocale(code); ref.invalidate(getProvider); }),
-        ]))),
-        if (ref.on('platform.a11y')) RowTile(t('Easier to use', 'সহজে ব্যবহার'), icon: LucideIcons.accessibility, toneIndex: 1, sub: t('Large text, high contrast, voice', 'বড় লেখা, উচ্চ কনট্রাস্ট, ভয়েস'), chev: true, onTap: () => context.push('/me/accessibility')),
-        if (AppleHealth.supported && ref.on('platform.appleHealth')) RowTile(t('Apple Health', 'অ্যাপল হেলথ'), icon: LucideIcons.heartPulse, toneIndex: 2, sub: t('Read steps and sleep from the last week', 'গত সপ্তাহের হাঁটা ও ঘুম পড়ুন'), chev: true, onTap: () async {
-          final n = await syncAppleHealth(ref);
-          if (context.mounted) toast(context, n == 0 ? t('Nothing to read, or access is off in the Health app.', 'পড়ার কিছু নেই, বা হেলথ অ্যাপে অনুমতি বন্ধ।') : t('Updated from Apple Health.', 'অ্যাপল হেলথ থেকে হালনাগাদ হয়েছে।'));
-          ref.invalidate(getProvider);
-        }),
-      ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('Prayer settings', 'নামাজের সেটিংস'), icon: LucideIcons.moon, chev: true, onTap: () => context.push('/prayer-settings')),
-        RowTile(t('Subscription', 'সাবস্ক্রিপশন'), icon: LucideIcons.crown, toneIndex: 2, sub: a.premium ? t('Premium', 'প্রিমিয়াম') : t('Free plan', 'ফ্রি প্ল্যান'), chev: true, onTap: () => context.push('/subscription')),
-        RowTile(t('Devices', 'ডিভাইস'), icon: LucideIcons.smartphone, toneIndex: 3, chev: true, onTap: () => context.push('/devices')),
-        RowTile(t('Privacy and data', 'গোপনীয়তা ও তথ্য'), icon: LucideIcons.shield, toneIndex: 1, chev: true, onTap: () => context.push(ref.on('platform.privacyCenter') ? '/me/privacy' : '/data')),
-        RowTile(t('Help and about', 'সাহায্য ও পরিচিতি'), icon: LucideIcons.circleQuestionMark, chev: true, onTap: () => context.push('/help')),
-      ])),
-      Btn(t('Sign out', 'সাইন আউট'), kind: BtnKind.secondary, onTap: () async {
-        if (await confirm(context, t('Sign out?', 'সাইন আউট করবেন?'), t('Your data stays safe in your account.', 'আপনার তথ্য অ্যাকাউন্টে নিরাপদ থাকবে।'), t('Sign out', 'সাইন আউট'))) ref.read(authProvider.notifier).signOut();
-      }),
-    ]);
-  }
-}
-
-class NotificationSettingsScreen extends ConsumerWidget {
-  const NotificationSettingsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.settings;
-    final items = [
-      ('nPrayer', LucideIcons.moon, t('Prayer times', 'নামাজের সময়'), t('5 reminders a day', 'দিনে ৫টি রিমাইন্ডার'), true), ('nTasks', LucideIcons.check, t('Task reminders', 'কাজের রিমাইন্ডার'), t('At the time you set', 'আপনার ঠিক করা সময়ে'), true),
-      ('nBills', LucideIcons.wallet, t('Bills due', 'বিলের সময়'), t('2 days before', '২ দিন আগে'), true), ('nCompanion', LucideIcons.sparkles, t('Companion messages', 'সঙ্গীর বার্তা'), t('One a day', 'দিনে একটি'), true),
-      ('nReview', LucideIcons.calendar, t('Weekly review', 'সাপ্তাহিক পর্যালোচনা'), t('Friday 8:00 PM', 'শুক্রবার রাত ৮টা'), false),
-    ];
-    return Screen(back: true, title: t('Notifications', 'নোটিফিকেশন'), children: [
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('All reminders', 'সব রিমাইন্ডার'), icon: LucideIcons.bellRing, sub: t('Turn everything on or off', 'সব চালু বা বন্ধ করুন'), trail: Sw(s['reminders'] != false, onChanged: (v) => ref.setSetting('reminders', v))),
-      ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        for (final (i, x) in items.indexed) RowTile(x.$3, icon: x.$2, toneIndex: i, sub: x.$4, dim: s['reminders'] == false, trail: Sw((s[x.$1] ?? x.$5) == true && s['reminders'] != false, onChanged: s['reminders'] == false ? null : (v) => ref.setSetting(x.$1, v))),
-      ])),
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: RowTile(t('Quiet hours', 'নীরব সময়'), icon: LucideIcons.moon, toneIndex: 3, sub: '${clock(s['quietFrom'] ?? '22:30')} – ${clock(s['quietTo'] ?? '05:00')}', chev: true, onTap: () async {
-        final a = await pickTime(context, s['quietFrom'] ?? '22:30');
-        if (a == null || !context.mounted) return;
-        final b = await pickTime(context, s['quietTo'] ?? '05:00');
-        if (b != null) ref.read(authProvider.notifier).saveSettings({'quietFrom': a, 'quietTo': b});
-      })),
-      Tx(t('Your choices are saved to your account. Phone notifications switch on with the store release of the app.', 'আপনার পছন্দ অ্যাকাউন্টে সেভ থাকে। ফোনের নোটিফিকেশন অ্যাপের স্টোর রিলিজের সাথে চালু হবে।'), (ty) => ty.caption, color: context.ds.text2),
-    ]);
-  }
+  Widget build(BuildContext context, WidgetRef ref) => Screen(back: true, title: t('My modules', 'আমার মডিউল'), children: [
+        Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3) && !quietRoutes(ref).contains(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, onTap: () => context.push(r.$3))]),
+        // M52 H.5: modules the person has no use for yet wait here, so a first trip or a first medicine can still be added.
+        if (moduleRows().any((r) => ref.routeShown(r.$3) && quietRoutes(ref).contains(r.$3))) Group([for (final r in moduleRows().where((r) => ref.routeShown(r.$3) && quietRoutes(ref).contains(r.$3))) RowTile(r.$2, icon: r.$1, chev: true, dim: true, onTap: () => context.push(r.$3))], title: t('More, when you need it', 'আরও, যখন দরকার হবে')),
+      ]);
 }
 
 class AchievementsScreen extends ConsumerWidget {
@@ -144,50 +123,6 @@ class AchievementsScreen extends ConsumerWidget {
             ])),
           ], cols: 3),
           if (next != null) Box(child: RowTile(t('Next badge', 'পরের ব্যাজ'), icon: ic(next['icon']), sub: lx(next['title']))),
-        ]);
-      });
-}
-
-class GoalsScreen extends ConsumerStatefulWidget {
-  const GoalsScreen({super.key});
-  @override
-  ConsumerState<GoalsScreen> createState() => _GoalsState();
-}
-
-class _GoalsState extends ConsumerState<GoalsScreen> {
-  int tab = 0;
-  @override
-  Widget build(BuildContext context) => Load('/r/goals', (rows) {
-        final ds = context.ds;
-        final scope = tab == 0 ? 'MONTH' : 'YEAR';
-        final list = (rows as List).where((g) => g['scope'] == scope).toList();
-        Future<void> add() async {
-          final title = await askText(context, t('New goal', 'নতুন লক্ষ্য'), t('What do you want to reach?', 'কী অর্জন করতে চান?'), hint: t('Walk on 20 days', '২০ দিন হাঁটা'));
-          if (title == null || title.isEmpty || !context.mounted) return;
-          final target = int.tryParse(await askText(context, title, t('Target number', 'লক্ষ্য সংখ্যা'), number: true, hint: '20') ?? '');
-          if (target == null || !context.mounted) return;
-          await attempt(context, () => ref.api.post('/r/goals', {'scope': scope, 'title': title, 'target': target, 'progress': 0, 'unit': t('times', 'বার'), 'icon': 'target'}));
-          ref.reload(['/r/goals']);
-        }
-        return Screen(back: true, title: t('Goals', 'লক্ষ্য'), action: t('Add', 'যোগ'), onAction: add, children: [
-          Chips([t('This month', 'এই মাস'), t('This year', 'এই বছর')], isOn: (i) => i == tab, onTap: (i) => setState(() => tab = i)),
-          if (list.isEmpty) Empty(t('No goals here yet', 'এখানে এখনো কোনো লক্ষ্য নেই'), t('One clear goal is better than five vague ones.', 'পাঁচটি অস্পষ্ট লক্ষ্যের চেয়ে একটি স্পষ্ট লক্ষ্য ভালো।'), icon: LucideIcons.target),
-          for (final (i, g) in list.indexed) () {
-            final target = (g['target'] as num), prog = (g['progress'] as num);
-            final pct = target == 0 ? 0 : (prog * 100 / target).round().clamp(0, 100);
-            return Box(child: Column(children: [
-              RowTile(g['title'], icon: ic(g['icon']), toneIndex: i, sub: t('$prog of $target ${g['unit'] ?? ''}', '${n(target)}-এর মধ্যে ${n(prog)} ${g['unit'] ?? ''}'), trailText: '${n(pct)}%'), gap8,
-              Bar(pct / 100), gap8,
-              Row(children: [
-                Expanded(child: Btn(t('+1 progress', '+১ অগ্রগতি'), kind: BtnKind.soft, onTap: prog >= target ? null : () async { await attempt(context, () => ref.api.patch('/r/goals/${g['id']}', {'progress': prog + 1})); ref.reload(['/r/goals']); })),
-                IconButton(onPressed: () async {
-                  if (!await confirm(context, t('Remove this goal?', 'এই লক্ষ্যটি মুছবেন?'), g['title'], t('Remove', 'মুছুন'), danger: true)) return;
-                  await ref.api.delete('/r/goals/${g['id']}'); ref.reload(['/r/goals']);
-                }, icon: Icon(LucideIcons.trash2, size: 18, color: ds.icon)),
-              ]),
-            ]));
-          }(),
-          NoteCard(t('Companion tip', 'সঙ্গীর পরামর্শ'), t('Small daily steps reach big goals. Tie each goal to one task in your day.', 'প্রতিদিনের ছোট পদক্ষেপেই বড় লক্ষ্য পূরণ হয়। প্রতিটি লক্ষ্যকে দিনের একটি কাজের সাথে যুক্ত করুন।')),
         ]);
       });
 }
@@ -298,27 +233,6 @@ class DataScreen extends ConsumerWidget {
   }
 }
 
-class HelpScreen extends ConsumerWidget {
-  const HelpScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = (ref.watch(configProvider).value?['app'] as Map?) ?? const {};
-    void info(String title, String body) => showDialog(context: context, builder: (c) => AlertDialog(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), title: Text(title), content: SingleChildScrollView(child: Text(body)),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Close', 'বন্ধ'), style: TextStyle(color: c.ds.brand)))]));
-    return Screen(back: true, title: t('Help and about', 'সাহায্য ও পরিচিতি'), children: [
-      Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-        RowTile(t('How DayScore works', 'DayScore যেভাবে কাজ করে'), icon: LucideIcons.bookOpen, chev: true, onTap: () => info(t('How DayScore works', 'DayScore যেভাবে কাজ করে'),
-            t('1. Pick a few small tasks for your day.\n2. Tick them as you go. Each has points.\n3. Your day score is the points you finished out of the points planned.\n4. Rest a task when you need to. Rest never hurts your consistency.\n5. Close the day in the evening and see your week on Friday.', '১. দিনের জন্য কয়েকটি ছোট কাজ বেছে নিন।\n২. করার সাথে সাথে টিক দিন। প্রতিটির পয়েন্ট আছে।\n৩. পরিকল্পিত পয়েন্টের মধ্যে যতটা শেষ করেছেন সেটাই দিনের স্কোর।\n৪. দরকার হলে কাজ বিশ্রামে রাখুন। বিশ্রামে ধারাবাহিকতা নষ্ট হয় না।\n৫. সন্ধ্যায় দিন শেষ করুন, শুক্রবারে সপ্তাহ দেখুন।'))),
-        RowTile(t('Contact support', 'সাপোর্টে যোগাযোগ'), icon: LucideIcons.mail, toneIndex: 1, sub: '${app['supportEmail'] ?? ''}', chev: true, onTap: () => launchUrl(Uri.parse('mailto:${app['supportEmail'] ?? 'support@dayscore.app'}'))),
-        RowTile(t('Rate the app', 'অ্যাপটি রেট করুন'), icon: LucideIcons.star, toneIndex: 2, chev: true, onTap: () => toast(context, t('Rating opens once the app is in the store.', 'অ্যাপ স্টোরে এলে রেটিং চালু হবে।'))),
-        RowTile(t('Terms and privacy', 'শর্তাবলি ও গোপনীয়তা'), icon: LucideIcons.shield, toneIndex: 3, chev: true, onTap: () => info(t('Terms and privacy', 'শর্তাবলি ও গোপনীয়তা'),
-            t('Your data belongs to you. We store it to run your account, never sell it, and you can download or delete it at any time from Privacy and data. DayScore gives general wellbeing guidance and is not medical, legal or financial advice.', 'আপনার তথ্য আপনারই। অ্যাকাউন্ট চালানোর জন্য আমরা তা সংরক্ষণ করি, কখনো বিক্রি করি না, এবং “গোপনীয়তা ও তথ্য” থেকে যেকোনো সময় ডাউনলোড বা মুছে ফেলতে পারবেন। DayScore সাধারণ সুস্থতার পরামর্শ দেয়; এটি চিকিৎসা, আইনি বা আর্থিক পরামর্শ নয়।'))),
-      ])),
-      Center(child: Column(children: [const Logo(size: 40), gap8, Tx('${app['name'] ?? 'DayScore'} 1.0.0', (ty) => ty.caption, color: context.ds.text2)])),
-    ]);
-  }
-}
-
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
   @override
@@ -345,7 +259,9 @@ class _EditProfileState extends ConsumerState<EditProfileScreen> {
       if (ok) { ref.reload(['/home']); context.pop(); }
     }
     return Screen(back: true, title: t('Edit profile', 'প্রোফাইল সম্পাদনা'), action: t('Save', 'সেভ'), onAction: save, bottom: [Btn(t('Save changes', 'পরিবর্তন সেভ করুন'), busy: busy, onTap: save)], children: [
-      Center(child: Container(width: 88, height: 88, alignment: Alignment.center, decoration: BoxDecoration(color: ds.primarySoft, shape: BoxShape.circle), child: Tx(name.text.trim().isEmpty ? '?' : name.text.trim().characters.first.toUpperCase(), (ty) => ty.display, color: ds.brand))),
+      Center(child: GestureDetector(onTap: () async { if (await changeAvatar(context, ref)) setState(() {}); },
+          child: ProfilePic(url: ref.watch(authProvider).user?['avatarUrl'], name: name.text, size: 96, edit: true))),
+      Center(child: TextButton(onPressed: () async { if (await changeAvatar(context, ref)) setState(() {}); }, child: Tx(t('Change picture', 'ছবি বদলান'), (ty) => ty.label, color: ds.brand))),
       Field(t('Name', 'নাম'), name, onChanged: (_) => setState(() {})),
       Field(t('Nickname', 'ডাকনাম'), nick, hint: t('What friends call you', 'বন্ধুরা যে নামে ডাকে')),
       Field(t('Phone', 'ফোন'), phone, kb: TextInputType.phone, hint: '+880 1712 345 456'),

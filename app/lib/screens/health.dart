@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/kit.dart';
 import '../ui/more.dart';
+import '../ui/popups.dart';
 
 // ---- Health profile (Phase 2 Part 7) -------------------------------------------------------------------------------
 
@@ -172,8 +173,8 @@ class SafetyScreen extends ConsumerWidget {
         return Screen(back: true, title: t('Safety and emergency', 'নিরাপত্তা ও জরুরি'), children: [
           for (final e in (s['emergency'] as List)) Box(color: ds.dangerSoft, shadow: false, onTap: () => launchUrl(Uri.parse('tel:${e['number']}')), child: Row(children: [
             const IconBadge(LucideIcons.phone, bg: Ds.danger, fg: Colors.white), gap12,
-            Expanded(child: Tx(lx(e['label']), (ty) => ty.label)),
-            Tx(e['number'], (ty) => ty.titleM, color: Ds.danger),
+            Expanded(child: Tx(lx(e['label']), (ty) => ty.label)), gap8,
+            Tx(e['number'], (ty) => '${e['number']}'.length > 6 ? ty.label : ty.titleM, color: Ds.danger),
           ])),
           Sec(t('Warning signs', 'সতর্কতার লক্ষণ')),
           Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final x in (s['redFlags'] as List)) Padding(padding: const EdgeInsets.only(bottom: 6), child: Tx('• ${lx(x)}', (ty) => ty.bodyM))])),
@@ -287,7 +288,9 @@ class _FoodLogState extends ConsumerState<FoodLogScreen> {
         final ds = context.ds;
         final logs = d['logs'] as List;
         final target = (d['target'] as Map?) ?? const {};
-        final hidden = target['hidden'] == true;
+        final userHide = ref.settings['hideCalories'] == true;
+        final hidden = target['hidden'] == true || userHide;
+        final why = userHide ? 'USER' : '${target['reason'] ?? 'MISSING'}';
         final kcal = num0(d['kcal']), goal = num0(target['kcal']);
         final slots = [('BREAKFAST', t('Breakfast', 'সকালের নাস্তা')), ('LUNCH', t('Lunch', 'দুপুর')), ('SNACK', t('Snack', 'নাস্তা')), ('DINNER', t('Dinner', 'রাত'))];
         return Screen(back: true, title: t('Food diary', 'খাবারের ডায়েরি'), onRefresh: () => ref.refresh(getProvider('/food-log').future), children: [
@@ -296,7 +299,12 @@ class _FoodLogState extends ConsumerState<FoodLogScreen> {
             Bar(goal == 0 ? 0 : (kcal / goal).clamp(0, 1).toDouble(), h: 10, color: kcal > goal ? Ds.warning : null), gap8,
             Tx(t('Protein goal about ${target['protein']} g. Never below ${target['floor']} kcal.', 'প্রোটিন লক্ষ্য প্রায় ${n(target['protein'])} গ্রাম। কখনো ${n(target['floor'])} kcal-এর নিচে নয়।'), (ty) => ty.caption, color: ds.text2),
           ]))
-          else NoteCard(t('No calorie target', 'ক্যালরির লক্ষ্য নেই'), t('We focus on balanced plates instead of numbers. Fill in your health profile or ask your doctor for amounts.', 'সংখ্যার বদলে সুষম প্লেটে মনোযোগ দিই। স্বাস্থ্য প্রোফাইল পূরণ করুন বা ডাক্তারকে জিজ্ঞেস করুন।'), icon: LucideIcons.heart, onTap: () => context.push('/me/health')),
+          else NoteCard(t('Plates, not numbers', 'সংখ্যা নয়, প্লেট'), switch (why) {
+              'ED' || 'AGE' || 'PREGNANCY' => t('For your safety we do not show calorie numbers. We focus on balanced, regular meals. Your doctor can give you your own amounts.', 'আপনার নিরাপত্তার জন্য ক্যালরির সংখ্যা দেখাই না। নিয়মিত সুষম খাবারে মনোযোগ দিই। নিজের পরিমাণ ডাক্তার বলে দিতে পারবেন।'),
+              'USER' => t('You chose to hide calorie numbers. Turn them back on below any time.', 'আপনি ক্যালরির সংখ্যা লুকিয়েছেন। নিচে যেকোনো সময় আবার চালু করতে পারবেন।'),
+              _ => t('Fill in your health profile (age, height, weight) to get a safe daily target.', 'নিরাপদ দৈনিক লক্ষ্য পেতে স্বাস্থ্য প্রোফাইল (বয়স, উচ্চতা, ওজন) পূরণ করুন।'),
+            }, icon: LucideIcons.heart, onTap: why == 'MISSING' ? () => context.push('/me/health') : null),
+          if (target['hidden'] != true) RowTile(t('Hide calorie numbers', 'ক্যালরির সংখ্যা লুকান'), icon: LucideIcons.eyeOff, trail: Sw(userHide, onChanged: (v) => ref.setSetting('hideCalories', v))),
           for (final s in slots) ...[
             Sec(s.$2, action: t('Add', 'যোগ'), onAction: () => context.push('/food/library')),
             for (final x in logs.where((l) => l['slot'] == s.$1)) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: RowTile(x['title'], sub: '${n(x['grams'])} g', trailText: hidden ? null : '${n(x['kcal'])} kcal',
@@ -337,7 +345,7 @@ Future<void> foodPhoto(BuildContext context, WidgetRef ref) async {
         Btn(t('Pick from gallery', 'গ্যালারি থেকে'), kind: BtnKind.secondary, icon: LucideIcons.image, onTap: () => Navigator.pop(c, ImageSource.gallery)), gap8,
       ]));
   if (src == null) return;
-  final f = await ImagePicker().pickImage(source: src, maxWidth: 1024, maxHeight: 1024, imageQuality: 65);
+  final f = await pickPhoto(context, src, size: 1024, quality: 65);
   if (f == null || !context.mounted) return;
   final bytes = await f.readAsBytes();
   Map? r;

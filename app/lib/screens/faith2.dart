@@ -14,16 +14,28 @@ class ReadingPlansScreen extends ConsumerWidget {
         final list = rows as List;
         final mine = list.where((x) => x['mine']?['active'] == true).toList(), rest = list.where((x) => x['mine']?['active'] != true).toList();
         return Screen(back: true, title: t('Reading plans', 'পড়ার পরিকল্পনা'), sub: t('A little every day adds up.', 'প্রতিদিন একটু করে অনেক হয়।'), children: [
+          if (list.isEmpty) Empty(t('No reading plan yet', 'এখনো পড়ার পরিকল্পনা নেই'), t('There is no plan for your faith setting yet. More will be added.', 'আপনার ধর্মের সেটিংয়ের জন্য এখনো পরিকল্পনা নেই। সামনে যোগ হবে।'), icon: LucideIcons.bookOpen),
           for (final x in mine) Box(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [Expanded(child: Tx(lx(x['title']), (ty) => ty.titleS)), CircleBtn(LucideIcons.x, size: 32, onTap: () async {
               if (await confirm(context, t('Stop this plan?', 'প্ল্যান বন্ধ করবেন?'), t('Your place is not kept.', 'আপনার অবস্থান থাকবে না।'), t('Stop', 'বন্ধ'))) { await ref.api.delete('/reading-plans/${x['id']}'); ref.reload(['/reading-plans', '/home']); }
             })]),
             gap4, Tx(t('Day ${x['mine']['dayIndex'] + 1} of ${x['days']}', '${n(x['days'])} দিনের ${n(x['mine']['dayIndex'] + 1)}তম দিন'), (ty) => ty.caption, color: context.ds.text2), gap8,
             Bar((num0(x['mine']['dayIndex']) / num0(x['days'])).clamp(0, 1).toDouble()), gap12,
+            if (x['portion'] != null) ...[
+              Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: context.ds.primarySoft, borderRadius: BorderRadius.circular(14)), child: Row(children: [
+                Icon(LucideIcons.bookOpen, size: 18, color: context.ds.brand), gap8,
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(x['readToday'] == true ? t('Next reading', 'পরের পাঠ') : t('Today\'s reading', 'আজকের পাঠ'), (ty) => ty.caption, color: context.ds.text2),
+                  Tx(lx(x['portion']), (ty) => ty.label, max: 2),
+                ])),
+              ])),
+              gap4, Tx(t('Read it from your own book or a translation you trust.', 'নিজের বই বা আস্থার অনুবাদ থেকে পড়ুন।'), (ty) => ty.caption, color: context.ds.text2), gap12,
+            ],
             Btn(parseDay(x['mine']['lastAt']) != null && ymd(parseDay(x['mine']['lastAt'])!) == ymd(DateTime.now()) ? t('Read today ✓', 'আজ পড়া হয়েছে ✓') : t('Mark today as read', 'আজ পড়া হয়েছে'), kind: BtnKind.secondary, onTap: () async {
               final r = await ref.api.post('/reading-plans/${x['id']}/read');
               ref.reload(['/reading-plans', '/home']);
               if (context.mounted) celebrate(context, r);
+              if (context.mounted && r is Map && r['finished'] == true) toast(context, t('You finished this plan. Well done.', 'আপনি এই পরিকল্পনা শেষ করেছেন। অভিনন্দন।'));
             }),
           ])),
           if (rest.isNotEmpty) Sec(t('More plans', 'আরও পরিকল্পনা')),
@@ -31,6 +43,7 @@ class ReadingPlansScreen extends ConsumerWidget {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [Flexible(child: Tx(lx(x['title']), (ty) => ty.titleS)), if (x['forYou'] == true) ...[gap8, Tag(t('For you', 'আপনার জন্য'), i: 2)]]), gap4,
               Tx(lx(x['summary']), (ty) => ty.caption, color: context.ds.text2),
+              if (x['finished'] == true) Tx(t('Finished. You can start again.', 'শেষ হয়েছে। আবার শুরু করতে পারেন।'), (ty) => ty.caption, color: Ds.success),
             ])),
             gap8, Btn(t('Start', 'শুরু'), wide: false, kind: BtnKind.soft, onTap: () async { if (await attempt(context, () => ref.api.post('/reading-plans/${x['id']}/start'))) ref.reload(['/reading-plans', '/home']); }),
           ])),
@@ -117,7 +130,12 @@ class DhikrScreen extends ConsumerStatefulWidget {
 }
 
 class _DhikrState extends ConsumerState<DhikrScreen> {
-  static const sets = [('سُبْحَانَ ٱللَّٰهِ', 'SubhanAllah', 33), ('ٱلْحَمْدُ لِلَّٰهِ', 'Alhamdulillah', 33), ('ٱللَّٰهُ أَكْبَرُ', 'Allahu Akbar', 34), ('أَسْتَغْفِرُ ٱللَّٰهَ', 'Astaghfirullah', 100), ('لَا إِلَٰهَ إِلَّا ٱللَّٰهُ', 'La ilaha illallah', 100)];
+  static const islam = [('سُبْحَانَ ٱللَّٰهِ', 'SubhanAllah', 33), ('ٱلْحَمْدُ لِلَّٰهِ', 'Alhamdulillah', 33), ('ٱللَّٰهُ أَكْبَرُ', 'Allahu Akbar', 34), ('أَسْتَغْفِرُ ٱللَّٰهَ', 'Astaghfirullah', 100), ('لَا إِلَٰهَ إِلَّا ٱللَّٰهُ', 'La ilaha illallah', 100)];
+  // Figma F2B-F4B: the same counter is the japa mala (108 beads) for Sanatan and Buddhist users and prayer beads for Christians.
+  static const sanatan = [('হরে কৃষ্ণ হরে কৃষ্ণ কৃষ্ণ কৃষ্ণ হরে হরে', 'Hare Krishna', 108), ('ওঁ নমঃ শিবায়', 'Om Namah Shivaya', 108), ('ওঁ', 'Om', 108)];
+  static const buddhist = [('বুদ্ধং শরণং গচ্ছামি', 'Buddham saranam', 108), ('ধম্মং শরণং গচ্ছামি', 'Dhammam saranam', 108), ('সংঘং শরণং গচ্ছামি', 'Sangham saranam', 108)];
+  static const christian = [('প্রভু যীশু খ্রীষ্ট, আমার প্রতি দয়া করো', 'Jesus Prayer', 50), ('প্রণাম মারীয়া', 'Hail Mary', 50), ('পিতা, তোমাকে ধন্যবাদ', 'Thank you, Father', 33)];
+  List<(String, String, int)> get sets => switch (ref.read(lookProvider).faith) { Faith.sanatan => sanatan, Faith.buddhist => buddhist, Faith.christian => christian, _ => islam };
   int k = 0, count = 0, total = 0;
   bool busy = false;
 
@@ -126,7 +144,7 @@ class _DhikrState extends ConsumerState<DhikrScreen> {
     setState(() { count++; total++; });
     if (count >= sets[k].$3) {
       HapticFeedback.mediumImpact();
-      if (k < 2) setState(() { k++; count = 0; });
+      if (k < sets.length - 1 && sets == islam && k < 2) setState(() { k++; count = 0; });
     }
   }
 
@@ -134,10 +152,12 @@ class _DhikrState extends ConsumerState<DhikrScreen> {
   Widget build(BuildContext context) {
     final ds = context.ds;
     final s = sets[k];
-    return Screen(back: true, title: t('Dhikr counter', 'জিকির কাউন্টার'), children: [
+    final f = ref.watch(lookProvider).faith;
+    final title = switch (f) { Faith.sanatan => t('Japa mala', 'জপমালা'), Faith.buddhist => t('Chanting', 'জপ'), Faith.christian => t('Prayer beads', 'প্রার্থনা জপ'), _ => t('Dhikr counter', 'জিকির কাউন্টার') };
+    return Screen(back: true, title: title, children: [
       Wrap(spacing: 8, runSpacing: 8, children: [for (final (i, x) in sets.indexed) Pill(x.$2, selected: k == i, onTap: () => setState(() { k = i; count = 0; }))]),
       gap12,
-      Center(child: Text(s.$1, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 32, color: ds.brand))),
+      Center(child: Text(s.$1, textAlign: TextAlign.center, textDirection: sets == islam ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: sets == islam ? 32 : 24, color: ds.brand))),
       Center(child: GestureDetector(onTap: tap, child: Container(width: 240, height: 240, alignment: Alignment.center,
           decoration: BoxDecoration(shape: BoxShape.circle, color: ds.primarySoft, border: Border.all(color: count >= s.$3 ? Ds.success : ds.primary, width: 8)),
           child: Column(mainAxisSize: MainAxisSize.min, children: [Tx(n(count), (ty) => ty.display.copyWith(fontSize: 56)), Tx('/ ${n(s.$3)}', (ty) => ty.titleS, color: ds.text2), gap4, Tx(t('Tap anywhere in the circle', 'বৃত্তে চাপুন'), (ty) => ty.caption, color: ds.text2)])))),
@@ -150,6 +170,7 @@ class _DhikrState extends ConsumerState<DhikrScreen> {
           try {
             final r = await ref.api.post('/dhikr', {'count': total});
             if (!context.mounted) return;
+            ref.reload(['/home']);
             celebrate(context, r);
             toast(context, t('Saved. May it be accepted.', 'সেভ হয়েছে। কবুল হোক।'));
             context.pop();

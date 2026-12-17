@@ -13,9 +13,12 @@ export function pillsNow(s: Stock, now: Date) {
   return Math.max(0, Math.round((s.pillsLeft - s.perDay * days) * 10) / 10);
 }
 
-/** Whole days the pills last at the current rate (0 = runs out today). Null when there is no daily use. */
+/**
+ * Whole days the pills last at the current rate (0 = runs out today). Null when there is no daily use, or when the
+ * pills were never counted (warnDays 0: a medicine added in onboarding by name and time only).
+ */
 export function daysLeft(s: Stock, now: Date) {
-  if (!(s.perDay > 0)) return null;
+  if (!(s.perDay > 0) || s.warnDays === 0) return null;
   return Math.floor(pillsNow(s, now) / s.perDay);
 }
 

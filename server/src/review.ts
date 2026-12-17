@@ -16,6 +16,8 @@ const QUEUES: Record<string, { model: string; id: string; role: string; title: s
   'milestone-items': { model: 'milestoneItem', id: 'id', role: 'REVIEWER_MEDICAL', title: 'text' },
   'growth-rules': { model: 'growthAlertRule', id: 'id', role: 'REVIEWER_MEDICAL', title: 'message' },
   pilgrimage: { model: 'pilgrimageRite', id: 'id', role: 'REVIEWER_FAITH', title: 'title' },
+  hadith: { model: 'hadith', id: 'id', role: 'REVIEWER_FAITH', title: 'text' },
+  'islamic-articles': { model: 'selfCareArticle', id: 'id', role: 'REVIEWER_FAITH', title: 'title' },
 };
 
 @FeatureExempt('admin or system')
@@ -28,7 +30,7 @@ export class ReviewController {
     const out: Record<string, unknown[]> = {};
     for (const [name, q] of Object.entries(QUEUES)) {
       if (!ADMIN_ROLES.includes(me.role) && me.role !== q.role) continue;
-      const where: any = name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : ['conditions', 'cycle-rules', 'vaccines', 'milestone-items', 'growth-rules', 'pilgrimage'].includes(name) ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
+      const where: any = name === 'hadith' ? { status: { not: 'PUBLISHED' } } : name === 'islamic-articles' ? { area: 'ISLAM', reviewedById: null } : name === 'articles' ? { area: { not: 'ISLAM' }, reviewedById: null } : name === 'prayers' ? { kind: 'PRAYER', reviewedAt: null } : name === 'activities' ? { kind: { not: 'PRAYER' }, reviewedById: null } : ['conditions', 'cycle-rules', 'vaccines', 'milestone-items', 'growth-rules', 'pilgrimage'].includes(name) ? { status: { not: 'PUBLISHED' } } : { reviewedById: null };
       out[name] = await (this.db as any)[q.model].findMany({ where, take: 200 });
     }
     return out;
@@ -42,7 +44,7 @@ export class ReviewController {
     const m = (this.db as any)[q.model];
     const before = await m.findUnique({ where: { [q.id]: id } });
     if (!before) throw new NotFoundException('Not found');
-    const data: any = { status: 'PUBLISHED', reviewedById: me.id };
+    const data: any = queue === 'hadith' ? { status: 'PUBLISHED', reviewedBy: me.id } : { status: 'PUBLISHED', reviewedById: me.id };
     if ('reviewedAt' in before) data.reviewedAt = new Date();
     const row = await m.update({ where: { [q.id]: id }, data });
     await this.db.auditLog.create({ data: { actorId: me.id, action: 'review', entity: queue, entityId: id, before, after: { ...row, note: b.note ?? '' } } });

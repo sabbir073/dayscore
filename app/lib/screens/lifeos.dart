@@ -65,7 +65,7 @@ class RoutineTemplatesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Load('/routine-templates', (rows) {
         final list = rows as List;
         return Screen(back: true, title: t('Daily routines', 'দৈনিক রুটিন'), sub: t('Ready-made mornings, evenings and workdays.', 'তৈরি সকাল, সন্ধ্যা ও কর্মদিবস।'), actionIcon: LucideIcons.sparkles, onAction: () => _quiz(context, ref), children: [
-          Box(color: context.ds.primarySoft, onTap: () => _quiz(context, ref), child: Row(children: [const Icon(LucideIcons.sparkles), gap12, Expanded(child: Tx(t('Not sure? Answer 3 quick questions.', 'নিশ্চিত নন? ৩টি ছোট প্রশ্নের উত্তর দিন।'), (ty) => ty.label))])),
+          Box(color: context.ds.primarySoft, onTap: () => _quiz(context, ref), child: Row(children: [const Icon(LucideIcons.sparkles), gap12, Expanded(child: Tx(t('Not sure? Answer 10 quick questions.', 'নিশ্চিত নন? ১০টি ছোট প্রশ্নের উত্তর দিন।'), (ty) => ty.label))])),
           for (final x in list) _TemplateCard(x),
         ]);
       });
@@ -73,9 +73,11 @@ class RoutineTemplatesScreen extends ConsumerWidget {
   Future<void> _quiz(BuildContext context, WidgetRef ref) async {
     final qs = (ref.read(configProvider).value?['routineQuiz'] as List?) ?? const [];
     final answers = <String>[];
-    for (final q in qs) {
+    for (final (qi, q) in qs.indexed) {
       if (!context.mounted) return;
       final a = await sheet<String>(context, (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Tx(t('Question ${qi + 1} of ${qs.length}', 'প্রশ্ন ${n(qi + 1)} / ${n(qs.length)}'), (ty) => ty.caption, color: c.ds.text2), gap4,
+            Bar((qi + 1) / qs.length), gap12,
             Tx(lx(q['q']), (ty) => ty.titleM), gap12,
             for (final o in (q['a'] as List)) Padding(padding: const EdgeInsets.only(bottom: 8), child: Btn(lx(o[0]), kind: BtnKind.soft, onTap: () => Navigator.pop(c, o[1] as String))),
           ]));
@@ -230,72 +232,6 @@ class PeopleScreen extends ConsumerWidget {
   }
 }
 
-// ---- Trips (Part 20.5) ---------------------------------------------------------------------------------------------
-
-String purposeName(String? p) => switch (p) { 'HOLIDAY' => t('Holiday', 'ছুটি'), 'WORK' => t('Work', 'কাজ'), 'UMRAH' => t('Umrah / Hajj', 'উমরাহ / হজ'), _ => t('Family visit', 'পরিবারের কাছে') };
-
-class TripsScreen extends ConsumerWidget {
-  const TripsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/trips', (rows) {
-        final list = rows as List;
-        return Screen(back: true, title: t('Trips', 'ভ্রমণ'), sub: t('Packing lists and plans for every trip.', 'প্রতিটি ভ্রমণের গোছানোর তালিকা ও পরিকল্পনা।'), children: [
-          for (final (i, x) in list.indexed) Box(onTap: () => context.push('/trips/${x['id']}'), child: Row(children: [
-            IconBadge(LucideIcons.luggage, bg: tone(context, i).$1, fg: tone(context, i).$2), gap12,
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Tx(x['destination'], (ty) => ty.titleS),
-              Tx('${purposeName(x['purpose'])} · ${shortDate(parseDay(x['startDate'])!)} – ${shortDate(parseDay(x['endDate'])!)}', (ty) => ty.caption, color: context.ds.text2), gap8,
-              Bar(x['total'] == 0 ? 0 : num0(x['done']) / num0(x['total'])),
-            ])),
-          ])),
-          if (list.isEmpty) Empty(t('No trips yet', 'এখনো কোনো ভ্রমণ নেই'), t('Plan your next trip and we make the packing list.', 'পরের ভ্রমণের পরিকল্পনা করুন, গোছানোর তালিকা আমরা বানাব।'), icon: LucideIcons.plane),
-        ], bottom: [Btn(t('Plan a trip', 'ভ্রমণের পরিকল্পনা'), icon: LucideIcons.plus, onTap: () => _new(context, ref))]);
-      });
-
-  Future<void> _new(BuildContext context, WidgetRef ref) async {
-    var purpose = 'FAMILY';
-    final dest = TextEditingController(), from = TextEditingController(text: ymd(DateTime.now().add(const Duration(days: 7)))), to = TextEditingController(text: ymd(DateTime.now().add(const Duration(days: 9)))), budget = TextEditingController();
-    final ok = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Tx(t('New trip', 'নতুন ভ্রমণ'), (ty) => ty.titleM), gap12,
-          Field(t('Where to?', 'কোথায়?'), dest, autofocus: true), gap8,
-          Chips([for (final p in ['FAMILY', 'HOLIDAY', 'WORK', 'UMRAH']) purposeName(p)], isOn: (i) => purpose == ['FAMILY', 'HOLIDAY', 'WORK', 'UMRAH'][i], onTap: (i) => set(() => purpose = ['FAMILY', 'HOLIDAY', 'WORK', 'UMRAH'][i])), gap8,
-          Row(children: [Expanded(child: Field(t('From', 'শুরু'), from)), gap8, Expanded(child: Field(t('To', 'শেষ'), to))]), gap8,
-          Field(t('Budget (৳, optional)', 'বাজেট (৳, ঐচ্ছিক)'), budget, kb: TextInputType.number), gap16,
-          Btn(t('Create', 'তৈরি করুন'), onTap: () => Navigator.pop(c, true)),
-        ]))));
-    if (ok != true || !context.mounted) return;
-    try {
-      final r = await ref.api.post('/trips', {'destination': dest.text.trim(), 'purpose': purpose, 'startDate': from.text.trim(), 'endDate': to.text.trim(), 'budget': ?num.tryParse(budget.text)}) as Map;
-      ref.reload(['/trips']);
-      if (context.mounted) context.push('/trips/${r['id']}');
-    } catch (e) { if (context.mounted) toast(context, e.toString()); }
-  }
-}
-
-class TripScreen extends ConsumerWidget {
-  const TripScreen({super.key, required this.id});
-  final String id;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/trips/$id', (x) {
-        final items = x['items'] as List;
-        return Screen(back: true, title: x['destination'], sub: '${purposeName(x['purpose'])} · ${shortDate(parseDay(x['startDate'])!)} – ${shortDate(parseDay(x['endDate'])!)}${x['budget'] != null ? ' · ${taka(x['budget'])}' : ''}',
-            actionIcon: LucideIcons.trash2, onAction: () async {
-              if (await confirm(context, t('Delete this trip?', 'ভ্রমণ মুছবেন?'), t('The list is removed too.', 'তালিকাও মুছে যাবে।'), t('Delete', 'মুছুন'), danger: true)) { await ref.api.delete('/trips/$id'); ref.reload(['/trips']); if (context.mounted) context.pop(); }
-            }, children: [
-          Tx(t('${items.where((i) => i['done'] == true).length} of ${items.length} packed', '${n(items.length)}টির ${n(items.where((i) => i['done'] == true).length)}টি গোছানো'), (ty) => ty.label),
-          Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Column(children: [
-            for (final i in items) InkWell(onTap: () async { await ref.api.patch('/trip-items/${i['id']}', {'done': i['done'] != true}); ref.reload(['/trips/$id', '/trips']); },
-                child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [CheckDot(i['done'] == true, size: 22), gap12, Expanded(child: Tx(i['title'], (ty) => ty.bodyM, color: i['done'] == true ? context.ds.text2 : null))]))),
-          ])),
-        ], bottom: [Btn(t('Add item', 'জিনিস যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () async {
-          final v = await askText(context, t('Add to the list', 'তালিকায় যোগ'));
-          if (v == null || v.isEmpty) return;
-          await ref.api.post('/trips/$id/items', {'title': v});
-          ref.reload(['/trips/$id', '/trips']);
-        })]);
-      });
-}
-
 // ---- Monthly bazar (Part 20.10) ------------------------------------------------------------------------------------
 
 class BazarScreen extends ConsumerWidget {
@@ -306,6 +242,15 @@ class BazarScreen extends ConsumerWidget {
         final items = b['items'] as List;
         final runs = [('MONTHLY', t('Monthly', 'মাসিক')), ('WEEKLY', t('Weekly', 'সাপ্তাহিক')), ('DAILY', t('Daily', 'দৈনিক'))];
         void reload() => ref.reload(['/bazar']);
+        // Owner 2026-12-16: prices and amounts differ from home to home, so each person sets their own.
+        Future<void> editItem(Map i) async {
+          final v = await askFields(context, i['name'], [(t('Quantity', 'পরিমাণ'), const TextInputType.numberWithOptions(decimal: true)), (t('Unit (kg, L, pcs)', 'একক (কেজি, লিটার, পিস)'), null), (t('Price for this amount (৳)', 'এই পরিমাণের দাম (৳)'), TextInputType.number)],
+              initial: ['${i['qty'] ?? ''}', '${i['unit'] ?? ''}', '${i['price'] ?? ''}']);
+          if (v == null) return;
+          final qty = num.tryParse(v[0].replaceAll(',', '.')), price = num.tryParse(v[2]);
+          await attempt(context, () => ref.api.patch('/bazar/items/${i['id']}', {if (qty != null && qty > 0) 'qty': qty, if (v[1].isNotEmpty) 'unit': v[1], if (price != null && price >= 0) 'price': price}));
+          reload();
+        }
         return Screen(back: true, title: t('Monthly bazar', 'মাসের বাজার'), sub: t('For ${b['familySize']} people · this month', '${n(b['familySize'])} জনের জন্য · এই মাস'), actionIcon: LucideIcons.users, onAction: () async {
           final v = await askText(context, t('How many people at home?', 'বাসায় কতজন?'), initial: '${b['familySize']}', kb: TextInputType.number);
           if (v == null || int.tryParse(v) == null) return;
@@ -317,21 +262,17 @@ class BazarScreen extends ConsumerWidget {
             Sec(r.$2, action: t('To shopping list', 'কেনাকাটার তালিকায়'), onAction: () async { final x = await ref.api.post('/bazar/to-shopping', {'run': r.$1}); if (context.mounted) toast(context, t('${(x as Map)['added'] ?? ''} items added', '${n(x['added'] ?? '')}টি যোগ হয়েছে')); }),
             Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Column(children: [
               for (final i in items.where((i) => i['run'] == r.$1)) InkWell(onTap: () async { await ref.api.patch('/bazar/items/${i['id']}', {'done': i['done'] != true}); reload(); },
-                  onLongPress: () async {
-                    final v = await askText(context, t('Price paid (৳)', 'দাম (৳)'), initial: '${i['price'] ?? ''}', kb: TextInputType.number);
-                    if (v == null || num.tryParse(v) == null) return;
-                    await ref.api.patch('/bazar/items/${i['id']}', {'price': num.parse(v)});
-                    reload();
-                  },
+                  onLongPress: () => editItem(i),
                   child: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(children: [
                     CheckDot(i['done'] == true, size: 22), gap12,
                     Expanded(child: Tx(i['name'], (ty) => ty.bodyM, color: i['done'] == true ? ds.text2 : null)),
                     Tx('${n(i['qty'])} ${i['unit']}', (ty) => ty.caption, color: ds.text2), gap12,
                     SizedBox(width: 72, child: Tx(i['price'] == null ? '' : taka(i['price']), (ty) => ty.label, align: TextAlign.right)),
+                    IconButton(tooltip: t('Change amount and price', 'পরিমাণ ও দাম বদলান'), visualDensity: VisualDensity.compact, icon: Icon(LucideIcons.pencil, size: 16, color: ds.text2), onPressed: () => editItem(i)),
                   ]))),
             ])),
           ],
-          Tx(t('Tap to tick. Press and hold to change the price; we remember it for next month.', 'টিক দিতে চাপুন। দাম বদলাতে চেপে ধরুন; পরের মাসে মনে রাখব।'), (ty) => ty.caption, color: ds.text2),
+          Tx(t('Tap to tick. Tap the pencil to change the amount or price; we remember your price for next month.', 'টিক দিতে চাপুন। পরিমাণ বা দাম বদলাতে পেনসিলে চাপুন; আপনার দাম পরের মাসের জন্য মনে রাখা হবে।'), (ty) => ty.caption, color: ds.text2),
         ], bottom: [Btn(t('Add item', 'জিনিস যোগ'), kind: BtnKind.soft, icon: LucideIcons.plus, onTap: () async {
           final v = await askFields(context, t('Add to bazar', 'বাজারে যোগ'), [(t('Name', 'নাম'), null), (t('Quantity', 'পরিমাণ'), TextInputType.number), (t('Unit (kg, L, pcs)', 'একক (কেজি, লিটার, পিস)'), null)]);
           if (v == null || v[0].isEmpty) return;
@@ -377,36 +318,6 @@ class _ChoresState extends ConsumerState<ChoresScreen> {
 
 // ---- Reminders (Part 20.12) ----------------------------------------------------------------------------------------
 
-class RemindersScreen extends ConsumerWidget {
-  const RemindersScreen({super.key});
-  static const days = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/r/reminders', (rows) {
-        final list = rows as List;
-        return Screen(back: true, title: t('Reminders', 'রিমাইন্ডার'), sub: t('Bills, medicine, filters, calls: anything that repeats.', 'বিল, ওষুধ, ফিল্টার, ফোন: যা বারবার আসে।'), children: [
-          for (final (i, x) in list.indexed) Box(pad: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: RowTile(x['title'], icon: LucideIcons.bellRing, toneIndex: i, dim: x['active'] != true,
-              sub: (x['days'] as List).isEmpty ? t('Every day', 'প্রতিদিন') : (x['days'] as List).join(' '),
-              trail: Row(mainAxisSize: MainAxisSize.min, children: [
-                Sw(x['active'] == true, onChanged: (v) async { await ref.api.patch('/r/reminders/${x['id']}', {'active': v}); ref.reload(['/r/reminders']); }), gap4,
-                CircleBtn(LucideIcons.trash2, size: 32, onTap: () async { await ref.api.delete('/r/reminders/${x['id']}'); ref.reload(['/r/reminders']); }),
-              ]))),
-          if (list.isEmpty) Empty(t('No reminders', 'কোনো রিমাইন্ডার নেই'), t('Add one for anything you tend to forget.', 'যা ভুলে যান তার জন্য একটি যোগ করুন।'), icon: LucideIcons.bell),
-        ], bottom: [Btn(t('Add reminder', 'রিমাইন্ডার যোগ'), icon: LucideIcons.plus, onTap: () async {
-          final title = TextEditingController();
-          final on = <String>{};
-          final ok = await sheet<bool>(context, (c) => StatefulBuilder(builder: (c, set) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Tx(t('New reminder', 'নতুন রিমাইন্ডার'), (ty) => ty.titleM), gap12,
-                Field(t('What?', 'কী?'), title, autofocus: true), gap12,
-                Tx(t('Which days? (none = every day)', 'কোন দিন? (কিছু না = প্রতিদিন)'), (ty) => ty.label), gap8,
-                Chips(days, isOn: (i) => on.contains(days[i]), onTap: (i) => set(() => on.contains(days[i]) ? on.remove(days[i]) : on.add(days[i]))), gap16,
-                Btn(t('Save', 'সেভ করুন'), onTap: () => Navigator.pop(c, true)),
-              ]))));
-          if (ok != true || title.text.trim().isEmpty || !context.mounted) return;
-          if (await attempt(context, () => ref.api.post('/r/reminders', {'title': title.text.trim(), 'days': on.toList(), 'kind': 'CUSTOM', 'area': 'HOME', 'active': true}))) ref.reload(['/r/reminders']);
-        })]);
-      });
-}
-
 // ---- Progress and weekly review (Part 20.8-20.9) -------------------------------------------------------------------
 
 class ProgressScreen extends ConsumerWidget {
@@ -432,28 +343,8 @@ class ProgressScreen extends ConsumerWidget {
               Expanded(child: Bar(num0(a['done']) / top, color: tone(context, i).$2)), gap8, Tx(n(a['done']), (ty) => ty.label),
             ])),
           ])),
-          Btn(t('Share my progress', 'অগ্রগতি শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'STREAK', {'streak': p['streak'], 'score': p['avgScore']}, t('${p['streak']} days in a row on DayScore!', 'DayScore-এ টানা ${n(p['streak'])} দিন!'))),
+          Btn(t('Share my progress', 'অগ্রগতি শেয়ার'), kind: BtnKind.soft, icon: LucideIcons.share2, onTap: () => shareCard(context, ref, 'STREAK', {'streak': p['streak'], 'days': p['streak'], 'score': p['avgScore']}, t('${p['streak']} days in a row on DayScore!', 'DayScore-এ টানা ${n(p['streak'])} দিন!'))),
           const AdBanner('PROGRESS_NATIVE'),
-        ]);
-      });
-}
-
-class WeekReviewScreen extends ConsumerWidget {
-  const WeekReviewScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Load('/review/week', (w) {
-        final days = w['days'] as List;
-        final up = num0(w['change']) >= 0;
-        return Screen(back: true, title: t('Your week', 'আপনার সপ্তাহ'), sub: lx(w['intro']), children: [
-          Box(color: context.ds.primary, child: Row(children: [
-            ScoreRing(num0(w['now']).toInt(), size: 80), gap16,
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Tx(up ? t('Up ${w['change']} from last week', 'গত সপ্তাহের চেয়ে ${n(w['change'])} বেশি') : t('Down ${num0(w['change']).abs()} from last week', 'গত সপ্তাহের চেয়ে ${n(num0(w['change']).abs())} কম'), (ty) => ty.titleS, color: Colors.white), gap4,
-              Tx(lx(w['message']), (ty) => ty.bodyM, color: Colors.white),
-            ])),
-          ])),
-          Box(child: Bars([for (final d in days) num0(d['score']) / 100], [for (final d in days) dayShort(parseDay(d['date'])!)])),
-          Stats([(n(w['sessions']), t('Sessions', 'সেশন')), (taka(w['spent']), t('Spent', 'খরচ')), (w['best'] == null ? '–' : dayShort(parseDay(w['best']['date'])!), t('Best day', 'সেরা দিন'))], colored: true),
         ]);
       });
 }

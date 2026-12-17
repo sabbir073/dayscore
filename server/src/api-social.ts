@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { L, Uid, addDays, dstr, need, pick, toDate } from './common';
+import { anchorsOf, fromTemplate, place, timeOfDay } from './anchors';
 import { Feature } from './features';
 import { DayService } from './days';
 import { Db } from './db';
@@ -197,7 +198,7 @@ export class SocialController {
       const mine = tasks.filter((t) => t.userId === m.userId);
       const week = [...out.get(m.userId)!.values()];
       return {
-        ...who(users.get(m.userId)!), role: m.role, me: m.userId === uid, buddy: me.buddyId === m.userId, today: day.pct, full: day.full,
+        ...who(users.get(m.userId)!), role: m.role, me: m.userId === uid, buddy: me.buddyId === m.userId, askedMe: m.buddyRequestTo === uid, asked: me.buddyRequestTo === m.userId, today: day.pct, full: day.full,
         week: Math.round(week.reduce((s, x) => s + x.pct, 0) / week.length),
         blocks: Object.fromEntries(mine.filter((t) => t.planBlockId).map((t) => [t.planBlockId, day.done.has(t.id)])),
         adjusted: mine.some((t) => t.adjusted) && m.userId === uid ? mine.filter((t) => t.adjusted).map((t) => ({ block: t.planBlockId, ...(t.adjusted as object) })) : undefined,
@@ -277,6 +278,11 @@ export class SocialController {
           title: b.title as object, category: (CAT[b.type] ?? 'CUSTOM') as any, areaId: AREA[b.type] ?? 'HOME', time: hhmm(b.startMin), timeOfDay: (b.startMin < 720 ? 'MORNING' : b.startMin < 1020 ? 'AFTERNOON' : 'EVENING') as any, weight: b.weight, icon: b.icon, routineId,
           adjusted: adjusted ?? undefined, rrule: b.weekdays.length ? `FREQ=WEEKLY;BYDAY=${b.weekdays.join(',')}` : 'FREQ=DAILY', active: true,
         };
+        // K.2: a circle's wake and sleep blocks follow each member's own times; other blocks keep the shared clock time.
+        if (b.type === 'WAKE' || b.type === 'SLEEP') {
+          const time = place(b.type, 0, anchorsOf((await this.db.profile.findUnique({ where: { userId: uid } })) ?? {}))!;
+          Object.assign(data, { anchor: b.type, offsetMin: 0, time, timeOfDay: timeOfDay(time) });
+        } else Object.assign(data, fromTemplate({ time: hhmm(b.startMin) }, (await this.db.profile.findUnique({ where: { userId: uid } })) ?? {}));
         const ex = existing.find((t) => t.planBlockId === b.id);
         if (ex) await this.db.userTask.update({ where: { id: ex.id }, data });
         else await this.db.userTask.create({ data: { ...data, userId: uid, circleId, planBlockId: b.id, startDate: toDate(today) } });
@@ -370,6 +376,12 @@ export class SocialController {
     else if (scope === 'COUNTRY') ids = (await this.db.user.findMany({ where: { boardCountry: true, boardHidden: false, country: me.country }, select: { id: true }, take: 5000 })).map((x) => x.id);
     else ids = [uid, ...(await this.p2.friendIds(uid))];
     if (!ids.includes(uid)) ids.push(uid);
+    // 3.9: children and teens never appear on any board (only their own row, for themselves).
+    const minors = new Set([
+      ...(await this.db.healthProfile.findMany({ where: { userId: { in: ids }, ageBand: 'UNDER_18' }, select: { userId: true } })).map((h) => h.userId),
+      ...(await this.db.familyMember.findMany({ where: { userId: { in: ids }, role: { in: ['TEEN', 'CHILD'] } }, select: { userId: true } })).map((m) => m.userId!),
+    ]);
+    ids = ids.filter((id) => id === uid || !minors.has(id));
     const users = await this.db.user.findMany({ where: { id: { in: ids } }, select: { ...USER, boardHidden: true } });
     const sums = await this.p2.scores(ids, from, today);
     const cfg = ((await this.db.appConfig.findUnique({ where: { key: 'board' } }))?.value ?? {}) as any;
@@ -395,6 +407,9 @@ export class SocialController {
 
   @Feature('social.leaderboard') @Patch('board/settings') async boardSettings(@Uid() uid: string, @Body() b: Record<string, unknown>) {
     const d = pick(b, ['boardCountry', 'boardHidden', 'alias', 'district', 'allowAsExample', 'allowShareInCards']);
+    // 3.9: under-18s and family teens/children cannot join public boards.
+    const minor = (await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { ageBand: true } }))?.ageBand === 'UNDER_18' || !!(await this.db.familyMember.findFirst({ where: { userId: uid, role: { in: ['TEEN', 'CHILD'] }, leftAt: null } }));
+    if (minor) d.boardCountry = false;
     return this.db.user.update({ where: { id: uid }, data: d, select: { boardCountry: true, boardHidden: true, alias: true, district: true, allowAsExample: true, allowShareInCards: true } });
   }
 

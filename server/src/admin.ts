@@ -5,10 +5,21 @@ import { Billing } from './api-billing';
 import { DayService } from './days';
 import { Db } from './db';
 
-type Content = { model: string; id: string; order?: Record<string, 'asc' | 'desc'>; editors?: string[] };
+type Content = { model: string; id: string; num?: boolean; order?: Record<string, 'asc' | 'desc'>; editors?: string[] };
 const EDIT = ['ADMIN', 'SUPER_ADMIN'];
 
 /** Admin-managed tables. Moderators can read everything and edit content; settings need an admin. */
+/** Item slugs used in these routines (by id or slug) that have no pose animation, uploaded video or working video link. */
+export async function missingMedia(db: any, routines: string[]) {
+  const rs = await db.guidedRoutine.findMany({ where: { OR: [{ id: { in: routines } }, { slug: { in: routines } }] }, include: { steps: true } });
+  const slugs = [...new Set(rs.flatMap((r: any) => r.steps.map((s: any) => s.itemSlug)))] as string[];
+  const anims = await db.poseAnimation.findMany({ where: { itemSlug: { in: slugs } }, select: { itemSlug: true, keyframes: true, mediaUrl: true, linkUrl: true, linkOk: true } });
+  const ok = new Set(anims.filter((a: any) => (Array.isArray(a.keyframes) && a.keyframes.length) || a.mediaUrl || (a.linkUrl && a.linkOk !== false)).map((a: any) => a.itemSlug));
+  const vids = await db.mediaVideo.findMany({ where: { itemSlug: { in: slugs }, status: 'READY' }, select: { itemSlug: true } });
+  for (const v of vids) ok.add(v.itemSlug);
+  return slugs.filter((x) => !ok.has(x));
+}
+
 export const CONTENT: Record<string, Content> = {
   religions: { model: 'religion', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
   professions: { model: 'profession', id: 'code', order: { sortOrder: 'asc' }, editors: EDIT },
@@ -59,11 +70,20 @@ export const CONTENT: Record<string, Content> = {
   'bazar-staples': { model: 'bazarStaple', id: 'id', order: { sortOrder: 'asc' } },
   milestones: { model: 'milestoneRule', id: 'code', order: { sortOrder: 'asc' } },
   'share-templates': { model: 'shareCardTemplate', id: 'id', order: { type: 'asc' } },
+  hadith: { model: 'hadith', id: 'id', order: { sortOrder: 'asc' } },
   // Phase 3 M37: progression journey content
   'progression-chains': { model: 'progressionChain', id: 'id', order: { sortOrder: 'asc' } },
   'chain-steps': { model: 'chainStep', id: 'id', order: { order: 'asc' } },
   'goal-ceilings': { model: 'goalCeiling', id: 'id', order: { sortOrder: 'asc' } },
   'habit-tracks': { model: 'progressionTrack', id: 'id', order: { sortOrder: 'asc' } },
+  // M54: health companion content (M48, M49)
+  'care-guides': { model: 'careGuide', id: 'id', order: { order: 'asc' } },
+  'generic-info': { model: 'genericInfo', id: 'key', order: { name: 'asc' } },
+  // M52: stories and wisdom; faith rows need a reference and record who published them
+  'faith-stories': { model: 'faithStory', id: 'id', order: { sortOrder: 'asc' } },
+  'wisdom-cards': { model: 'wisdomCard', id: 'id', order: { sortOrder: 'asc' } },
+  'pregnancy-weeks': { model: 'pregnancyWeek', id: 'week', num: true, order: { week: 'asc' } },
+  'pregnancy-content': { model: 'pregnancyContent', id: 'id', order: { order: 'asc' } },
 };
 const maskPhone = (p: string | null) => (p ? p.replace(/^(.{6}).*(.{3})$/, '$1•• ••• $2') : null);
 
@@ -191,10 +211,10 @@ export class AdminController {
   }
   /** Faith texts must name their source; publishing records who approved the text. */
   private checkFaith(c: Content, data: Record<string, any>, me: AuthUser, before?: Record<string, any>) {
-    if (c.model !== 'faithContent') return;
+    if (!['faithContent', 'faithStory', 'wisdomCard'].includes(c.model)) return;
     const reference = data.reference ?? before?.reference;
     if (!reference || !String(reference).trim()) throw new BadRequestException('A reference is required for faith content');
-    if (data.status === 'PUBLISHED' && before?.status !== 'PUBLISHED') data.reviewedById = me.id;
+    if (data.status === 'PUBLISHED' && before?.status !== 'PUBLISHED') { data.reviewedById = me.id; if (c.model !== 'faithContent') data.reviewedAt = new Date(); }
   }
 
   @Get('c/:name') list(@Param('name') name: string, @Query() q: Record<string, string>) {
@@ -213,20 +233,25 @@ export class AdminController {
   @Patch('c/:name/:id') async update(@Me() me: AuthUser, @Param('name') name: string, @Param('id') id: string, @Body() body: Record<string, any>) {
     const { c, m } = this.content(name);
     this.canEdit(me, c);
-    const before = await m.findUnique({ where: { [c.id]: id } });
+    const before = await m.findUnique({ where: { [c.id]: c.num ? Number(id) : id } });
     if (!before) throw new NotFoundException('Not found');
     this.checkFaith(c, body, me, before);
+    // Phase 4 P0: a routine or program cannot go live while any of its steps has no how-to media (animation, video or link).
+    if (body.status === 'PUBLISHED' && before.status !== 'PUBLISHED' && (name === 'routines' || name === 'programs')) {
+      const missing = await missingMedia(this.db, name === 'routines' ? [before.id] : ((before.schedule ?? []) as (string | null)[]).filter(Boolean) as string[]);
+      if (missing.length) throw new BadRequestException(`These steps need a demo first: ${missing.slice(0, 10).join(', ')}`);
+    }
     delete body[c.id];
-    const row = await m.update({ where: { [c.id]: id }, data: body });
+    const row = await m.update({ where: { [c.id]: c.num ? Number(id) : id }, data: body });
     await this.audit(me.id, 'update', name, id, before, row);
     return row;
   }
   @Delete('c/:name/:id') async remove(@Me() me: AuthUser, @Param('name') name: string, @Param('id') id: string) {
     const { c, m } = this.content(name);
     this.canEdit(me, c);
-    const before = await m.findUnique({ where: { [c.id]: id } });
+    const before = await m.findUnique({ where: { [c.id]: c.num ? Number(id) : id } });
     if (!before) throw new NotFoundException('Not found');
-    await m.delete({ where: { [c.id]: id } });
+    await m.delete({ where: { [c.id]: c.num ? Number(id) : id } });
     await this.audit(me.id, 'delete', name, id, before, null);
     return { ok: true };
   }

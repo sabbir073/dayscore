@@ -1,6 +1,53 @@
 import Flutter
 import HealthKit
 import UIKit
+#if canImport(ActivityKit)
+import ActivityKit
+
+/// The Lock Screen card for the most urgent open item of the day (PRD E.2d point 2).
+/// The same struct is repeated in ios/LiveTask/LiveTaskWidget.swift: ActivityKit matches the two by name and shape,
+/// so a change here must be made there too.
+struct DayTaskAttributes: ActivityAttributes {
+  public struct ContentState: Codable, Hashable {
+    var title: String
+    var sub: String
+    var start: Date
+    var end: Date
+    var next: [String]
+    var more: Int
+    var lateText: String
+  }
+  var day: String
+}
+
+@available(iOS 16.2, *)
+enum DayTaskLive {
+  /// Starts the card, or changes the one that is showing. Returns false when the person switched Live Activities off.
+  static func sync(_ a: [String: Any]) async -> Bool {
+    guard ActivityAuthorizationInfo().areActivitiesEnabled,
+          let title = a["title"] as? String, let startMs = a["start"] as? NSNumber, let endMs = a["end"] as? NSNumber else { return false }
+    let end = Date(timeIntervalSince1970: endMs.doubleValue / 1000)
+    guard end > Date() else { await self.end(); return true }
+    let start = min(Date(timeIntervalSince1970: startMs.doubleValue / 1000), end.addingTimeInterval(-1))
+    let state = DayTaskAttributes.ContentState(
+      title: title, sub: a["sub"] as? String ?? "", start: start, end: end,
+      next: Array((a["next"] as? [String] ?? []).prefix(3)), more: (a["more"] as? NSNumber)?.intValue ?? 0, lateText: a["lateText"] as? String ?? "")
+    let content = ActivityContent(state: state, staleDate: end)
+    let day = a["day"] as? String ?? ""
+    var kept = false
+    for act in Activity<DayTaskAttributes>.activities {
+      if !kept && act.attributes.day == day && act.activityState == .active { await act.update(content); kept = true }
+      else { await act.end(nil, dismissalPolicy: .immediate) }
+    }
+    if kept { return true }
+    do { _ = try Activity.request(attributes: DayTaskAttributes(day: day), content: content, pushType: nil); return true } catch { return false }
+  }
+
+  static func end() async {
+    for act in Activity<DayTaskAttributes>.activities { await act.end(nil, dismissalPolicy: .immediate) }
+  }
+}
+#endif
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -17,6 +64,25 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DayScoreNative") else { return }
     let messenger = registrar.messenger()
+
+    // Live Activity for the open item with the nearest deadline. Older iPhones answer false and keep the ordinary reminders.
+    FlutterMethodChannel(name: "app.dayscore/live", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      #if canImport(ActivityKit)
+      if #available(iOS 16.2, *) {
+        switch call.method {
+        case "sync":
+          let args = call.arguments as? [String: Any] ?? [:]
+          Task { let ok = await DayTaskLive.sync(args); DispatchQueue.main.async { result(ok) } }
+        case "end":
+          Task { await DayTaskLive.end(); DispatchQueue.main.async { result(true) } }
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+        return
+      }
+      #endif
+      result(false)
+    }
 
     // Apple Health (Phase 3 M36): read-only steps per day and nights of sleep.
     FlutterMethodChannel(name: "app.dayscore/health", binaryMessenger: messenger).setMethodCallHandler { [weak self] call, result in

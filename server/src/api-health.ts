@@ -1,7 +1,7 @@
 import { logConsent } from './api-privacy';
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { L, Public, Uid, addDays, dstr, need, pick, toDate } from './common';
-import { Feature } from './features';
+import { Feature, Features } from './features';
 import { Db } from './db';
 import { P2 } from './p2';
 
@@ -13,7 +13,7 @@ type Tag = { condition: string; verdict: 'GOOD' | 'LIMIT' | 'AVOID'; reason: L }
 
 @Controller()
 export class HealthController2 {
-  constructor(private db: Db, private p2: P2) {}
+  constructor(private db: Db, private p2: P2, private features: Features) {}
 
   // ---- Health profile (Part 18.1-18.2) -------------------------------------------------------------------------------------
   @Feature('health.profile') @Get('health/profile') async profile(@Uid() uid: string) {
@@ -31,6 +31,7 @@ export class HealthController2 {
     if (b.consent) { d.consentAt = new Date(); await logConsent(this.db, uid, 'HEALTH', true); }
     if (d.weightKg && (d.weightKg < 20 || d.weightKg > 300)) throw new BadRequestException('Check the weight');
     await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, ...d }, update: d });
+    this.features.forget(uid);
     if (d.weightKg) await this.db.vitalLog.create({ data: { userId: uid, date: toDate(await this.p2.today(uid)), kind: 'WEIGHT', value: Number(d.weightKg) } });
     return this.profile(uid);
   }
@@ -46,6 +47,8 @@ export class HealthController2 {
   @Feature('health.sickMode') @Post('health/sick') async sick(@Uid() uid: string, @Body() b: { sick: boolean }) {
     const data = { sick: !!b.sick, sickSince: b.sick ? new Date() : null };
     await this.db.healthProfile.upsert({ where: { userId: uid }, create: { userId: uid, ...data }, update: data });
+    // M48: switching the old "unwell" toggle off also ends the sick-day episode.
+    if (!b.sick) await this.db.sickEpisode.updateMany({ where: { userId: uid, endedAt: null }, data: { endedAt: new Date() } });
     return { ok: true, ...data };
   }
 

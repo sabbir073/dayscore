@@ -17,6 +17,8 @@ enum Role {
   REVIEWER_FAITH
   PRODUCT_ADMIN
   FINANCE_ADMIN
+  /// Phase 4 (M39): can open the QA & Verify center and time-travel test accounts; nothing else in admin
+  QA_TESTER
 }
 
 enum PlanCode {
@@ -57,6 +59,7 @@ enum LogStatus {
   DONE
   RESTED
   MOVED
+  DONE_LATE
 }
 
 enum TxType {
@@ -80,6 +83,9 @@ model User {
   email        String    @unique
   phone        String?
   passwordHash String
+  /// Redesign: set once the email code is confirmed (Google accounts are verified by Google; phone accounts skip it).
+  emailVerifiedAt DateTime?
+  googleSub       String?   @unique
   name         String
   nickname     String?
   avatarUrl    String?
@@ -112,6 +118,16 @@ model User {
   recoveryUntil     DateTime? @db.Date
   activityState     String    @default("ACTIVE")
   lastReengageAt    DateTime?
+  // Phase 4 (all additive)
+  /// QA center time travel: this test account's "today" is shifted by this many days (0 for everyone else)
+  qaDayOffset       Int       @default(0)
+  /// Friend-example messages switched off by this person; after two, examples go anonymous for 14 days
+  exampleDismissals Int       @default(0)
+  exampleAnonUntil  DateTime?
+  /// Faith items appear on share cards only when the person turns this on (Phase 2 Part 21.19)
+  shareFaith        Boolean   @default(false)
+  /// Per-prayer alerts: { fajr: { mode: ADHAN|VIBRATE|SILENT|OFF, offset: -10..30 }, ..., extras: [TAHAJJUD, DUHA, ISHRAQ] }
+  prayerAlerts      Json      @default("{}")
 
   profile  Profile?
   sessions Session[]
@@ -142,6 +158,10 @@ model Profile {
   sleepTime      String  @default("23:00")
   workStart      String  @default("09:00")
   workEnd        String  @default("17:00")
+  /// Part K.2 meal anchors; empty = follow wake and sleep
+  breakfastTime  String?
+  lunchTime      String?
+  dinnerTime     String?
   goals          Json    @default("[]")
   onboardingDone Boolean @default(false)
   surveyDay      Int     @default(1)
@@ -177,12 +197,24 @@ model TaskTemplate {
   isCore         Boolean   @default(false)
   isPublished    Boolean   @default(true)
   sortOrder      Int       @default(0)
+  /// Phase 4: the one-tap "why" card for tasks made from this template { en, bn } (falls back to the category line)
+  why            Json?
+  /// Part K.2: WAKE | BREAKFAST | WORK_START | LUNCH | WORK_END | DINNER | SLEEP | PRAYER; time is only the fallback
+  anchor         String?
+  offsetMin      Int       @default(0)
 }
 
 model UserTask {
   id           String    @id @default(cuid())
   userId       String
   templateId   String?
+  /// Part K.2: the anchor this task hangs on (CLOCK = a time the person picked); time is worked out from it
+  anchor       String?
+  offsetMin    Int       @default(0)
+  /// Part K.3: the plan-builder item this came from, the feature event that ticks it, and where tapping it opens
+  catalogId    String?
+  source       String?
+  link         String?
   title        Json
   category     Category
   timeOfDay    TimeOfDay @default(ANY)
@@ -199,6 +231,14 @@ model UserTask {
   adjusted     Json?
   startDate    DateTime  @default(now()) @db.Date
   active       Boolean   @default(true)
+  /// Redesign (Figma 14-15): how it is done (TAP, TIMER minutes, COUNT target), a phone reminder, and paused (switched off in Manage tasks).
+  mode         String    @default("TAP")
+  target       Int?
+  remind       Boolean   @default(true)
+  paused       Boolean   @default(false)
+  /// Faith switch: the faith this task belongs to (null = not a faith task), and hidden because the person now follows another faith.
+  faith        String?
+  faithOff     Boolean   @default(false)
   createdAt    DateTime  @default(now())
   logs         TaskLog[]
 
@@ -214,6 +254,8 @@ model TaskLog {
   status     LogStatus @default(DONE)
   points     Int       @default(0)
   doneAt     DateTime  @default(now())
+  /// M47 E.4: why it was skipped (NO_TIME, SICK, FORGOT, NOT_FELT, OTHER) or where it came from (ROOM, NOTIFICATION)
+  reason     String?
 
   @@unique([userTaskId, date])
   @@index([userId, date])
@@ -248,6 +290,8 @@ model Program {
   schedule     Json          @default("[]")
   variantOf    String?
   audience     String        @default("ALL")
+  /// Only for people of this faith (null = everyone)
+  religionCode String?
   steps        ProgramStep[]
 }
 
@@ -306,6 +350,8 @@ model WaterLog {
   date    DateTime @db.Date
   glasses Int      @default(0)
   goal    Int      @default(8)
+  /// Clock times ("HH:mm") of each glass today, newest last (Figma 39 history).
+  times   Json?
 
   @@id([userId, date])
 }
@@ -318,6 +364,13 @@ model Meal {
   title   String
   planned Boolean  @default(false)
   kcal    Int?
+  dishId  String?
+  cost    Int?
+  /// M48: share of one serving (0.5 to 1.5) fitted to the person's energy target; hungry = the one-tap answer after the meal
+  portion Float    @default(1)
+  hungry  Boolean?
+  /// M48: what completes the plate beside the dish: [{foodId, grams}] (rice at lunch, roti at dinner, dal when there is no protein)
+  sides   Json     @default("[]")
 
   @@index([userId, date])
 }
@@ -350,6 +403,8 @@ model StudySession {
   date    DateTime @db.Date
   subject String
   minutes Int
+  /// STUDY, SKILL or BOOK (Figma 42 tabs).
+  kind    String   @default("STUDY")
 
   @@index([userId, date])
 }
@@ -428,6 +483,9 @@ model Note {
   userId    String
   title     String
   body      String   @default("")
+  /// PERSONAL | WORK | READING (Figma 66 filter pills); null = untagged.
+  tag       String?
+  pinned    Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
   @@index([userId])
@@ -439,6 +497,10 @@ model Todo {
   title         String
   done          Boolean   @default(false)
   dueDate       DateTime? @db.Date
+  /// "HH:mm" on the due day, optional.
+  dueTime       String?
+  /// URGENT | NORMAL (Figma 65 groups).
+  priority      String    @default("NORMAL")
   countsToScore Boolean   @default(false)
   createdAt     DateTime  @default(now())
 
@@ -480,6 +542,40 @@ model FinCategory {
   share     Int     @default(0)
   type      TxType  @default(EXPENSE)
   sortOrder Int     @default(0)
+  /// H.6: MONEY = income and expense categories, BAZAR = shopping list groups
+  kind      String  @default("MONEY")
+  parentId  String?
+  color     String?
+
+  @@index([userId])
+}
+
+/// H.6: one person's changes to an admin default category (hide, order, icon, colour, own name)
+model UserCategoryPref {
+  id         String  @id @default(cuid())
+  userId     String
+  categoryId String
+  hidden     Boolean @default(false)
+  sortOrder  Int?
+  icon       String?
+  color      String?
+  name       String?
+
+  @@unique([userId, categoryId])
+}
+
+/// H.6: a person's own bazar item with its unit and usual price
+model UserItem {
+  id         String   @id @default(cuid())
+  userId     String
+  name       String
+  unit       String   @default("")
+  price      Decimal? @db.Decimal(12, 2)
+  categoryId String?
+  uses       Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Transaction {
@@ -521,6 +617,11 @@ model Bill {
   dueDay    Int
   paidMonth String?
   remind    Boolean @default(true)
+  /// BILL (repeats every month) or EMI (instalment with a fixed count).
+  kind         String  @default("BILL")
+  icon         String?
+  installments Int?
+  paidCount    Int     @default(0)
 
   @@index([userId])
 }
@@ -546,6 +647,7 @@ model ShoppingItem {
   group  String   @default("Groceries")
   price  Decimal? @db.Decimal(12, 2)
   done   Boolean  @default(false)
+  unit   String   @default("")
 
   @@index([userId])
 }
@@ -575,6 +677,14 @@ model AiMessage {
 model AppConfig {
   key   String @id
   value Json
+}
+
+/// L.2: a setting change that is saved but not live yet. Staff and QA accounts see it in the app; Publish makes it live.
+model SettingDraft {
+  key       String   @id
+  value     Json
+  authorId  String
+  updatedAt DateTime @updatedAt
 }
 
 model FeatureFlag {
@@ -1278,6 +1388,8 @@ model Dish {
   components Json
   per100g    Json          @default("{}")
   servingG   Int           @default(250)
+  /// Photo added by an admin (media key such as d/<id>.webp?v=...). Empty: the app shows the food group icon.
+  imageKey   String?
   status     ContentStatus @default(PUBLISHED)
 }
 
@@ -1314,8 +1426,15 @@ model HealthProfile {
   activity        String    @default("LIGHT")
   goal            String    @default("WELLNESS")
   edFlag          Boolean   @default(false)
+  /// M46: waist in cm and glasses (eyes: {glasses, right:{sph,cyl,axis}, left:{...}, lastTest})
+  waistCm         Float?
+  eyes            Json?
   sick            Boolean   @default(false)
   sickSince       DateTime?
+  /// M48 F.2.7: a diet given by the person's doctor or dietitian (sealed); when set it replaces the AI chart
+  doctorDietEnc   String?
+  /// M48 F.1: foods the kidney doctor allowed although they are high in potassium
+  doctorAllows    String[]  @default([])
   consentAt       DateTime?
   updatedAt       DateTime  @updatedAt
 }
@@ -1377,6 +1496,9 @@ model Account {
   name      String
   kind      String   @default("CASH")
   opening   Decimal  @default(0) @db.Decimal(12, 2)
+  /// Last digits only (shown masked), e.g. 01712345521.
+  number    String?
+  note      String?
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
 
@@ -1577,6 +1699,8 @@ model ShareCard {
   userId    String
   type      String
   theme     String    @default("light")
+  /// Phase 4: which of the three headline variants was used (A/B in the share funnel)
+  variant   Int       @default(0)
   payload   Json
   createdAt DateTime  @default(now())
   deletedAt DateTime?
@@ -1616,6 +1740,17 @@ model PoseAnimation {
   character     String    @default("adult")
   mediaUrl      String?
   mediaKind     String?
+  /// Phase 4 Part 3.1: a video link (YouTube, Vimeo or direct MP4) with the part to play, its source and permission note
+  linkUrl       String?
+  linkStart     Int?
+  linkEnd       Int?
+  linkSource    String?
+  linkLicense   String?
+  /// null = not checked yet, true = reachable at the last nightly check, false = broken or private
+  linkOk        Boolean?
+  linkCheckedAt DateTime?
+  /// Which how-to media plays first: VIDEO (uploaded), POSE, LINK or STILLS. null = uploaded video, then pose, then link.
+  preferred     String?
   reviewedById  String?
   reviewedAt    DateTime?
   updatedAt     DateTime  @updatedAt
@@ -2732,8 +2867,39 @@ model MedicineStock {
   active         Boolean   @default(true)
   lastWarnAt     DateTime?
   createdAt      DateTime  @default(now())
+  /// M49: the registered product the person confirmed, their own photo, and the dose timetable they picked
+  drugId         String?
+  genericEnc     String?
+  strength       String    @default("")
+  form           String    @default("")
+  photoId        String?
+  schedule       Json?
+  endDate        DateTime? @db.Date
 
   @@index([userId])
+}
+
+/// M49: the registered medicine list of Bangladesh (DGDA drug registry, from the DGHS terminology server). id = DAR number.
+model Drug {
+  id         String @id
+  brand      String
+  form       String @default("")
+  genericRaw String @default("")
+  company    String @default("")
+  source     String @default("DGDA")
+}
+
+/// M49: plain "what it is for" per generic, written in admin; label = cached excerpt of the openFDA drug label.
+model GenericInfo {
+  key        String    @id
+  name       Json
+  uses       Json
+  caution    Json?
+  label      Json?
+  labelAt    DateTime?
+  status     String    @default("PUBLISHED")
+  reviewedAt DateTime?
+  updatedAt  DateTime  @updatedAt
 }
 
 model DoctorVisit {
@@ -2927,4 +3093,712 @@ model UiLocale {
   reviewedBy  String?
   reviewedAt  DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+// ---- Phase 4 (M39-M44): gap fixes, hadith collection, QA & Verify center ----------------------------------------------------
+
+/// Daily hadith and the searchable collection (Phase 2 Part 7.5). Shown with a "pending review" note until a faith reviewer approves.
+model Hadith {
+  id          String        @id
+  collection  String
+  number      String
+  arabic      String?
+  text        Json
+  narrator    Json?
+  grade       String        @default("SAHIH")
+  topic       String        @default("GENERAL")
+  status      ContentStatus @default(PUBLISHED)
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  sortOrder   Int           @default(0)
+}
+
+/// The owner's own mark and comment per requirement (QA center requirements board, Phase 4 Part 5.1).
+model QaMark {
+  reqId     String   @id
+  mark      String?
+  comment   String?
+  byId      String?
+  updatedAt DateTime @updatedAt
+}
+
+/// A recorded QA run: time travel, jobs run now, premium grants, probes, seeding. Its timeline is what the owner reads.
+model QaRun {
+  id       String   @id @default(cuid())
+  kind     String
+  userId   String?
+  byId     String?
+  input    Json     @default("{}")
+  timeline Json     @default("[]")
+  ok       Boolean  @default(true)
+  reqIds   String[] @default([])
+  at       DateTime @default(now())
+
+  @@index([at])
+}
+
+/// Redesign (M46): one-time SMS sign-in codes. Only the hash is kept; a code lives 5 minutes and allows 5 tries.
+model PhoneCode {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  tries     Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+/// Redesign: 6-digit email codes for verifying an address (VERIFY) and resetting a password (RESET).
+model EmailCode {
+  id        String   @id @default(cuid())
+  email     String
+  purpose   String
+  codeHash  String
+  tries     Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email, purpose, createdAt])
+}
+
+/// Redesign (Figma 14): COUNT tasks' running count for a day (the TaskLog is written once the target is reached).
+model TaskProgress {
+  userTaskId String
+  date       DateTime @db.Date
+  userId     String
+  count      Int      @default(0)
+
+  @@id([userTaskId, date])
+  @@index([userId, date])
+}
+
+// ---- Community (redesign Figma 49–55): posts seen only by friends or one circle, likes, comments, 1:1 chat -------------
+
+model Post {
+  id         String   @id @default(cuid())
+  userId     String
+  body       String   @default("")
+  /// FRIENDS (the author's accepted friends) or CIRCLE (members of circleId). Never public.
+  audience   String   @default("FRIENDS")
+  circleId   String?
+  /// Attached share card: { score, streak, line } — the only way health or money data appears in a post.
+  card       Json?
+  photoMime  String?
+  photo      Bytes?
+  status     String   @default("VISIBLE")
+  reportedBy String[] @default([])
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([circleId, createdAt])
+}
+
+model PostLike {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
+}
+
+model PostComment {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+}
+
+model DirectMessage {
+  id        String    @id @default(cuid())
+  fromId    String
+  toId      String
+  body      String    @default("")
+  /// TEXT or CARD (today's score card)
+  kind      String    @default("TEXT")
+  card      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([fromId, toId, createdAt])
+  @@index([toId, readAt])
+}
+
+// ---- Tours as a team (redesign Figma 77–86, Master Prompt H.4 and D.9). The app never holds money. ----
+
+/// Destinations for the AI planner, the map and "best places nearby" (admin-editable later).
+model TourPlace {
+  slug     String   @id
+  name     Json
+  district Json
+  tags     String[]
+  costFrom Int
+  rating   Float    @default(4.5)
+  reviews  Int      @default(0)
+  lat      Float
+  lng      Float
+  image    String?
+  days     Int      @default(3)
+  /// [{title:{bn,en}, sub:{bn,en}, kind:'STAY'|'SEE'|'FOOD'|'MOVE'|'PRAY', time:'HH:mm'}] used to build a roadmap.
+  spots    Json
+  sortOrder Int     @default(0)
+}
+
+model TourSave {
+  userId    String
+  placeSlug String
+  createdAt DateTime @default(now())
+
+  @@id([userId, placeSlug])
+}
+
+model Tour {
+  id            String   @id @default(cuid())
+  leaderId      String
+  title         String
+  destination   String
+  placeSlug     String?
+  /// A place abroad: its IANA time zone and coordinates, so the day and prayer times follow the place on trip days.
+  timezone      String?
+  lat           Float?
+  lng           Float?
+  startDate     DateTime @db.Date
+  endDate       DateTime @db.Date
+  perPersonCost Decimal  @db.Decimal(12, 2)
+  /// SAVER | STANDARD | COMFORT
+  tier          String   @default("STANDARD")
+  /// BUS | TRAIN | PLANE | OWN
+  transport     String   @default("BUS")
+  prefs         String[] @default([])
+  fundOn        Boolean  @default(true)
+  fundMonthly   Decimal? @db.Decimal(12, 2)
+  /// Where members pay the leader directly (bKash/Nagad number); never a card number.
+  payNumber     String?
+  payName       String?
+  /// PLANNING | CONFIRMED | DONE
+  status        String   @default("PLANNING")
+  roadmap       Json?
+  packing       Json?
+  createdAt     DateTime @default(now())
+  members       TourMember[]
+  contributions TourContribution[]
+  expenses      TourExpense[]
+
+  @@index([leaderId])
+}
+
+model TourMember {
+  id        String   @id @default(cuid())
+  tourId    String
+  tour      Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  userId    String?
+  name      String
+  /// LEADER | ADMIN | MEMBER. Leader and admins may mark payments paid.
+  role      String   @default("MEMBER")
+  createdAt DateTime @default(now())
+
+  @@index([tourId])
+  @@index([userId])
+}
+
+model TourContribution {
+  id          String    @id @default(cuid())
+  tourId      String
+  tour        Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  memberId    String
+  amount      Decimal   @db.Decimal(12, 2)
+  /// CASH | BKASH | NAGAD | BANK
+  method      String    @default("CASH")
+  trxId       String?
+  proof       Bytes?
+  proofName   String?
+  note        String    @default("")
+  /// PENDING (member says paid, waiting for an admin) | CONFIRMED
+  status      String    @default("PENDING")
+  paidAt      DateTime  @default(now())
+  confirmedBy String?
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tourId])
+}
+
+model TourExpense {
+  id        String   @id @default(cuid())
+  tourId    String
+  tour      Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  title     String
+  /// HOTEL | TRANSPORT | FOOD | TICKET | OTHER
+  kind      String   @default("OTHER")
+  amount    Decimal  @db.Decimal(12, 2)
+  paidById  String
+  /// Member ids sharing it equally; empty = everyone.
+  shareIds  String[] @default([])
+  date      DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@index([tourId])
+}
+
+model TourPhoto {
+  id        String   @id @default(cuid())
+  tourId    String
+  userId    String
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([tourId])
+}
+
+// ---- M46: onboarding questions from admin, answers, life analysis ----------------------------------------------------
+
+/// One onboarding screen question. type: TEXT | SINGLE | MULTI | DATE | NUMBER | TIME | TIMES | CHILDREN | CONDITIONS |
+/// MEDICINES | BODY | EYES | STORY | CONSENT. showIf is a small expression over earlier answers (see onboarding-expr.ts).
+model OnboardingQuestion {
+  key       String   @id
+  chapter   String
+  order     Int
+  type      String
+  text      Json
+  line      Json?
+  help      Json?
+  options   Json     @default("[]")
+  showIf    String?
+  required  Boolean  @default(false)
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@index([chapter, order])
+}
+
+model OnboardingAnswer {
+  userId    String
+  key       String
+  value     Json
+  skipped   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, key])
+}
+
+/// B.3: rules first, then the AI explanation that may only restate rule outputs.
+model LifeAnalysis {
+  id         String   @id @default(cuid())
+  userId     String
+  inputsHash String
+  rules      Json
+  summary    Json
+  plan       Json     @default("[]")
+  version    Int      @default(1)
+  approvedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// M47 Part E.5: what the night check-in changed for one day (accepted changes are applied when that day is built).
+model TomorrowChange {
+  id         String    @id @default(cuid())
+  userId     String
+  date       DateTime  @db.Date
+  chips      Json      @default("[]")
+  text       String?
+  changes    Json      @default("[]")
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, date])
+}
+
+// ---- M48 health companion: sick-day care guides and episodes, gym program and sessions -------------------------------
+
+model CareGuide {
+  id              String        @id
+  title           Json
+  icon            String        @default("thermometer")
+  order           Int           @default(0)
+  /// each of these is a list of {en,bn} lines; hospital signs are always shown first
+  hospital        Json          @default("[]")
+  homeCare        Json          @default("[]")
+  food            Json          @default("[]")
+  doctorWhen      Json          @default("[]")
+  /// the doctor-visit card appears on its own after this many days of the problem
+  doctorAfterDays Int           @default(3)
+  /// keep asking for this many days after the person feels better (dengue: the risky time follows the fever)
+  watchDays       Int           @default(0)
+  softDishes      String[]      @default([])
+  sources         Json          @default("[]")
+  status          ContentStatus @default(PUBLISHED)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  updatedAt       DateTime      @updatedAt
+}
+
+model SickEpisode {
+  id        String    @id @default(cuid())
+  userId    String
+  feel      String
+  since     DateTime  @db.Date
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  /// [{at, state: BETTER|SAME|WORSE, temp?}]
+  checkins  Json      @default("[]")
+
+  @@index([userId, endedAt])
+}
+
+model GymProgram {
+  userId     String   @id
+  /// HOME | GYM | BOTH
+  place      String   @default("HOME")
+  days       Int      @default(3)
+  weekdays   Int[]    @default([])
+  time       String?
+  travelMin  Int      @default(30)
+  experience String   @default("NEW")
+  goal       String   @default("FITNESS")
+  equipment  String[] @default([])
+  split      String   @default("FULL")
+  /// [{key, title{en,bn}, minutes, items:[{slug, sets, reps, restSec}]}]
+  plan       Json     @default("[]")
+  updatedAt  DateTime @updatedAt
+}
+
+model GymSession {
+  id         String    @id @default(cuid())
+  userId     String
+  date       DateTime  @db.Date
+  dayKey     String
+  title      Json
+  /// [{slug, name, muscle, sets:[{reps, kg, done}], targetReps, restSec, skipped?, reason?}]
+  items      Json
+  status     String    @default("OPEN")
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  summary    Json?
+
+  @@unique([userId, date])
+}
+
+/// M54 (Master Part L.1): popups built in admin. type SINGLE | TOUR | TIP; status DRAFT | SCHEDULED | LIVE | PAUSED | ENDED.
+model Popup {
+  id          String          @id @default(cuid())
+  name        String
+  type        String          @default("SINGLE")
+  pages       String[]        @default([])
+  priority    Int             @default(5)
+  status      String          @default("DRAFT")
+  startAt     DateTime?
+  endAt       DateTime?
+  /// {kind: ONCE | DAILY | EVERY_N_DAYS | MAX_TOTAL, n}
+  frequency   Json            @default("{\"kind\":\"ONCE\"}")
+  /// {variants: [{key, percent}], winner}
+  abTest      Json?
+  /// {outsideCloses, theme}
+  look        Json?
+  version     Int             @default(1)
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  steps       PopupStep[]
+  audience    PopupAudience?
+  triggers    PopupTrigger[]
+
+  @@index([status])
+}
+
+model PopupStep {
+  id           String  @id @default(cuid())
+  popupId      String
+  popup        Popup   @relation(fields: [popupId], references: [id], onDelete: Cascade)
+  variant      String  @default("A")
+  order        Int     @default(0)
+  /// MODAL | SHEET | BANNER | FULL | TIP
+  kind         String  @default("MODAL")
+  uiKey        String?
+  /// {title: {bn, en}, body: {bn, en}}
+  content      Json
+  /// a Media Library key, an https image, or "pose:<name>" for a companion pose
+  mediaAssetId String?
+  /// up to two: [{label: {bn, en}, action: CLOSE | NEXT | PAGE | LINK | DONE_ITEM | POPUP, value, primary}]
+  buttons      Json    @default("[]")
+  style        Json?
+
+  @@index([popupId, variant, order])
+}
+
+model PopupAudience {
+  popupId String @id
+  popup   Popup  @relation(fields: [popupId], references: [id], onDelete: Cascade)
+  /// eligibility audience (K.4) plus segments: newDays, plan, minVersion, maxVersion, platform, lang, used, notUsed, ageBands, place, testers
+  rules   Json   @default("{}")
+}
+
+model PopupTrigger {
+  id      String @id @default(cuid())
+  popupId String
+  popup   Popup  @relation(fields: [popupId], references: [id], onDelete: Cascade)
+  /// OPEN | DELAY | NTH_VISIT | EVENT | TIME
+  kind    String @default("OPEN")
+  params  Json   @default("{}")
+
+  @@index([popupId])
+}
+
+model PopupEvent {
+  id      String   @id @default(cuid())
+  userId  String
+  popupId String
+  variant String   @default("A")
+  step    Int      @default(0)
+  /// SHOWN | NEXT | BACK | BUTTON | CLOSED | SKIP | DONE
+  action  String
+  meta    String?
+  at      DateTime @default(now())
+
+  @@index([popupId, at])
+  @@index([userId, popupId])
+}
+
+/// Every saved state of a popup, for roll-back.
+model PopupVersion {
+  id       String   @id @default(cuid())
+  popupId  String
+  version  Int
+  snapshot Json
+  byId     String?
+  at       DateTime @default(now())
+
+  @@index([popupId, version])
+}
+
+// =====================================================================================================================
+// M50 (Master Part G): pregnancy, birth and the first year. Personal values are sealed (AES-256-GCM, sealed.ts).
+// =====================================================================================================================
+
+model PregnancyProfile {
+  userId        String    @id
+  /// PREGNANT | POSTPARTUM | ENDED
+  status        String    @default("PREGNANT")
+  lmp           DateTime  @db.Date
+  dueDate       DateTime  @db.Date
+  /// LMP | DOCTOR
+  dueSource     String    @default("LMP")
+  startWeightKg Float?
+  startBmi      Float?
+  /// Td doses she already had before this pregnancy (0-5) and the date of the first dose counted from
+  tdHad         Int       @default(0)
+  tdFirst       DateTime? @db.Date
+  /// sealed JSON: {facility, facilityPhone, mapUrl, budget, transport, transportPhone, bloodGroup, donor, donorPhone, documents, calls:[{name, phone, role}], notes}
+  planEnc       String?
+  planDone      String[]  @default([])
+  bagDone       String[]  @default([])
+  /// which trackers the doctor asked for: {bp: bool, sugar: bool}
+  watch         Json      @default("{}")
+  /// {week, visits, tasks, logs}: what invited family may see
+  share         Json      @default("{}")
+  /// fasting is her and her doctor's choice: {choice: FAST | NOT | ASK, missed: ["YYYY-MM-DD"]}
+  fasting       Json?
+  spacingOptIn  Boolean   @default(false)
+  bornAt        DateTime? @db.Date
+  /// NORMAL | CAESAREAN
+  deliveryType  String?
+  babyId        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model PregnancyLog {
+  id      String   @id @default(cuid())
+  userId  String
+  /// KICK | CONTRACTION | WEIGHT | BP | SUGAR | SYMPTOM | MOOD
+  kind    String
+  date    DateTime @db.Date
+  at      DateTime @default(now())
+  /// sealed JSON, by kind
+  dataEnc String
+
+  @@index([userId, kind, date])
+}
+
+model AntenatalVisit {
+  id         String    @id @default(cuid())
+  userId     String
+  /// anc-1..8, td-1..5, pnc-1..4, or own-<n> for a visit she added
+  key        String
+  /// ANC | TD | PNC
+  kind       String
+  n          Int       @default(1)
+  date       DateTime  @db.Date
+  /// true once she typed her doctor's actual date
+  ownDate    Boolean   @default(false)
+  doneAt     DateTime?
+  /// sealed JSON: {weight, sys, dia, hb, urine, ultrasound, notes}
+  resultsEnc String?
+
+  @@unique([userId, key])
+}
+
+model PregnancyMember {
+  id        String    @id @default(cuid())
+  ownerId   String
+  userId    String?
+  /// HUSBAND | MOTHER | OTHER
+  role      String    @default("HUSBAND")
+  name      String
+  code      String    @unique
+  joinedAt  DateTime?
+  tasksDone String[]  @default([])
+  createdAt DateTime  @default(now())
+
+  @@index([ownerId])
+  @@index([userId])
+}
+
+model BabyLog {
+  id      String    @id @default(cuid())
+  childId String
+  userId  String
+  /// FEED | SLEEP | NAPPY
+  kind    String
+  at      DateTime  @default(now())
+  endAt   DateTime?
+  /// FEED {side: LEFT | RIGHT | BOTTLE, minutes, ml}; NAPPY {wet, dirty}
+  data    Json      @default("{}")
+
+  @@index([childId, at])
+}
+
+/// Week-by-week text. Health content: published with sources, audited by the medical reviewer afterwards (Part F rule).
+model PregnancyWeek {
+  week       Int           @id
+  /// familiar Bangladeshi fruit or object, {bn, en}
+  size       Json
+  lengthCm   Float?
+  weightG    Float?
+  baby       Json
+  mother     Json
+  tip        Json?
+  sources    Json          @default("[]")
+  /// picture for this week, uploaded by admin: "w/<week>.webp?v=..."
+  imageKey   String?
+  status     ContentStatus @default(PUBLISHED)
+  reviewedAt DateTime?
+}
+
+model PregnancyContent {
+  id           String        @id
+  /// DANGER | NEWBORN_DANGER | MOTHER_DANGER | SYMPTOM | FOOD | EXERCISE | FAITH | BAG | POSTPARTUM | SPACING
+  kind         String
+  /// 1-3, or null for all
+  trimester    Int?
+  title        Json
+  body         Json
+  /// FOOD: ALLOWED | LIMIT | AVOID; SYMPTOM: DANGER when it must open the red-flag card; POSTPARTUM: NORMAL | CAESAREAN
+  tag          String?
+  religionCode String?
+  order        Int           @default(0)
+  sources      Json          @default("[]")
+  status       ContentStatus @default(PUBLISHED)
+  reviewedAt   DateTime?
+
+  @@index([kind, order])
+}
+
+// M52 (Master Part H.3): stories of good people and wisdom cards. Reviewed text only; nothing here is written by the AI helper at run time.
+model FaithStory {
+  id           String        @id
+  /// a religion code, or ALL for stories from history that every faith theme shows
+  religionCode String        @default("ALL")
+  /// HONESTY | PATIENCE | KINDNESS | HARD_WORK | PARENTS
+  virtue       String
+  title        Json
+  body         Json
+  lesson       Json
+  /// optional small action for today, {bn, en}
+  action       Json?
+  reference    String
+  audioUrl     String?
+  minutes      Int           @default(2)
+  sortOrder    Int           @default(0)
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  @@index([religionCode, status])
+}
+
+model StoryRead {
+  id         String   @id @default(cuid())
+  userId     String
+  storyId    String
+  readAt     DateTime @default(now())
+  actionDate DateTime? @db.Date
+
+  @@unique([userId, storyId])
+}
+
+model WisdomCard {
+  id           String        @id
+  /// null = for everyone
+  religionCode String?
+  /// MISSED | RECOVERY | EXAM | SICK | PREGNANT | ANY
+  situation    String        @default("ANY")
+  text         Json
+  reference    String
+  sortOrder    Int           @default(0)
+  status       ContentStatus @default(REVIEW)
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  @@index([situation, status])
+}
+
+/// Crash reporting (owner 2026-12-16): errors from phones, grouped by the same error and place in the code.
+model CrashGroup {
+  id          String       @id @default(cuid())
+  fingerprint String       @unique
+  kind        String
+  message     String
+  topFrame    String       @default("")
+  fatal       Boolean      @default(false)
+  count       Int          @default(0)
+  users       Int          @default(0)
+  firstSeen   DateTime     @default(now())
+  lastSeen    DateTime     @default(now())
+  firstVersion String      @default("")
+  lastVersion String       @default("")
+  /// OPEN, FIXED (comes back to OPEN if it happens again in a newer version), IGNORED
+  status      String       @default("OPEN")
+  note        String?
+  events      CrashEvent[]
+
+  @@index([status, lastSeen])
+}
+
+model CrashEvent {
+  id         String     @id @default(cuid())
+  groupId    String
+  group      CrashGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId     String?
+  appVersion String
+  build      String     @default("")
+  platform   String
+  osVersion  String     @default("")
+  device     String     @default("")
+  locale     String     @default("")
+  route      String     @default("")
+  message    String
+  stack      String
+  /// Last screens and actions before the error, newest last
+  breadcrumbs Json      @default("[]")
+  extra      Json       @default("{}")
+  createdAt  DateTime   @default(now())
+
+  @@index([groupId, createdAt])
+  @@index([createdAt])
 }

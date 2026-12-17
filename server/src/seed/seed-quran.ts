@@ -71,7 +71,7 @@ export async function phase3Quran(db: any) {
   ];
   for (const r of reciters) await db.reciter.create({ data: { ...r, style: 'MURATTAL', source: 'EveryAyah.com', sourceUrl: 'https://everyayah.com/recitations_ayat.html', licence: 'Free to stream from EveryAyah.com with attribution', status: 'REVIEW' } });
 
-  await db.appConfig.upsert({ where: { key: 'quran.display' }, create: { key: 'quran.display', value: { view: 'AYAH', fontSize: 28, translation: true, wordByWord: false, autoScroll: true, premium: [] } }, update: {} });
+  await db.appConfig.upsert({ where: { key: 'quran.display' }, create: { key: 'quran.display', value: { view: 'AYAH', fontSize: 28, translation: 'auto', wordByWord: false, autoScroll: true, premium: [] } }, update: {} });
   console.log(`Quran imported: ${rows.length} ayahs, ${words.length} words, checksum ${sum.slice(0, 12)}`);
 }
 

@@ -1,26 +1,35 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { L, Uid, addDays, dstr, l, need, pick, toDate } from './common';
-import { Feature } from './features';
+import { Feature, Features } from './features';
+import { detectDistress, distressReply } from './distress';
+import { keepFitting, whoOf } from './eligibility';
 import { DayService } from './days';
 import { Db } from './db';
+import { Ai } from './ai';
+import { BD_PLACES, coordsFor } from './bd-places';
 
 const BYDAY = ['SA', 'SU', 'MO', 'TU', 'WE', 'TH', 'FR'];
 
 @Controller()
 export class LifeController {
-  constructor(private db: Db, private days: DayService) {}
+  constructor(private db: Db, private days: DayService, private ai: Ai, private features: Features) {}
 
   // ---- Programs -------------------------------------------------------------------------------------------------
 
   @Feature('programs.list') @Get('programs') async programs(@Uid() uid: string, @Query('category') category?: string) {
     const [rows, mine] = await Promise.all([
-      this.db.program.findMany({ where: { status: 'PUBLISHED', ...(category ? { category: category as any } : {}) }, orderBy: { sortOrder: 'asc' } }),
+      this.db.program.findMany({ where: { status: 'PUBLISHED', variantOf: null, ...(category ? { category: category as any } : {}) }, orderBy: { sortOrder: 'asc' } }),
       this.db.programEnrollment.findMany({ where: { userId: uid, status: { in: ['ACTIVE', 'PAUSED'] } } }),
     ]);
     const { today } = await this.days.ctx(uid);
     const by = new Map(mine.map((m) => [m.programId, m]));
-    return rows.map((p) => ({ ...p, enrollment: by.has(p.id) ? this.progress(by.get(p.id)!, p.durationDays, today) : null }));
+    // K.4: programs for another sex or life stage are not sent.
+    const who = await whoOf(this.db, uid);
+    const fit = keepFitting(who, rows, (p) => `${p.id} ${JSON.stringify(p.title)}`, (p: any) => (p.audience === 'WOMEN' ? { sex: 'FEMALE', optIn: true } : p.audience === 'MEN' ? { sex: 'MALE', optIn: true } : null))
+      // Faith mapping: a program of one faith is only for people of that faith.
+      .filter((p: any) => !p.religionCode || p.religionCode === who.religion || who.religion == null);
+    return fit.map((p) => ({ ...p, enrollment: by.has(p.id) ? this.progress(by.get(p.id)!, p.durationDays, today) : null }));
   }
   private progress(e: { id: string; startDate: Date; status: string; minutes: number; days: unknown; time: string }, duration: number, today: string) {
     const day = Math.min(duration, Math.max(1, Math.round((toDate(today).getTime() - e.startDate.getTime()) / 86_400_000) + 1));
@@ -44,12 +53,32 @@ export class LifeController {
     const e = await this.db.programEnrollment.create({
       data: { userId: uid, programId: p.id, startDate: toDate(start), days, minutes: Number(b.minutes ?? p.minutes), timeOfDay: b.timeOfDay ?? 'MORNING', time: b.time ?? '06:30', answers: b.answers ?? {} },
     });
-    await this.db.userTask.create({
-      data: {
-        userId: uid, title: p.title as object, category: p.category, timeOfDay: e.timeOfDay as any, time: e.time, weight: 8, icon: 'flame',
-        rrule: `FREQ=WEEKLY;BYDAY=${days.join(',')}`, enrollmentId: e.id, startDate: toDate(start),
-      },
-    });
+    // Figma 30 "Arrange exercises": the person's own order and picks become a private routine played on program days.
+    const custom = Array.isArray(b.custom) ? (b.custom as any[]).filter((x) => typeof x?.itemSlug === 'string').slice(0, 30) : [];
+    if (custom.length) {
+      const known = new Set((await this.db.activityItem.findMany({ where: { slug: { in: custom.map((x) => x.itemSlug) } }, select: { slug: true } })).map((x) => x.slug));
+      const steps = custom.filter((x) => known.has(x.itemSlug));
+      if (steps.length) {
+        const int = (v: any, max: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(max, Math.round(Number(v))) : null);
+        const slug = `u-${e.id}`;
+        await this.db.guidedRoutine.create({
+          data: {
+            slug, type: 'EXERCISE', status: 'DRAFT', title: p.title as object, summary: { en: 'Your own order', bn: 'আপনার সাজানো ক্রম' },
+            durationMin: Number(b.minutes ?? p.minutes),
+            steps: { create: steps.map((x, i) => ({ order: i + 1, itemSlug: x.itemSlug, reps: int(x.reps, 200), sets: int(x.sets, 10), durationSec: int(x.durationSec, 3600) })) },
+          },
+        });
+        await this.db.programEnrollment.update({ where: { id: e.id }, data: { answers: { ...((b.answers as object) ?? {}), routine: slug } } });
+      }
+    }
+    if (b.addToDay !== false) {
+      await this.db.userTask.create({
+        data: {
+          userId: uid, title: p.title as object, category: p.category, timeOfDay: e.timeOfDay as any, time: e.time, weight: 8, icon: 'flame',
+          rrule: `FREQ=WEEKLY;BYDAY=${days.join(',')}`, enrollmentId: e.id, startDate: toDate(start),
+        },
+      });
+    }
     await this.days.recompute(uid, today);
     return this.progress(e, p.durationDays, today);
   }
@@ -81,11 +110,40 @@ export class LifeController {
     if (!daily.length) daily = await of(['REFLECTION'], 'OTHER');
     const [guides, practice, religion] = await Promise.all([of(['PRAYER_GUIDE']), of(['READING', 'LESSON']), this.db.religion.findUnique({ where: { code } })]);
     const tasks = (await this.days.tasks(uid, today)).filter((t) => t.category === 'FAITH');
+    const read = await this.readState(uid, today);
     return {
+      read,
       religionCode: code, religion, layout: code === 'ISLAM' ? 'PRAYER_TIMES' : 'REFLECTION',
-      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: profile.city, lat: 23.8103, lng: 90.4125 },
+      prayer: { method: (profile.settings as any)?.prayerMethod ?? 'KARACHI', madhab: (profile.settings as any)?.madhab ?? 'HANAFI', city: (profile.settings as any)?.lat != null && (profile.settings as any)?.placeName ? (profile.settings as any).placeName : profile.city, ...coordsFor(profile.settings as any, profile.city) },
       daily: daily.length ? daily[dayIdx % daily.length] : null, guides, practice, tasks,
     };
+  }
+  /** District towns for the prayer-time location picker (Prayer settings → Location). */
+  @Feature('faith.prayerTimes') @Get('faith/places') places() {
+    return BD_PLACES.map((p) => ({ en: p.en, bn: p.bn, lat: p.lat, lng: p.lng }));
+  }
+  /** Figma F1D "Read done": a daily reading streak for today's message (kept per person, last 90 days). */
+  private async readState(uid: string, today: string) {
+    const row = await this.db.userBadgeContext.findUnique({ where: { userId_code: { userId: uid, code: 'FAITH_READ' } } });
+    const days = new Set<string>(((row?.context as any)?.days as string[]) ?? []);
+    let streak = 0;
+    for (let d = days.has(today) ? today : addDays(today, -1); days.has(d); d = addDays(d, -1)) streak++;
+    const notes = ((row?.context as any)?.notes as Record<string, string>) ?? {};
+    return { today: days.has(today), streak, count: days.size, note: notes[today] ?? null };
+  }
+  /** Marks today's reading done; with `note` (only) it saves the person's own note for today's lesson (Figma 22). */
+  @Feature('faith.dailyVerse') @Post('faith/read') async faithRead(@Uid() uid: string, @Body() b: { note?: string; onlyNote?: boolean } = {}) {
+    const { today } = await this.days.ctx(uid);
+    const key = { userId_code: { userId: uid, code: 'FAITH_READ' } };
+    const row = await this.db.userBadgeContext.findUnique({ where: key });
+    const prev = ((row?.context as any) ?? {}) as { days?: string[]; notes?: Record<string, string> };
+    const days = b?.onlyNote ? (prev.days ?? []) : [...new Set([...(prev.days ?? []), today])].sort().slice(-90);
+    const notes = { ...(prev.notes ?? {}) };
+    if (typeof b?.note === 'string') { const v = b.note.trim().slice(0, 2000); if (v) notes[today] = v; else delete notes[today]; }
+    for (const k of Object.keys(notes)) if (k < addDays(today, -90)) delete notes[k];
+    const context = { days, notes };
+    await this.db.userBadgeContext.upsert({ where: key, create: { userId: uid, code: 'FAITH_READ', context }, update: { context } });
+    return this.readState(uid, today);
   }
   @Feature('area.faith') @Get('faith/content') async faithContent(@Uid() uid: string, @Query('type') type?: string, @Query('category') category?: string) {
     const { profile } = await this.days.ctx(uid);
@@ -109,14 +167,22 @@ export class LifeController {
       this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date: toDate(d) } } }),
       this.db.waterLog.findMany({ where: { userId: uid, date: { gte: toDate(addDays(d, -6)), lte: toDate(d) } }, orderBy: { date: 'asc' } }),
     ]);
-    return { date: d, glasses: row?.glasses ?? 0, goal: row?.goal ?? 8, week: week.map((w) => ({ date: dstr(w.date), glasses: w.glasses, goal: w.goal })) };
+    return { date: d, glasses: row?.glasses ?? 0, goal: row?.goal ?? 8, times: (row?.times as string[] | null) ?? [], week: week.map((w) => ({ date: dstr(w.date), glasses: w.glasses, goal: w.goal })) };
   }
   @Feature('food.water') @Put('water') async setWater(@Uid() uid: string, @Body() b: Record<string, any>) {
     const { today } = await this.days.ctx(uid);
     const date = toDate(b?.date ?? today);
     const data = pick(b, ['glasses', 'goal']) as { glasses?: number; goal?: number };
     if (data.glasses !== undefined) data.glasses = Math.max(0, Math.min(30, Number(data.glasses)));
-    await this.db.waterLog.upsert({ where: { userId_date: { userId: uid, date } }, create: { userId: uid, date, ...data }, update: data });
+    const row = await this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date } } });
+    let times = ((row?.times as string[] | null) ?? []).slice();
+    if (data.glasses !== undefined) {
+      const at = typeof b?.at === 'string' && /^\d{1,2}:\d{2}$/.test(b.at) ? b.at : null;
+      while (times.length < data.glasses) times.push(at ?? '');
+      times = times.slice(0, data.glasses);
+    }
+    const save = { ...data, times };
+    await this.db.waterLog.upsert({ where: { userId_date: { userId: uid, date } }, create: { userId: uid, date, ...save }, update: save });
     return this.water(uid, dstr(date));
   }
 
@@ -161,7 +227,30 @@ export class LifeController {
   }
   @Feature('ai.chat') @Get('companion') async companion(@Uid() uid: string) {
     const [u, messages] = await Promise.all([this.usage(uid), this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 40 })]);
-    return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: messages.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })) };
+    const rows = messages.reverse();
+    // The safety card stays with its reply when the chat is opened again (only for the newest day's talk, so old cards do not pile up).
+    const on = await this.features.isOn(uid, 'ai.distress');
+    const kinds = rows.map((m, i) => (on && m.role === 'assistant' && rows[i - 1]?.role === 'user' && Date.now() - m.createdAt.getTime() < 86400000 ? detectDistress(rows[i - 1].content) : null));
+    const sheet = kinds.some(Boolean) ? (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {} : null;
+    return { used: u.used, limit: u.limit, left: u.left, plan: u.plan, messages: rows.map((m, i) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, ...(kinds[i] ? { safety: { kind: kinds[i], sheet } } : {}) })) };
+  }
+
+  private async aiReply(uid: string, text: string, lang: 'en' | 'bn', name: string, pending: L[], score: number, profile: unknown): Promise<string | null> {
+    if (!(await this.ai.ready())) return null;
+    const settings = ((profile as { settings?: Record<string, unknown> } | null)?.settings ?? {}) as Record<string, unknown>;
+    const buddy = String(settings.companionName ?? (lang === 'en' ? 'Mithu' : 'মিঠু'));
+    const style = String(settings.companionTone ?? 'FRIEND');
+    // "Chat remembers" off (Figma 73): the model sees only the new message, not earlier ones.
+    const recent = settings.aiMemory === false ? [] : (await this.db.aiMessage.findMany({ where: { userId: uid }, orderBy: { createdAt: 'desc' }, take: 8 })).reverse();
+    const system = [
+      `You are ${buddy}, the friendly companion inside the DayScore daily-life app. You talk with ${name}.`,
+      `Reply in ${lang === 'en' ? 'English' : 'Bangla (Bengali script)'} in 1-3 short, warm sentences. Tone: ${style === 'COACH' ? 'a clear, encouraging coach' : style === 'ELDER' ? 'a caring elder sibling' : 'a close friend'}.`,
+      'Never give medicine doses or diagnoses; for health worries suggest seeing a doctor. Never quote scripture from memory. Never shame the user.',
+      `Today's score: ${score}/100. Pending tasks: ${pending.map((p) => p[lang]).slice(0, 8).join('; ') || 'none'}.`,
+    ].join('\n');
+    const convo = recent.map((m) => `${m.role === 'user' ? name : buddy}: ${m.content}`).join('\n');
+    const out = await this.ai.ask({ system, text: convo || text, maxTokens: 400 });
+    return out?.trim() || null;
   }
 
   /** Streams the reply as server-sent events: `data: {"delta": "..."}` chunks, then `data: {"done": true, ...}`. */
@@ -172,7 +261,20 @@ export class LifeController {
     if (u.left <= 0) { res.status(429).json({ limitReached: true, used: u.used, limit: u.limit, plan: u.plan }); return; }
     await this.db.aiMessage.create({ data: { userId: uid, role: 'user', content: text } });
     const tasks = await this.days.tasks(uid, u.today);
-    const reply = localReply(text, u.user.locale === 'en' ? 'en' : 'bn', u.user.name.split(' ')[0], tasks.filter((t) => t.status === 'PENDING').map((t) => t.title as L), DayService.score(tasks).score);
+    const lang = u.user.locale === 'en' ? 'en' : 'bn';
+    const first = u.user.name.split(' ')[0];
+    const pending = tasks.filter((t) => t.status === 'PENDING').map((t) => t.title as L);
+    const score = DayService.score(tasks).score;
+    // M48 F.5: words of self-harm or an emergency stop coaching. The AI is not called; the reply is fixed and the app opens the safety card.
+    const distress = (await this.features.isOn(uid, 'ai.distress')) ? detectDistress(text) : null;
+    const safety = distress ? { kind: distress, sheet: (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {} } : null;
+    // With the admin's AI key saved, the companion answers with the model; otherwise the built-in replies are used.
+    // M48 F.2 and F.7: asking for a diet chart, or saying "I am sick", answers with a card inside the chat (not a wall of text).
+    const card = distress ? null : /diet ?chart|meal plan|ডায়েট ?চার্ট|ডায়েট ?প্ল্যান|খাবারের (চার্ট|তালিকা|প্ল্যান)|diet chart dao/i.test(text) && (await this.features.isOn(uid, 'food.chart')) ? 'DIET_CHART'
+      : /\b(i am|i'm|im|feeling) (sick|ill|unwell)\b|i have (a )?(fever|diarrh|cold)|আমি অসুস্থ|শরীর (ভালো|ভাল) (নেই|না)|জ্বর (হয়েছে|এসেছে|আসছে)|পাতলা পায়খানা (হচ্ছে|হয়েছে)/i.test(text) && (await this.features.isOn(uid, 'health.sickCare')) ? 'SICK' : null;
+    const cardReply = card === 'DIET_CHART' ? (lang === 'en' ? `Here is your chart for today, ${first}. It is built from your own health answers and checked against your conditions.` : `${first}, এই নিন আপনার আজকের চার্ট। আপনার নিজের স্বাস্থ্য তথ্য থেকে বানানো, আর আপনার সমস্যাগুলো মিলিয়ে যাচাই করা।`)
+      : card === 'SICK' ? (lang === 'en' ? `I am sorry you are unwell, ${first}. Tell me what you feel and I will switch today to a rest plan with a care guide.` : `${first}, শরীর খারাপ শুনে খারাপ লাগছে। কী হচ্ছে জানান, আজকের দিনটা বিশ্রামের প্ল্যানে বদলে যত্নের গাইড দেখাব।`) : null;
+    const reply = distress ? distressReply(distress, lang, first) : cardReply ?? (await this.aiReply(uid, text, lang, first, pending, score, u.profile)) ?? localReply(text, lang, first, pending, score);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('X-Accel-Buffering', 'no');
@@ -182,7 +284,7 @@ export class LifeController {
       await new Promise((r) => setTimeout(r, 25));
     }
     const saved = await this.db.aiMessage.create({ data: { userId: uid, role: 'assistant', content: reply } });
-    res.write(`data: ${JSON.stringify({ done: true, id: saved.id, left: u.left - 1, limit: u.limit })}\n\n`);
+    res.write(`data: ${JSON.stringify({ done: true, id: saved.id, left: u.left - 1, limit: u.limit, safety, card })}\n\n`);
     res.end();
   }
 }

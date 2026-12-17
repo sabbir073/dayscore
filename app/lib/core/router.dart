@@ -4,11 +4,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../screens/auth.dart';
 import '../screens/companion.dart';
+import '../screens/lifeq.dart';
+import '../screens/loop.dart';
+import '../screens/p4.dart';
 import '../screens/faith.dart';
 import '../screens/faith2.dart';
 import '../screens/faith3.dart';
 import '../screens/privacy.dart';
 import '../screens/finance.dart';
+import '../screens/ownlists.dart';
+import '../screens/levels.dart';
+import '../screens/money_ui.dart';
+import '../screens/utility_ui.dart';
+import '../screens/tours.dart';
 import '../screens/health.dart';
 import '../screens/home.dart';
 import '../screens/life.dart';
@@ -28,10 +36,24 @@ import '../screens/kids.dart';
 import '../screens/kidmode.dart';
 import '../screens/parent.dart';
 import '../screens/programs.dart';
+import '../screens/plan.dart';
+import '../screens/report.dart';
 import '../screens/shell.dart';
 import '../screens/billing.dart';
 import '../screens/social.dart';
 import '../screens/tasks.dart';
+import '../screens/faith_learn.dart';
+import '../screens/diet.dart';
+import '../screens/chart.dart';
+import '../screens/medphoto.dart';
+import '../screens/care.dart';
+import '../screens/pregnancy.dart';
+import '../screens/stories.dart';
+import '../screens/gymplan.dart';
+import '../screens/life2.dart';
+import '../screens/review.dart';
+import '../screens/community.dart';
+import '../screens/builder.dart';
 import '../ui/kit.dart';
 import 'features.dart';
 import 'state.dart';
@@ -39,13 +61,17 @@ import 'state.dart';
 final _root = GlobalKey<NavigatorState>();
 final _shell = GlobalKey<NavigatorState>();
 
-/// Which bottom tab is lit for a given page.
+/// Which bottom tab is lit for a given page (Figma tabs: Home, Plan, Companion, Report, Profile; PRD Part C.2).
 int tabFor(String loc) {
   bool p(List<String> xs) => xs.any((x) => loc == x || loc.startsWith('$x/') || loc.startsWith('$x?'));
-  if (p(['/programs', '/fitness', '/workouts', '/exercise', '/food', '/water', '/meal-plan', '/study', '/sleep', '/routines', '/milestones', '/journey', '/steps', '/run', '/gym'])) return 1;
-  if (p(['/companion'])) return 2;
-  if (p(['/faith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book', '/festivals', '/dhikr'])) return 3;
-  if (p(['/me', '/finance', '/settings', '/achievements', '/goals', '/dates', '/devices', '/data', '/help', '/notes', '/todos', '/notification-settings', '/soon', '/friends', '/invite', '/circles', '/leaderboard', '/badges', '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/trips', '/bazar', '/chores', '/reminders', '/progress', '/family', '/kids', '/teen'])) return 4;
+  if (p(['/plan', '/programs', '/fitness', '/workouts', '/exercise', '/exercises', '/food', '/diet', '/water', '/focus', '/meal-plan', '/study', '/sleep', '/routines', '/milestones',
+      '/skincare', '/journey', '/steps', '/run', '/gym', '/tasks/manage', '/health/medicines', '/health/cycle', '/routine', '/finance', '/money', '/bazar', '/todos', '/todo', '/notes', '/reminders'])) { return 1; }
+  if (p(['/companion', '/faith', '/hadith', '/qibla', '/duas', '/prayer-settings', '/verse', '/reflection', '/guide', '/quran', '/hifz', '/reading-plans', '/dua-book',
+      '/festivals', '/dhikr', '/hajj-umrah', '/qada', '/feed', '/friends', '/groups', '/chats', '/chat', '/community', '/circles', '/leaderboard', '/invite', '/badges'])) { return 2; }
+  if (p(['/report', '/score', '/history', '/review', '/goals', '/insights', '/progress', '/achievements', '/health/log'])) { return 3; }
+  if (p(['/profile', '/me', '/settings', '/dates', '/devices', '/data', '/help', '/about', '/privacy', '/notification-settings', '/soon',
+      '/safety', '/areas', '/personas', '/routine-templates', '/articles', '/people', '/chores', '/family', '/kids', '/teen', '/health',
+      '/share-cards', '/subscription'])) { return 4; }
   return 0;
 }
 
@@ -66,12 +92,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final a = ref.read(authProvider);
       final loc = state.matchedLocation;
-      const open = ['/welcome', '/signin', '/signup', '/forgot', '/verify'];
+      const open = ['/welcome', '/signin', '/signup', '/forgot', '/verify', '/auth/phone', '/auth/otp'];
       if (!a.ready) return loc == '/splash' ? null : '/splash';
       // Kid Mode: the phone shows only the child's screens until a parent's PIN ends it.
       if (a.kid != null) return loc.startsWith('/kid-mode') ? null : '/kid-mode';
       if (loc.startsWith('/kid-mode')) return '/home';
       if (!a.signedIn) return open.contains(loc) ? null : '/welcome';
+      // A new email account confirms its address first (only while the admin has email verification on and keys saved).
+      final verify = a.user?['emailVerified'] == false && ref.read(featuresProvider)['core.auth.emailVerify'] == 'ON';
+      if (verify) return loc == '/verify-email' ? null : '/verify-email';
+      if (loc == '/verify-email') return a.onboarded ? '/home' : '/onboarding';
       if (!a.onboarded) return loc == '/onboarding' ? null : '/onboarding';
       if (loc == '/splash' || loc == '/onboarding' || open.contains(loc)) return '/home';
       // Control Center: a switched-off feature never shows an error, only the friendly "turned off" page.
@@ -84,11 +114,26 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       full('/splash', (_) => const SplashScreen()),
+      // Figma 77–86 tours: own theme and floating TourNav, outside the main tab bar (Master Prompt D.9).
+      full('/trips', (_) => const TourHomeScreen()),
+      full('/trips/ai', (_) => const TourAiScreen()),
+      full('/trips/new', (s) => NewTourScreen(place: q(s, 'place'), days: int.tryParse(q(s, 'days') ?? ''), tier: q(s, 'tier'))),
+      full('/trips/map', (_) => const TourMapScreen()),
+      full('/trips/memories', (s) => TourMemoriesScreen(tab: q(s, 'tab') == '1' ? 1 : 0)),
+      full('/trips/:id', (s) => TourScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/fund', (s) => TourFundScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/split', (s) => TourSplitScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/mine', (s) => MyTourShareScreen(id: s.pathParameters['id']!)),
+      full('/trips/:id/pay', (s) => TourPaymentScreen(id: s.pathParameters['id']!, member: q(s, 'member'), self: q(s, 'self') == '1')),
+      full('/trips/:id/album', (s) => TourAlbumScreen(id: s.pathParameters['id']!)),
       full('/welcome', (_) => const WelcomeScreen()),
       full('/signin', (_) => const SignInScreen()),
+      full('/auth/phone', (_) => const PhoneScreen()),
+      full('/auth/otp', (s) => OtpScreen(phone: q(s, 'phone') ?? '', dev: q(s, 'dev'))),
       full('/signup', (_) => const SignUpScreen()),
       full('/forgot', (_) => const ForgotScreen()),
-      full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '')),
+      full('/verify', (s) => VerifyScreen(target: q(s, 'to') ?? '', dev: q(s, 'dev'))),
+      full('/verify-email', (_) => const VerifyEmailScreen()),
       full('/onboarding', (_) => const OnboardingScreen()),
       full('/off', (s) => FeatureOffScreen(soon: q(s, 's') == 'SOON')),
       full('/kid-mode', (_) => const KidModeScreen()),
@@ -98,14 +143,31 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (c, s, child) => AppShell(location: s.uri.path, child: child),
         routes: [
           tab('/home', (_) => const HomeScreen()),
-          tab('/programs', (_) => const ProgramsScreen()),
+          tab('/plan', (s) => PlanTabScreen(key: ValueKey('plan-${q(s, 't')}'), tab: int.tryParse(q(s, 't') ?? '') ?? 0)),
+          // Figma handoff routes for the program tabs.
+          GoRoute(path: '/programs/steps', redirect: (_, _) => '/plan?t=1'),
+          GoRoute(path: '/programs/health', redirect: (_, _) => '/plan?t=2'),
+          GoRoute(path: '/programs/gym', redirect: (_, _) => '/plan?t=3'),
+          GoRoute(path: '/programs/my-plans', redirect: (_, _) => '/plan?t=4'),
           tab('/companion', (_) => const CompanionScreen()),
-          tab('/faith', (_) => const FaithScreen()),
-          tab('/me', (_) => const MeScreen()),
-          // Home area
+          tab('/report', (_) => const InsightsScreen()),
+          tab('/profile', (_) => const MeScreen()),
+          // Older tab routes keep working (PRD rule: an old route redirects to its new one).
+          GoRoute(path: '/me', redirect: (_, _) => '/profile'),
+          // Short names that older screens and server links used: never a "page not found".
+          GoRoute(path: '/meds', redirect: (_, _) => '/health/medicines'),
+          GoRoute(path: '/medicines', redirect: (_, _) => '/health/medicines'),
+          GoRoute(path: '/visits', redirect: (_, _) => '/health/visits'),
+          GoRoute(path: '/health', redirect: (_, _) => '/plan?t=2'),
           inner('/score', (_) => const ScoreScreen()),
+          GoRoute(path: '/insights', redirect: (_, _) => '/report'),
+          inner('/programs', (_) => const ProgramsScreen()),
+          inner('/circles', (_) => const GroupsScreen()),
+          inner('/community', (_) => const CommunityScreen()),
+          inner('/chats', (_) => const ChatsScreen()),
+          inner('/faith', (_) => const FaithScreen()),
+          // Home area
           inner('/history', (_) => const HistoryScreen()),
-          inner('/close-day', (_) => const CloseDayScreen()),
           inner('/inbox', (_) => const InboxScreen()),
           inner('/habit/:id', (s) => HabitScreen(id: s.pathParameters['id']!)),
           inner('/review', (_) => const ReviewScreen()),
@@ -118,26 +180,36 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/fitness', (_) => const FitnessScreen()),
           inner('/workouts', (_) => const WorkoutsScreen()),
           inner('/food', (_) => const FoodScreen()),
-          inner('/water', (_) => const WaterScreen()),
           inner('/meal-plan', (_) => const MealPlanScreen()),
+          GoRoute(path: '/diet', redirect: (_, _) => '/diet/chart'),
+          inner('/diet/chart', (_) => const DietChartScreen()),
+          inner('/diet/body', (_) => const DietBodyScreen()),
+          inner('/diet/rules', (_) => const DietRulesScreen()),
+          inner('/diet/print', (_) => const DietPrintScreen()),
+          inner('/food/check', (_) => const FoodCheckScreen()),
           inner('/study', (_) => const StudyScreen()),
-          inner('/sleep', (_) => const SleepScreen()),
           // Faith area
           inner('/qibla', (_) => const QiblaScreen()),
           inner('/duas', (_) => const DuasScreen()),
           inner('/prayer-settings', (_) => const PrayerSettingsScreen()),
-          inner('/verse', (_) => const VerseScreen()),
           inner('/reflection', (_) => const ReflectionScreen()),
-          inner('/guide/:id', (s) => GuideScreen(id: s.pathParameters['id']!)),
           // Me area
           inner('/finance', (_) => const FinanceScreen()),
-          inner('/finance/transactions', (_) => const TransactionsScreen()),
+          inner('/finance/transactions', (s) => TransactionsScreen(type: q(s, 'type'))),
+          inner('/levels', (_) => const LevelsScreen()),
+          inner('/battery-guide', (_) => const BatteryGuideScreen()),
           inner('/finance/budget', (_) => const BudgetScreen()),
+          inner('/finance/categories', (s) => CategoriesScreen(tab: q(s, 'tab'))),
+          inner('/finance/items', (_) => const MyItemsScreen()),
           inner('/finance/bills', (_) => const BillsScreen()),
           inner('/finance/savings', (_) => const SavingsScreen()),
           inner('/finance/reports', (_) => const ReportsScreen()),
           inner('/finance/report', (s) => ReportDetailScreen(month: q(s, 'month'))),
           inner('/settings', (_) => const SettingsScreen()),
+          inner('/settings/appearance', (_) => const AppearanceScreen()),
+          inner('/settings/times', (_) => const DayTimesScreen()),
+          inner('/privacy', (_) => const PrivacyDataScreen()),
+          inner('/about', (_) => const AboutScreen()),
           inner('/notification-settings', (_) => const NotificationSettingsScreen()),
           inner('/achievements', (_) => const AchievementsScreen()),
           inner('/goals', (_) => const GoalsScreen()),
@@ -153,14 +225,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Phase 2: social
           inner('/friends', (_) => const FriendsScreen()),
           inner('/invite', (_) => const InviteScreen()),
-          inner('/circles', (_) => const CirclesScreen()),
           inner('/circles/new', (_) => const CircleNewScreen()),
           inner('/circles/:id', (s) => CircleScreen(id: s.pathParameters['id']!)),
           inner('/leaderboard', (s) => LeaderboardScreen(scope: q(s, 'scope'), circleId: q(s, 'circle'))),
           inner('/badges', (_) => const BadgesScreen()),
           // Phase 2: guided routines and fitness
           inner('/routines', (s) => RoutinesScreen(type: q(s, 'type'))),
-          inner('/milestones', (_) => const MilestonesScreen()),
+          inner('/milestones', (_) => const MilestonePathScreen()),
           inner('/journey', (_) => const JourneyScreen()),
           inner('/steps', (_) => const StepsScreen()),
           inner('/gym', (_) => const GymScreen()),
@@ -180,11 +251,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/quran/:n', (s) => QuranReader(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114), from: int.tryParse(s.uri.queryParameters['a'] ?? ''))),
           inner('/hifz', (_) => const HifzScreen()),
           inner('/hajj-umrah', (s) => PilgrimageScreen(kind: s.uri.queryParameters['kind'] ?? 'UMRAH')),
-          inner('/hajj-umrah/rite', (s) => RiteScreen(data: s.extra as Map)),
+          GoRoute(path: '/hajj-umrah/rite', redirect: (_, s) => s.extra is Map ? null : '/hajj-umrah', builder: (c, s) => RiteScreen(data: s.extra as Map)),
           inner('/qada', (_) => const QadaScreen()),
           inner('/health/cycle', (_) => const CycleScreen()),
           // Phase 3 M34: medicines, prescriptions, doctor visits, caregiver view, SMS import
-          inner('/health/medicines', (_) => const MedicinesScreen()),
+          inner('/health/medicines', (_) => const MedicineListScreen()),
+          inner('/health/medicines/add', (s) => MedicineAddScreen(mode: q(s, 'mode') ?? 'photo')),
+          inner('/health/medicines/:id', (s) => MedicineDetailScreen(id: s.pathParameters['id']!)),
           inner('/health/prescriptions', (_) => const PrescriptionsScreen()),
           inner('/health/prescriptions/new', (_) => const PrescriptionScreen()),
           inner('/health/prescriptions/:id', (s) => PrescriptionScreen(id: s.pathParameters['id'])),
@@ -197,6 +270,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/family', (_) => const FamilyScreen()),
           inner('/family/money', (s) => FamilyMoneyScreen(wallet: s.uri.queryParameters['wallet'])),
           inner('/family/budget', (_) => const FamilyBudgetScreen()),
+          inner('/family/categories', (_) => const FamilyCategoriesScreen()),
           inner('/family/requests', (_) => const FamilyRequestsScreen()),
           inner('/family/bills', (_) => const FamilyBillsScreen()),
           inner('/family/chores', (_) => const FamilyChoresScreen()),
@@ -225,19 +299,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           inner('/personas', (_) => const PersonasScreen()),
           inner('/routine-templates', (_) => const RoutineTemplatesScreen()),
           inner('/articles', (_) => const ArticlesScreen()),
+          inner('/hadith', (_) => const HadithScreen()),
+          inner('/faith/learn', (_) => const LearningLibraryScreen()),
+          inner('/faith/articles', (_) => const FaithArticlesScreen()),
+          inner('/faith/learn/:id', (s) => FaithArticleScreen(id: s.pathParameters['id']!)),
+          inner('/skincare', (_) => const SkincareScreen()),
+          inner('/share-cards', (_) => const MyCardsScreen()),
           inner('/articles/:id', (s) => ArticleScreen(id: s.pathParameters['id']!)),
           inner('/me/coach', (_) => const CoachScreen()),
           inner('/people', (_) => const PeopleScreen()),
-          inner('/trips', (_) => const TripsScreen()),
-          inner('/trips/:id', (s) => TripScreen(id: s.pathParameters['id']!)),
           inner('/bazar', (_) => const BazarScreen()),
           inner('/chores', (_) => const ChoresScreen()),
           inner('/reminders', (_) => const RemindersScreen()),
           inner('/progress', (_) => const ProgressScreen()),
-          inner('/review/week', (_) => const WeekReviewScreen()),
           inner('/search', (_) => const SearchScreen()),
           // Phase 2: money
-          inner('/finance/accounts', (_) => const AccountsScreen()),
+          inner('/finance/accounts', (_) => const WalletsScreen()),
           inner('/finance/debts', (_) => const DebtsScreen()),
           inner('/finance/occasions', (_) => const OccasionsScreen()),
           inner('/finance/recurring', (_) => const RecurringScreen()),
@@ -245,15 +322,54 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       // Full-screen pages (no tab bar): forms, wizards, timers.
+      full('/companion/profile', (_) => const CompanionProfileScreen()),
+      full('/modules', (_) => const ModulesScreen()),
+      full('/verse', (_) => const VerseScreen()),
+      full('/mood', (s) => MoodScreen(initial: int.tryParse(q(s, 'm') ?? ''))),
+      full('/diet/setup', (_) => const DietSetupScreen()),
+      full('/water', (_) => const WaterScreen()),
+      full('/meal/pick', (s) => MealPickerScreen(mealId: q(s, 'id') ?? '', slot: q(s, 'slot') ?? 'LUNCH')),
       full('/task/new', (s) => TaskEditScreen(id: q(s, 'id'))),
+      full('/faith/lesson/today', (_) => const DailyLessonScreen()),
+      full('/guide/:id', (s) => StepLessonScreen(id: s.pathParameters['id']!)),
+      full('/quran/listen/:n', (s) => SurahPlayerScreen(surah: (int.tryParse(s.pathParameters['n']!) ?? 1).clamp(1, 114))),
+      full('/close-day', (_) => const CloseDayScreen()),
+      full('/day/wrap-up', (_) => const CloseDayScreen()),
+      full('/tasks/manage', (_) => const ManageTasksScreen()),
+      full('/task/:id', (s) => TaskDetailScreen(id: s.pathParameters['id']!)),
       full('/survey', (_) => const SurveyScreen()),
-      full('/note', (s) => NoteEditScreen(id: q(s, 'id'))),
+      full('/note', (s) => NoteEditScreen(id: q(s, 'id'), tag: q(s, 'tag'))),
       full('/program-wizard', (s) => ProgramWizardScreen(programId: q(s, 'id'))),
-      full('/fitness/session', (_) => const SessionPlayerScreen()),
+      full('/plan/builder', (_) => const PlanBuilderScreen()),
+      full('/life', (_) => const LifePlanFlow()),
+      full('/room', (_) => const MotivationRoomScreen()),
+      full('/fitness/session', (_) => const TodaySessionScreen()),
+      full('/activity/:slug', (s) => ActivityDetailScreen(slug: s.pathParameters['slug']!)),
       full('/exercise/:slug', (s) => ExerciseScreen(slug: s.pathParameters['slug']!)),
       full('/food/add', (s) => AddMealScreen(slot: q(s, 'slot'), date: q(s, 'date'))),
-      full('/study/timer', (s) => StudyTimerScreen(subject: q(s, 'subject') ?? '', minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),
+      full('/study/timer', (s) => FocusScreen(label: q(s, 'subject'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25)),
+      full('/focus', (s) => FocusScreen(label: q(s, 'label'), minutes: int.tryParse(q(s, 'min') ?? '') ?? 25, kind: q(s, 'kind') ?? 'STUDY')),
+      full('/sleep', (_) => const SleepScreen()),
+      full('/sick', (_) => const SickScreen()),
+      full('/stories', (_) => const StoriesScreen()),
+      full('/stories/:id', (s) => StoryScreen(s.pathParameters['id']!)),
+      full('/pregnancy', (_) => const PregnancyScreen()),
+      full('/pregnancy/kicks', (_) => const KickScreen()),
+      full('/pregnancy/contractions', (_) => const ContractionScreen()),
+      full('/pregnancy/labour', (_) => const LabourScreen()),
+      full('/pregnancy/visits', (_) => const PregVisitsScreen()),
+      full('/pregnancy/fasting', (_) => const PregFastingScreen()),
+      full('/pregnancy/guide', (s) => PregGuideScreen(s.uri.queryParameters['kind'] ?? 'FOOD')),
+      full('/pregnancy/plan', (_) => const DeliveryPlanScreen()),
+      full('/pregnancy/family', (_) => const PregFamilyScreen()),
+      full('/gym/setup', (_) => const GymSetupScreen()),
+      full('/gym/session', (s) => GymSessionScreen(start: q(s, 'start'))),
+      full('/bad-day', (_) => const BadDayScreen()),
+      full('/review/week', (_) => const WeekReviewScreen()),
+      full('/community/new', (_) => const NewPostScreen()),
+      full('/chat/:id', (s) => ConversationScreen(id: s.pathParameters['id']!)),
       full('/finance/bill', (s) => BillEditScreen(id: q(s, 'id'))),
+      full('/finance/add', (s) => AddMoneyScreen(type: q(s, 'type'))),
       full('/finance/budget-setup', (_) => const BudgetSetupScreen()),
       full('/finance/shopping', (_) => const ShoppingScreen()),
       full('/finance/market', (_) => const MarketScreen()),
@@ -262,7 +378,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       full('/subscription', (_) => const SubscriptionScreen()),
       full('/org', (_) => const OrgScreen()),
       full('/org/:id', (s) => OrgAdminScreen(id: s.pathParameters['id']!)),
-      full('/profile', (_) => const EditProfileScreen()),
+      full('/profile/edit', (_) => const EditProfileScreen()),
       full('/companion/limit', (_) => const ChatLimitScreen()),
       full('/circles/:id/plan', (s) => CirclePlanScreen(id: s.pathParameters['id']!)),
       full('/play/:slug', (s) => PlayerScreen(slug: s.pathParameters['slug']!, taskId: q(s, 'task'), keep: q(s, 'keep') == '1')),

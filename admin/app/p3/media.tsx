@@ -111,3 +111,89 @@ export function ChatPhotosPage({ toast }: { toast: (s: string) => void }) {
     </>
   );
 }
+
+/**
+ * Dish photos. One picture per dish; the server crops it to a small square WebP. The diet chart shows the picture, and
+ * the food group icon where a dish has none.
+ */
+export function DishPhotosPage({ toast }: { toast: (s: string) => void }) {
+  const { data, error, reload } = useLoad<any>('/admin/dish-photos');
+  const [q, setQ] = useState('');
+  const [only, setOnly] = useState(false);
+  const [busy, setBusy] = useState('');
+  const upload = async (id: string, f?: File | null) => {
+    if (!f) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) return toast(t('Use a JPEG, PNG or WebP picture', 'JPEG, PNG বা WebP ছবি দিন'));
+    if (f.size > 12 * 1024 * 1024) return toast(t('Keep the picture under 12 MB', 'ছবি ১২ MB-এর কম রাখুন'));
+    setBusy(id);
+    try { await apiBinary(`/admin/dish-photos/${encodeURIComponent(id)}`, 'POST', f); toast(t('Photo saved', 'ছবি সেভ হয়েছে')); reload(); }
+    catch (e: any) { toast(e.message); } finally { setBusy(''); }
+  };
+  const remove = async (id: string) => { if (!confirm(t('Remove this photo? The app will show the icon again.', 'ছবিটি সরাবেন? অ্যাপে আবার আইকন দেখাবে।'))) return; try { await api(`/admin/dish-photos/${encodeURIComponent(id)}`, 'DELETE'); reload(); } catch (e: any) { toast(e.message); } };
+  const rows = (data?.dishes ?? []).filter((d: any) => (!only || !d.imageKey) && (!q || d.id.includes(q.toLowerCase()) || lx(d.name).toLowerCase().includes(q.toLowerCase())));
+  return (
+    <>
+      <Header title={t('Dish photos', 'রান্নার ছবি')} sub={t('Add one picture per dish. It is cropped to a square and made small for phones. Use only pictures you own or have a licence for.', 'প্রতিটি রান্নার জন্য একটি ছবি দিন। ছবি বর্গাকার করে ফোনের জন্য ছোট করা হয়। শুধু নিজের বা লাইসেন্স আছে এমন ছবি ব্যবহার করুন।')}>
+        <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> {t('Without photo', 'ছবি নেই')}</label>
+        <input className="input" style={{ width: 220 }} placeholder={t('Search dishes', 'রান্না খুঁজুন')} value={q} onChange={(e) => setQ(e.target.value)} />
+      </Header>
+      {error && <div className="err">{error}</div>}
+      {data && <p className="muted">{t(`${data.withPhoto} of ${data.dishes.length} dishes have a photo.`, `${data.dishes.length}টির মধ্যে ${data.withPhoto}টি রান্নায় ছবি আছে।`)}</p>}
+      <div className="tablewrap"><table>
+        <thead><tr><th>{t('Dish', 'রান্না')}</th><th>{t('Photo', 'ছবি')}</th><th /></tr></thead>
+        <tbody>
+          {rows.map((d: any) => (
+            <tr key={d.id}>
+              <td><b>{lx(d.name)}</b><div className="muted">{d.id}{d.status !== 'PUBLISHED' ? ` · ${d.status}` : ''}</div></td>
+              <td>{d.src ? <img src={API_BASE + d.src} alt="" width={64} height={64} style={{ borderRadius: 12, objectFit: 'cover', display: 'block' }} /> : <span className="muted"><ImageOff size={14} /> {t('Icon', 'আইকন')}</span>}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>
+                <label className="btn sm" style={{ opacity: busy === d.id ? 0.5 : 1 }}><Upload size={14} /> {busy === d.id ? t('Uploading…', 'আপলোড হচ্ছে…') : d.src ? t('Replace', 'বদলান') : t('Upload', 'আপলোড')}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={!!busy} onChange={(e) => { upload(d.id, e.target.files?.[0]); e.target.value = ''; }} /></label>{' '}
+                {d.src && <button className="btn soft sm" onClick={() => remove(d.id)}><Trash2 size={14} /></button>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </>
+  );
+}
+
+/** One picture per pregnancy week. Without one the app keeps the baby icon and the size comparison. */
+export function WeekPicturesPage({ toast }: { toast: (s: string) => void }) {
+  const { data, error, reload } = useLoad<any>('/admin/week-pictures');
+  const [busy, setBusy] = useState(0);
+  const upload = async (week: number, f?: File | null) => {
+    if (!f) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) return toast(t('Use a JPEG, PNG or WebP picture', 'JPEG, PNG বা WebP ছবি দিন'));
+    if (f.size > 12 * 1024 * 1024) return toast(t('Keep the picture under 12 MB', 'ছবি ১২ MB-এর কম রাখুন'));
+    setBusy(week);
+    try { await apiBinary(`/admin/week-pictures/${week}`, 'POST', f); toast(t('Picture saved', 'ছবি সেভ হয়েছে')); reload(); }
+    catch (e: any) { toast(e.message); } finally { setBusy(0); }
+  };
+  const remove = async (week: number) => { if (!confirm(t('Remove this picture? The app will show the icon again.', 'ছবিটি সরাবেন? অ্যাপে আবার আইকন দেখাবে।'))) return; try { await api(`/admin/week-pictures/${week}`, 'DELETE'); reload(); } catch (e: any) { toast(e.message); } };
+  return (
+    <>
+      <Header title={t('Weekly baby pictures', 'সপ্তাহের বাচ্চার ছবি')} sub={t('One picture for each week of pregnancy, shown on her pregnancy home. It is cropped to a square. Use only pictures you own or have a licence for, and have a doctor check that each one fits its week.', 'গর্ভকালের প্রতি সপ্তাহের জন্য একটি ছবি, যা গর্ভকালের হোমে দেখায়। ছবি বর্গাকার করা হয়। শুধু নিজের বা লাইসেন্স আছে এমন ছবি দিন, আর প্রতিটি ছবি সেই সপ্তাহের সাথে মেলে কি না ডাক্তারকে দিয়ে দেখিয়ে নিন।')} />
+      {error && <div className="err">{error}</div>}
+      {data && <p className="muted">{t(`${data.withPicture} of ${data.weeks.length} weeks have a picture.`, `${data.weeks.length} সপ্তাহের মধ্যে ${data.withPicture}টিতে ছবি আছে।`)}</p>}
+      <div className="tablewrap"><table>
+        <thead><tr><th>{t('Week', 'সপ্তাহ')}</th><th>{t('Size comparison', 'আকারের তুলনা')}</th><th>{t('Picture', 'ছবি')}</th><th /></tr></thead>
+        <tbody>
+          {(data?.weeks ?? []).map((w: any) => (
+            <tr key={w.week}>
+              <td><b>{w.week}</b>{w.status !== 'PUBLISHED' ? <span className="muted"> · {w.status}</span> : null}</td>
+              <td>{lx(w.size)}</td>
+              <td>{w.src ? <img src={API_BASE + w.src} alt="" width={64} height={64} style={{ borderRadius: 12, objectFit: 'cover', display: 'block' }} /> : <span className="muted"><ImageOff size={14} /> {t('Icon', 'আইকন')}</span>}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>
+                <label className="btn sm" style={{ opacity: busy === w.week ? 0.5 : 1 }}><Upload size={14} /> {busy === w.week ? t('Uploading…', 'আপলোড হচ্ছে…') : w.src ? t('Replace', 'বদলান') : t('Upload', 'আপলোড')}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={!!busy} onChange={(e) => { upload(w.week, e.target.files?.[0]); e.target.value = ''; }} /></label>{' '}
+                {w.src && <button className="btn soft sm" onClick={() => remove(w.week)}><Trash2 size={14} /></button>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </>
+  );
+}
