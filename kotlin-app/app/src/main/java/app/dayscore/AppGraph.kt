@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit
 /** Plain constructor wiring for the whole app (no DI framework, keeps the app small). */
 class AppGraph(val context: Context) {
     val prefs = Prefs(context)
+    /** Work that must finish even when the screen that started it closes (saving the reading place, counts). */
+    val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .cache(Cache(File(context.cacheDir, "http"), 20L * 1024 * 1024))

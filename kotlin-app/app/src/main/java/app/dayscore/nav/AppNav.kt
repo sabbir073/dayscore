@@ -122,6 +122,8 @@ private fun MainNav() {
             composable<MedicineAdd> { MedicineAddScreen() }
             composable<VisitEdit> { VisitEditScreen(it.toRoute<VisitEdit>().id) }
             composable<Player> { PlayerScreen(it.toRoute<Player>().slug) }
+            composable<FaithTool> { app.dayscore.feature.faith.FaithToolScreen(it.toRoute<FaithTool>().key) }
+            composable<QuranRead> { val r = it.toRoute<QuranRead>(); app.dayscore.feature.faith.QuranReadScreen(r.n, r.ayah) }
             composable<StreakInfo> { app.dayscore.feature.report.StreakScreen() }
             composable<WeeklyReview> { app.dayscore.feature.report.WeeklyReviewScreen() }
             composable<Goals> { app.dayscore.feature.report.GoalsScreen() }

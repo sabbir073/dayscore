@@ -20,4 +20,8 @@ class Prefs(context: Context) {
     /** Small yes/no marks, such as a card the person closed. */
     fun flag(key: String) = sp.getBoolean("f.$key", false)
     fun setFlag(key: String, v: Boolean = true) { sp.edit().putBoolean("f.$key", v).apply() }
+    fun num(key: String, def: Int = 0) = sp.getInt("n.$key", def)
+    fun setNum(key: String, v: Int) { sp.edit().putInt("n.$key", v).apply() }
+    fun text(key: String): String? = sp.getString("s.$key", null)
+    fun setText(key: String, v: String?) { sp.edit().putString("s.$key", v).apply() }
 }

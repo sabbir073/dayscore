@@ -19,6 +19,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object MedicineAdd
 @Serializable data class VisitEdit(val id: String? = null)
 @Serializable data class Player(val slug: String)
+@Serializable data class FaithTool(val key: String)
+@Serializable data class QuranRead(val n: Int, val ayah: Int = 1)
 @Serializable data object StreakInfo
 @Serializable data object WeeklyReview
 @Serializable data object Goals
@@ -45,6 +47,10 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
         l.startsWith("/review") -> nav.navigate(WeeklyReview)
         l == "/goals" -> nav.navigate(Goals)
         l == "/history" || l == "/calendar" -> nav.navigate(History)
+        l == "/quran" || l == "/dua-book" || l == "/duas" || l == "/hadith" || l == "/dhikr" || l == "/qada" || l == "/festivals" || l == "/reading-plans" || l == "/prayer-settings" || l == "/verse" ->
+            nav.navigate(FaithTool(when (l) { "/quran" -> "quran"; "/dua-book", "/duas" -> "duas"; "/hadith" -> "hadith"; "/dhikr" -> "tasbih"; "/qada" -> "qada"; "/festivals" -> "days"; "/reading-plans" -> "plans"; "/prayer-settings" -> "prayer-settings"; else -> "message" }))
+        l.startsWith("/quran/") -> nav.navigate(QuranRead(l.removePrefix("/quran/").substringBefore('/').toIntOrNull() ?: 1))
+        l == "/faith/learn" -> nav.navigate(FaithTool("learn"))
         l.startsWith("/faith") -> nav.navigate(FaithSpace)
         l.startsWith("/play/") -> nav.navigate(Player(l.removePrefix("/play/")))
         l.startsWith("/health/medicines/new") -> nav.navigate(MedicineAdd)

@@ -81,4 +81,9 @@ class ScreensShot {
     @Test fun companion() { fixture("/companion", "companion.json"); shot("31-companion") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(app.dayscore.ui.theme.Theme.c.page)) { app.dayscore.feature.companion.CompanionTab() } } }
     @Test fun streak() { fixture("/days", "days.json"); shot("32-streak") { app.dayscore.feature.report.StreakScreen() } }
     @Test fun history() { fixture("/days?from=${java.time.LocalDate.now().withDayOfMonth(1)}&to=${java.time.LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1)}", "days.json"); shot("33-history") { app.dayscore.feature.report.HistoryScreen() } }
+    @Test fun faithHome() { fixture("/faith/today", "faith-today.json"); fixture("/qada", "qada.json"); shot("40-faith") { FaithSpaceScreen() } }
+    @Test fun quran() { fixture("/quran/surahs", "quran-surahs.json"); fixture("/quran/state", "quran-state.json"); shot("41-quran") { app.dayscore.feature.faith.FaithToolScreen("quran") } }
+    @Test fun quranRead() { fixture("/quran/surahs/1", "quran-1.json"); shot("42-quran-read") { app.dayscore.feature.faith.QuranReadScreen(1, 1) } }
+    @Test fun qada() { fixture("/qada", "qada.json"); shot("43-qada") { app.dayscore.feature.faith.FaithToolScreen("qada") } }
+    @Test fun tasbih() = shot("44-tasbih") { app.dayscore.feature.faith.FaithToolScreen("tasbih") }
 }
