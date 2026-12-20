@@ -208,12 +208,23 @@ private fun PayButton(id: String, reload: () -> Unit) {
 // ---- Health -------------------------------------------------------------------------------------------------
 
 @Composable
-fun HealthHub() = Hub(t("Health", "স্বাস্থ্য"), listOf(t("Medicines", "ওষুধ"), t("Doctor visits", "ডাক্তার"), t("Readings", "রিডিং"))) { tab ->
+fun HealthHub() = Hub(t("Health", "স্বাস্থ্য"), listOf(t("Medicines", "ওষুধ"), t("Doctor visits", "ডাক্তার"), t("Readings", "রিডিং"), t("Care", "যত্ন"))) { tab ->
     when (tab) {
         0 -> Medicines()
         1 -> Visits()
-        else -> ResList(app.dayscore.feature.res.RES.getValue("vitals"))
+        2 -> ResList(app.dayscore.feature.res.RES.getValue("vitals"))
+        else -> CareLinks()
     }
+}
+
+/** The less frequent health tools, one tap each: sick days, the period cycle, pregnancy and children. */
+@Composable
+private fun CareLinks() {
+    val nav = LocalNav.current
+    ListRow(t("Feeling unwell", "অসুস্থ বোধ করছি"), t("A rest plan, check-ins and when to see a doctor", "বিশ্রামের পরিকল্পনা, খোঁজ নেওয়া আর কখন ডাক্তার দেখাবেন"), R.drawable.ic_thermometer, onClick = { nav.navigate(app.dayscore.nav.Tool("sick")) })
+    ListRow(t("Period cycle", "মাসিক চক্র"), t("Private tracking and a lighter plan on hard days", "গোপন ট্র্যাকিং, কঠিন দিনে হালকা পরিকল্পনা"), R.drawable.ic_droplet, onClick = { nav.navigate(app.dayscore.nav.Tool("cycle")) })
+    ListRow(t("Pregnancy", "গর্ভাবস্থা"), t("Week by week care and check-ups", "সপ্তাহে সপ্তাহে যত্ন ও চেকআপ"), R.drawable.ic_heart, onClick = { nav.navigate(app.dayscore.nav.Tool("pregnancy")) })
+    ListRow(t("Children", "সন্তান"), t("Vaccines, growth and milestones", "টিকা, বৃদ্ধি ও মাইলফলক"), R.drawable.ic_users, onClick = { nav.navigate(app.dayscore.nav.Tool("kids")) })
 }
 
 @Composable

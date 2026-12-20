@@ -28,6 +28,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object ScoreHelp
 /** A part that is built in a later wave. */
 @Serializable data class Settings(val key: String)
+/** The deeper tools of each life area, one route keyed by name ("programs", "program:<id>", "gym", ...). */
+@Serializable data class Tool(val key: String)
 @Serializable data class Soon(val title: String)
 
 /** Asks the main screen to switch tab (a link to /me or /settings opens Profile). */
@@ -50,6 +52,20 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
         l == "/streak" -> nav.navigate(StreakInfo)
         l.startsWith("/review") -> nav.navigate(WeeklyReview)
         l == "/goals" -> nav.navigate(Goals)
+        l == "/programs" -> nav.navigate(Tool("programs"))
+        l.startsWith("/programs/") -> nav.navigate(Tool("program:" + l.removePrefix("/programs/").substringBefore('/')))
+        l.startsWith("/gym") -> nav.navigate(Tool("gym"))
+        l.startsWith("/tours/places/") -> nav.navigate(Tool("place:" + l.removePrefix("/tours/places/").substringBefore('/')))
+        Regex("^/(trips|tours)/[^/]+").containsMatchIn(l) && !l.startsWith("/tours/home") && !l.startsWith("/tours/places") && !l.startsWith("/tours/memories") -> nav.navigate(Tool("trip:" + l.split('/')[2]))
+        l == "/diet" || l.startsWith("/diet-chart") || l.startsWith("/nutrition") -> nav.navigate(Tool("diet"))
+        l == "/family" || l.startsWith("/family/home") -> nav.navigate(Tool("family"))
+        l.startsWith("/family/money") || l.startsWith("/family/wallet") -> nav.navigate(Tool("family-money"))
+        l.startsWith("/kids/") && l.split('/').size > 2 -> nav.navigate(Tool("kid:" + l.split('/')[2]))
+        l == "/kids" || l == "/children" || l.startsWith("/parent") -> nav.navigate(Tool("kids"))
+        l.startsWith("/health/sick") || l == "/sick" || l == "/sick-care" -> nav.navigate(Tool("sick"))
+        l == "/cycle" || l.startsWith("/health/cycle") -> nav.navigate(Tool("cycle"))
+        l.startsWith("/pregnancy") || l.startsWith("/health/pregnancy") -> nav.navigate(Tool("pregnancy"))
+        l.startsWith("/finance/reports") || l == "/finance/report" -> nav.navigate(Tool("money-report"))
         l == "/profile/edit" -> nav.navigate(Settings("edit"))
         l == "/areas" || l == "/modules" -> nav.navigate(Settings("areas"))
         l == "/notification-settings" -> nav.navigate(Settings("notify"))

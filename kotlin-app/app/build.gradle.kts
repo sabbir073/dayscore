@@ -65,6 +65,8 @@ android {
     }
 
     compileOptions {
+        // java.time on Android 7 (API 24-25).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -86,6 +88,7 @@ kotlin {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar)
     implementation(libs.androidx.core)
     implementation(libs.androidx.splash)
     implementation(libs.androidx.activity.compose)

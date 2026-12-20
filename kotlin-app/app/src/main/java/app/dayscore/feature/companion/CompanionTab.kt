@@ -66,7 +66,6 @@ import app.dayscore.nav.Area
 import app.dayscore.nav.FaithSpace
 import app.dayscore.nav.LocalNav
 import app.dayscore.nav.MoodLog
-import app.dayscore.nav.Soon
 import app.dayscore.nav.WeeklyReview
 import app.dayscore.ui.components.Btn
 import app.dayscore.ui.components.BtnKind
@@ -206,7 +205,7 @@ fun CompanionTab() {
                     m.safety?.let { Gap(10.dp); SafetyCard(it) }
                     when (m.card) {
                         "DIET_CHART" -> { Gap(10.dp); ActionCard(R.drawable.ic_utensils, t("Today's plate", "আজকের প্লেট"), t("Open your diet chart for today", "আজকের ডায়েট চার্ট দেখুন")) { nav.navigate(Area("Food")) } }
-                        "SICK" -> { Gap(10.dp); ActionCard(R.drawable.ic_thermometer, t("Sick day care", "অসুস্থ দিনের যত্ন"), t("Switch today to a rest plan with a care guide", "আজকের দিন বিশ্রামের প্ল্যানে বদলান")) { nav.navigate(Soon("Sick")) } }
+                        "SICK" -> { Gap(10.dp); ActionCard(R.drawable.ic_thermometer, t("Sick day care", "অসুস্থ দিনের যত্ন"), t("Switch today to a rest plan with a care guide", "আজকের দিন বিশ্রামের প্ল্যানে বদলান")) { nav.navigate(app.dayscore.nav.Tool("sick")) } }
                     }
                 }
             }

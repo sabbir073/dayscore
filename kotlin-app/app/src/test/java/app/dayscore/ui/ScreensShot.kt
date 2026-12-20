@@ -95,4 +95,9 @@ class ScreensShot {
     @Test fun premium() { fixture("/billing", "billing.json"); shot("54-premium", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("premium") } }
     @Test fun times() = shot("55-times", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("times") }
     @Test fun lock() = shot("56-lock") { app.dayscore.feature.profile.LockScreen("x") {} }
+    @Test fun kids() { fixture("/kids", "kids.json"); shot("60-kids") { app.dayscore.feature.tools.KidsScreen() } }
+    @Test fun kidVax() { fixture("/kids/k2/vaccines", "kid-vax.json"); shot("61-kid-vaccines") { app.dayscore.feature.tools.KidScreen("k2") } }
+    @Test fun sick() { fixture("/health/sick-care", "sick.json"); shot("62-sick") { app.dayscore.feature.tools.SickCareScreen() } }
+    @Test fun pregnancy() { fixture("/pregnancy", "pregnancy.json"); shot("63-pregnancy") { app.dayscore.feature.tools.PregnancyScreen() } }
+    @Test fun cycle() { fixture("/health/cycle", "cycle.json"); fixture("/health/cycle/today", "cycle-today.json"); shot("64-cycle") { app.dayscore.feature.tools.CycleScreen() } }
 }
