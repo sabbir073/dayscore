@@ -28,6 +28,19 @@ import app.dayscore.feature.auth.SignInScreen
 import app.dayscore.feature.auth.SignUpScreen
 import app.dayscore.feature.auth.WelcomeScreen
 import app.dayscore.feature.shell.MainShell
+import app.dayscore.feature.faith.FaithOptInScreen
+import app.dayscore.feature.faith.FaithSpaceScreen
+import app.dayscore.feature.home.MoodScreen
+import app.dayscore.feature.misc.NotificationsScreen
+import app.dayscore.feature.misc.SearchScreen
+import app.dayscore.feature.misc.SoonScreen
+import app.dayscore.feature.onboarding.OnboardingFlow
+import app.dayscore.feature.tasks.ManageTasksScreen
+import app.dayscore.feature.tasks.TaskDetailScreen
+import app.dayscore.feature.tasks.TaskEditScreen
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.CompositionLocalProvider
 import app.dayscore.ui.components.Btn
 import app.dayscore.ui.components.BtnKind
 import app.dayscore.ui.components.StateView
@@ -54,8 +67,8 @@ fun AppNav() {
         AuthState.Loading -> Box(Modifier.fillMaxSize().background(Theme.c.brand))
         AuthState.SignedOut -> AuthNav(session.expired)
         is AuthState.NeedsEmailCode -> EmailCodeScreen((s.me["email"] as? JsonPrimitive)?.contentOrNull ?: "")
-        is AuthState.NeedsOnboarding -> OnboardingPlaceholder()
-        is AuthState.SignedIn -> MainShell()
+        is AuthState.NeedsOnboarding -> OnboardingFlow()
+        is AuthState.SignedIn -> MainNav()
     }
 }
 
@@ -83,13 +96,23 @@ private fun AuthNav(expired: Boolean) {
     }
 }
 
-/** The first-run questions are built in the next wave; until then the account can still sign out. */
+/** The five tabs, and every page that opens on top of them. Back always returns to where you were. */
 @Composable
-private fun OnboardingPlaceholder() {
-    val session = LocalGraph.current.session
-    val out = rememberAction()
-    Column(Modifier.fillMaxSize().background(Theme.c.page).safeDrawingPadding().padding(androidx.compose.ui.unit.Dp(24f)), horizontalAlignment = Alignment.CenterHorizontally) {
-        StateView(t("Let's set up your day", "চলুন আপনার দিন সাজাই"), t("The first-run questions arrive in the next build.", "শুরুর প্রশ্নগুলো পরের বিল্ডে আসছে।"), icon = R.drawable.ic_sunrise)
-        Btn(t("Sign out", "সাইন আউট"), { out { session.signOut() } }, kind = BtnKind.Secondary, busy = out.busy)
+private fun MainNav() {
+    val nav = rememberNavController()
+    CompositionLocalProvider(LocalNav provides nav) {
+        NavHost(nav, startDestination = Main, enterTransition = { slideInHorizontally { it / 4 } + fadeIn() }, exitTransition = { fadeOut() },
+            popEnterTransition = { fadeIn() }, popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() }) {
+            composable<Main> { MainShell() }
+            composable<TaskEdit> { TaskEditScreen(it.toRoute<TaskEdit>().id) }
+            composable<ManageTasks> { ManageTasksScreen() }
+            composable<TaskDetail> { TaskDetailScreen(it.toRoute<TaskDetail>().id) }
+            composable<Notifications> { NotificationsScreen() }
+            composable<Search> { SearchScreen() }
+            composable<MoodLog> { MoodScreen() }
+            composable<FaithSpace> { FaithSpaceScreen() }
+            composable<FaithOptIn> { FaithOptInScreen(onDone = { nav.popBackStack() }) }
+            composable<Soon> { SoonScreen(it.toRoute<Soon>().title) }
+        }
     }
 }

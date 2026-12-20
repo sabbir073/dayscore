@@ -31,6 +31,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.dayscore.LocalGraph
 import app.dayscore.R
+import app.dayscore.feature.home.HomeScreen
+import app.dayscore.feature.home.QuickAddSheet
+import app.dayscore.nav.LocalNav
+import app.dayscore.nav.MoodLog
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import app.dayscore.ui.components.Btn
 import app.dayscore.ui.components.BtnKind
 import app.dayscore.ui.components.Card
@@ -59,16 +69,33 @@ fun Tab.label() = when (this) {
 /** The five tabs from Figma: Home, Plan, Companion, Report, Profile. Each tab keeps its place. */
 @Composable
 fun MainShell() {
+    val nav = LocalNav.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val current = Tab.entries[tab]
     Column(Modifier.fillMaxSize().background(Theme.c.page)) {
         Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
-            when (Tab.entries[tab]) {
+            when (current) {
+                Tab.Home -> HomeScreen(refresh)
                 Tab.Profile -> ProfileTab()
-                else -> Placeholder(Tab.entries[tab])
+                else -> Placeholder(current)
             }
+            if (current == Tab.Home || current == Tab.Plan) AddButton(Modifier.align(Alignment.BottomEnd).padding(Ds.s4)) { adding = true }
         }
-        BottomBar(Tab.entries[tab]) { tab = it.ordinal }
+        BottomBar(current) { tab = it.ordinal }
     }
+    if (adding) QuickAddSheet(onClose = { adding = false }, onSaved = { refresh++ }, openMood = { nav.navigate(MoodLog) })
+}
+
+/** The one + for adding anything (Figma K1.03). */
+@Composable
+private fun AddButton(modifier: Modifier, onClick: () -> Unit) {
+    val c = Theme.c
+    Box(
+        modifier.size(60.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(c.brand).clickable(role = Role.Button, onClickLabel = t("Add", "যোগ করুন"), onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Ic(R.drawable.ic_plus, tint = c.onBrand, size = 28.dp, label = t("Add", "যোগ করুন")) }
 }
 
 /** Figma BottomNav: full width, icon over label, brand colour when active. */

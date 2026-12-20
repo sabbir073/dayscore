@@ -16,4 +16,8 @@ class Prefs(context: Context) {
     private val _theme = MutableStateFlow(runCatching { ThemeMode.valueOf(sp.getString("theme", "System")!!) }.getOrDefault(ThemeMode.System))
     val theme: StateFlow<ThemeMode> = _theme
     fun setTheme(v: ThemeMode) { sp.edit().putString("theme", v.name).apply(); _theme.value = v }
+
+    /** Small yes/no marks, such as a card the person closed. */
+    fun flag(key: String) = sp.getBoolean("f.$key", false)
+    fun setFlag(key: String, v: Boolean = true) { sp.edit().putBoolean("f.$key", v).apply() }
 }

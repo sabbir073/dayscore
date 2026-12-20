@@ -1,0 +1,4 @@
+[{"id":"t1","title":{"en":"Drink a glass of water","bn":"এক গ্লাস পানি পান"},"category":"FOOD","time":"06:45","rrule":"FREQ=DAILY","paused":false},
+ {"id":"t3","title":{"en":"Walk 20 minutes","bn":"২০ মিনিট হাঁটা"},"category":"FITNESS","time":"07:30","rrule":"FREQ=WEEKLY;BYDAY=SA,MO,WE","paused":false},
+ {"id":"t5","title":{"en":"Read 10 pages","bn":"১০ পৃষ্ঠা পড়া"},"category":"STUDY","time":"20:00","rrule":"FREQ=DAILY","paused":true},
+ {"id":"f1","title":{"en":"Fajr","bn":"ফজর"},"category":"FAITH","time":"05:10","rrule":"FREQ=DAILY","paused":false}]

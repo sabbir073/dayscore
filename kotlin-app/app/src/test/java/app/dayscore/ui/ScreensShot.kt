@@ -13,6 +13,17 @@ import app.dayscore.feature.auth.PhoneScreen
 import app.dayscore.feature.auth.SignInScreen
 import app.dayscore.feature.auth.WelcomeScreen
 import app.dayscore.feature.shell.MainShell
+import app.dayscore.core.net.FileReadCache
+import app.dayscore.feature.faith.FaithOptInScreen
+import app.dayscore.feature.faith.FaithSpaceScreen
+import app.dayscore.feature.home.MoodScreen
+import app.dayscore.feature.onboarding.OnboardingFlow
+import app.dayscore.feature.tasks.ManageTasksScreen
+import app.dayscore.feature.tasks.TaskDetailScreen
+import app.dayscore.feature.tasks.TaskEditScreen
+import app.dayscore.nav.LocalNav
+import androidx.navigation.compose.rememberNavController
+import java.io.File
 import app.dayscore.ui.theme.DayScoreTheme
 import app.dayscore.ui.theme.ThemeMode
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -29,13 +40,21 @@ import org.robolectric.annotation.GraphicsMode
 class ScreensShot {
     @get:Rule val rule = createComposeRule()
 
+    /** Puts a saved server answer in place, so a screen shows real-looking data without the internet. */
+    private fun fixture(path: String, file: String) {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val text = javaClass.classLoader!!.getResource("fixtures/$file")!!.readText()
+        FileReadCache(File(ctx.filesDir, "reads")).put(path, text)
+    }
+
     private fun shot(name: String, dark: Boolean = false, lang: String = "bn", content: @Composable () -> Unit) {
         val graph = AppGraph(ApplicationProvider.getApplicationContext())
         rule.setContent {
-            CompositionLocalProvider(LocalGraph provides graph) {
+            CompositionLocalProvider(LocalGraph provides graph, LocalNav provides rememberNavController()) {
                 DayScoreTheme(if (dark) ThemeMode.Dark else ThemeMode.Light, lang) { content() }
             }
         }
+        rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
@@ -43,6 +62,14 @@ class ScreensShot {
     @Test fun signIn() = shot("02-signin") { SignInScreen({}, {}, {}, {}) }
     @Test fun signInEn() = shot("02-signin-en", lang = "en") { SignInScreen({}, {}, {}, {}) }
     @Test fun phone() = shot("03-phone") { PhoneScreen({}, { _, _ -> }) }
-    @Test fun shell() = shot("10-shell") { MainShell() }
-    @Test fun shellDark() = shot("10-shell-dark", dark = true) { MainShell() }
+    @Test fun home() { fixture("/home", "home.json"); shot("10-home") { MainShell() } }
+    @Test fun homeDark() { fixture("/home", "home.json"); shot("10-home-dark", dark = true) { MainShell() } }
+    @Test fun homeEn() { fixture("/home", "home.json"); shot("10-home-en", lang = "en") { MainShell() } }
+    @Test fun taskNew() = shot("11-task-new") { TaskEditScreen(null) }
+    @Test fun tasksManage() { fixture("/tasks?all=1", "tasks.json"); shot("12-tasks-manage") { ManageTasksScreen() } }
+    @Test fun taskDetail() { fixture("/tasks/t3/stats", "stats.json"); shot("13-task-detail") { TaskDetailScreen("t3") } }
+    @Test fun faithOptIn() { fixture("/config", "config.json"); shot("14-faith-optin") { FaithOptInScreen({}) } }
+    @Test fun faithSpace() { fixture("/home", "home.json"); shot("15-faith-space") { FaithSpaceScreen() } }
+    @Test fun onboarding() = shot("05-onboarding") { OnboardingFlow() }
+    @Test fun mood() = shot("16-mood") { MoodScreen() }
 }

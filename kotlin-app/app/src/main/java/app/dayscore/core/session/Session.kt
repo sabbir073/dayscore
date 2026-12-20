@@ -130,6 +130,15 @@ class Session(private val api: ApiClient, val features: Features, private val lo
     /** Reads the profile again, e.g. after onboarding or a settings change. */
     suspend fun refreshMe() { update(api.get("/me").jsonObject) }
 
+    /** Saves profile fields; the server answers with the whole profile. */
+    suspend fun patchMe(b: JsonObject) { update(api.patch("/me", b).jsonObject) }
+
+    /** The server replaces the whole settings object, so this merges the new keys into the saved ones first. */
+    suspend fun saveSettings(vararg pairs: Pair<String, JsonElement>) {
+        val old = ((me?.get("profile") as? JsonObject)?.get("settings") as? JsonObject) ?: JsonObject(emptyMap())
+        patchMe(JsonObject(mapOf("profile" to JsonObject(mapOf("settings" to JsonObject(old + pairs))))))
+    }
+
     /** Marks first-run as done with what the server returned. */
     fun onboarded(m: JsonObject) = update(m, onboarded = true)
 
