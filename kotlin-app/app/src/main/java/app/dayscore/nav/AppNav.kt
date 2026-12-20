@@ -28,6 +28,11 @@ import app.dayscore.feature.auth.SignInScreen
 import app.dayscore.feature.auth.SignUpScreen
 import app.dayscore.feature.auth.WelcomeScreen
 import app.dayscore.feature.shell.MainShell
+import app.dayscore.feature.plan.AreaScreen
+import app.dayscore.feature.plan.MedicineAddScreen
+import app.dayscore.feature.plan.PlayerScreen
+import app.dayscore.feature.plan.VisitEditScreen
+import app.dayscore.feature.res.ResEditScreen
 import app.dayscore.feature.faith.FaithOptInScreen
 import app.dayscore.feature.faith.FaithSpaceScreen
 import app.dayscore.feature.home.MoodScreen
@@ -112,6 +117,11 @@ private fun MainNav() {
             composable<MoodLog> { MoodScreen() }
             composable<FaithSpace> { FaithSpaceScreen() }
             composable<FaithOptIn> { FaithOptInScreen(onDone = { nav.popBackStack() }) }
+            composable<Area> { AreaScreen(it.toRoute<Area>().name) }
+            composable<ResEdit> { val r = it.toRoute<ResEdit>(); ResEditScreen(r.name, r.id) }
+            composable<MedicineAdd> { MedicineAddScreen() }
+            composable<VisitEdit> { VisitEditScreen(it.toRoute<VisitEdit>().id) }
+            composable<Player> { PlayerScreen(it.toRoute<Player>().slug) }
             composable<Soon> { SoonScreen(it.toRoute<Soon>().title) }
         }
     }

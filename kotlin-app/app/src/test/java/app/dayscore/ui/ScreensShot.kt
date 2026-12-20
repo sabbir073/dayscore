@@ -71,5 +71,9 @@ class ScreensShot {
     @Test fun faithOptIn() { fixture("/config", "config.json"); shot("14-faith-optin") { FaithOptInScreen({}) } }
     @Test fun faithSpace() { fixture("/home", "home.json"); shot("15-faith-space") { FaithSpaceScreen() } }
     @Test fun onboarding() = shot("05-onboarding") { OnboardingFlow() }
+    @Test fun plan() { fixture("/home", "home.json"); fixture("/areas", "areas.json"); shot("20-plan") { app.dayscore.feature.plan.PlanTab() } }
+    @Test fun money() { fixture("/finance/summary", "money.json"); shot("21-money") { app.dayscore.feature.plan.MoneyHub() } }
+    @Test fun health() { fixture("/health/medicines", "meds.json"); shot("22-health") { app.dayscore.feature.plan.HealthHub() } }
+    @Test fun lists() { fixture("/r/todos", "todos.json"); shot("23-lists") { app.dayscore.feature.plan.ListsHub() } }
     @Test fun mood() = shot("16-mood") { MoodScreen() }
 }

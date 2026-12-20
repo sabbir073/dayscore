@@ -78,6 +78,7 @@ fun MainShell() {
         Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
             when (current) {
                 Tab.Home -> HomeScreen(refresh)
+                Tab.Plan -> app.dayscore.feature.plan.PlanTab()
                 Tab.Profile -> ProfileTab()
                 else -> Placeholder(current)
             }

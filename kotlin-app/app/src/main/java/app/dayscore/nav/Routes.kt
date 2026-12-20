@@ -14,6 +14,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object Notifications
 @Serializable data object Search
 @Serializable data object MoodLog
+@Serializable data class Area(val name: String)
+@Serializable data class ResEdit(val name: String, val id: String? = null)
+@Serializable data object MedicineAdd
+@Serializable data class VisitEdit(val id: String? = null)
+@Serializable data class Player(val slug: String)
 /** A part that is built in a later wave. */
 @Serializable data class Soon(val title: String)
 
@@ -32,6 +37,16 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
         l == "/notifications" || l == "/inbox" -> nav.navigate(Notifications)
         l == "/mood" -> nav.navigate(MoodLog)
         l.startsWith("/faith") -> nav.navigate(FaithSpace)
+        l.startsWith("/play/") -> nav.navigate(Player(l.removePrefix("/play/")))
+        l.startsWith("/health/medicines/new") -> nav.navigate(MedicineAdd)
+        l == "/finance" || l == "/money" || l.startsWith("/finance/transactions") || l == "/finance/add" -> nav.navigate(Area("Money"))
+        l == "/health" || l.startsWith("/health/medicines") || l == "/meds" || l.startsWith("/health/visits") || l == "/visits" -> nav.navigate(Area("Health"))
+        l in listOf("/todos", "/todo", "/notes", "/note", "/reminders", "/shopping") -> nav.navigate(Area("Lists"))
+        l in listOf("/mind", "/focus", "/study", "/sleep") -> nav.navigate(Area("Mind"))
+        l in listOf("/food", "/water", "/food/log", "/meal-plan") -> nav.navigate(Area("Food"))
+        l in listOf("/fitness", "/workouts", "/steps") -> nav.navigate(Area("Fitness"))
+        l == "/trips" || l == "/tours" -> nav.navigate(Area("Trips"))
+        l == "/chores" || l == "/bazar" -> nav.navigate(Area("Family"))
         else -> nav.navigate(Soon(l.trim('/').substringBefore('/').replace('-', ' ').replaceFirstChar { it.uppercase() }))
     }
 }
