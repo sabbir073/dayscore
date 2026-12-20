@@ -178,6 +178,47 @@ class ApiClient(
     suspend fun put(path: String, body: JsonElement? = null) = send("PUT", path, body)
     suspend fun delete(path: String) = send("DELETE", path)
 
+    /**
+     * Posts [body] and reads a server-sent event stream: each `data: {...}` line is handed to [onEvent] as it arrives.
+     * A non-2xx answer throws [ApiError] with the server's JSON kept in [ApiError.body].
+     */
+    suspend fun stream(path: String, body: JsonElement, onEvent: suspend (JsonObject) -> Unit) = withContext(Dispatchers.IO) {
+        fun build() = Request.Builder().url(base + path)
+            .post(json.encodeToString(JsonElement.serializer(), body).toRequestBody(JSON))
+            .header("accept", "text/event-stream")
+            .header("x-platform", "android")
+            .header("x-app-version", appVersion)
+            .apply { tokens.access?.let { header("authorization", "Bearer $it") } }
+            .build()
+        try {
+            if (tokens.access == null && tokens.refresh != null) refresh()
+            var resp = http.newCall(build()).execute()
+            if (resp.code == 401 && tokens.refresh != null) {
+                resp.close()
+                if (refresh()) resp = http.newCall(build()).execute()
+            }
+            resp.use { r ->
+                if (r.code !in 200..299) {
+                    val text = r.body.string()
+                    val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                    val msg = (obj?.get("message") as? JsonPrimitive)?.contentOrNull ?: "Something went wrong"
+                    throw ApiError(msg, status = r.code, code = (obj?.get("code") as? JsonPrimitive)?.contentOrNull, body = obj)
+                }
+                online()
+                val src = r.body.source()
+                while (true) {
+                    val line = src.readUtf8Line() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val ev = runCatching { json.parseToJsonElement(line.removePrefix("data:").trim()) as? JsonObject }.getOrNull() ?: continue
+                    onEvent(ev)
+                }
+            }
+        } catch (e: IOException) {
+            _offline.value = true
+            throw ApiError(e.message ?: "No connection", offline = true)
+        }
+    }
+
     /** A tick made without internet is kept and sent later. Returns null when it was queued. */
     suspend fun sendOrQueue(method: String, path: String, body: JsonElement? = null): JsonElement? = try {
         send(method, path, body)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +68,7 @@ fun Tab.label() = when (this) {
 }
 
 /** The five tabs from Figma: Home, Plan, Companion, Report, Profile. Each tab keeps its place. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MainShell() {
     val nav = LocalNav.current
@@ -79,12 +81,14 @@ fun MainShell() {
             when (current) {
                 Tab.Home -> HomeScreen(refresh)
                 Tab.Plan -> app.dayscore.feature.plan.PlanTab()
+                Tab.Companion -> app.dayscore.feature.companion.CompanionTab()
+                Tab.Report -> app.dayscore.feature.report.ReportTab()
                 Tab.Profile -> ProfileTab()
-                else -> Placeholder(current)
             }
             if (current == Tab.Home || current == Tab.Plan) AddButton(Modifier.align(Alignment.BottomEnd).padding(Ds.s4)) { adding = true }
         }
-        BottomBar(current) { tab = it.ordinal }
+        // While typing (the Companion chat), the keyboard takes the bar's place.
+        if (!WindowInsets.isImeVisible) BottomBar(current) { tab = it.ordinal }
     }
     if (adding) QuickAddSheet(onClose = { adding = false }, onSaved = { refresh++ }, openMood = { nav.navigate(MoodLog) })
 }

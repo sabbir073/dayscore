@@ -19,6 +19,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object MedicineAdd
 @Serializable data class VisitEdit(val id: String? = null)
 @Serializable data class Player(val slug: String)
+@Serializable data object StreakInfo
+@Serializable data object WeeklyReview
+@Serializable data object Goals
+@Serializable data object History
+@Serializable data object ScoreHelp
 /** A part that is built in a later wave. */
 @Serializable data class Soon(val title: String)
 
@@ -36,6 +41,10 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
         l.startsWith("/tasks/manage") || l == "/tasks" -> nav.navigate(ManageTasks)
         l == "/notifications" || l == "/inbox" -> nav.navigate(Notifications)
         l == "/mood" -> nav.navigate(MoodLog)
+        l == "/streak" -> nav.navigate(StreakInfo)
+        l.startsWith("/review") -> nav.navigate(WeeklyReview)
+        l == "/goals" -> nav.navigate(Goals)
+        l == "/history" || l == "/calendar" -> nav.navigate(History)
         l.startsWith("/faith") -> nav.navigate(FaithSpace)
         l.startsWith("/play/") -> nav.navigate(Player(l.removePrefix("/play/")))
         l.startsWith("/health/medicines/new") -> nav.navigate(MedicineAdd)

@@ -1,5 +1,6 @@
 package app.dayscore.ui
 
+import androidx.compose.foundation.background
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -76,4 +77,8 @@ class ScreensShot {
     @Test fun health() { fixture("/health/medicines", "meds.json"); shot("22-health") { app.dayscore.feature.plan.HealthHub() } }
     @Test fun lists() { fixture("/r/todos", "todos.json"); shot("23-lists") { app.dayscore.feature.plan.ListsHub() } }
     @Test fun mood() = shot("16-mood") { MoodScreen() }
+    @Test fun report() { fixture("/home", "home.json"); fixture("/insights?range=month", "insights.json"); fixture("/insights?range=week", "insights-week.json"); shot("30-report") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(app.dayscore.ui.theme.Theme.c.page)) { app.dayscore.feature.report.ReportTab() } } }
+    @Test fun companion() { fixture("/companion", "companion.json"); shot("31-companion") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(app.dayscore.ui.theme.Theme.c.page)) { app.dayscore.feature.companion.CompanionTab() } } }
+    @Test fun streak() { fixture("/days", "days.json"); shot("32-streak") { app.dayscore.feature.report.StreakScreen() } }
+    @Test fun history() { fixture("/days?from=${java.time.LocalDate.now().withDayOfMonth(1)}&to=${java.time.LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1)}", "days.json"); shot("33-history") { app.dayscore.feature.report.HistoryScreen() } }
 }

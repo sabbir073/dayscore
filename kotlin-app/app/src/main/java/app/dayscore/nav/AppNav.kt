@@ -122,6 +122,11 @@ private fun MainNav() {
             composable<MedicineAdd> { MedicineAddScreen() }
             composable<VisitEdit> { VisitEditScreen(it.toRoute<VisitEdit>().id) }
             composable<Player> { PlayerScreen(it.toRoute<Player>().slug) }
+            composable<StreakInfo> { app.dayscore.feature.report.StreakScreen() }
+            composable<WeeklyReview> { app.dayscore.feature.report.WeeklyReviewScreen() }
+            composable<Goals> { app.dayscore.feature.report.GoalsScreen() }
+            composable<History> { app.dayscore.feature.report.HistoryScreen() }
+            composable<ScoreHelp> { app.dayscore.feature.report.ScoreHelpScreen() }
             composable<Soon> { SoonScreen(it.toRoute<Soon>().title) }
         }
     }
