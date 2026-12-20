@@ -22,6 +22,7 @@ android {
         targetSdk = 37
         versionCode = 200
         versionName = "2.0.0"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         buildConfigField("String", "API_BASE", "\"https://dayscore-api.gamesyap.com/v1\"")
     }
 
@@ -47,6 +48,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
+        // A small test build that installs beside the Flutter app (own id, debug key).
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            manifestPlaceholders["appLabel"] = "DayScore 2"
+        }
     }
 
     buildFeatures {
@@ -59,7 +69,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Screenshots of screens, written to build/screens (run with -Pscreens).
+            it.systemProperty("roborazzi.test.record", project.hasProperty("screens").toString())
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        }
+    }
 }
 
 kotlin {
@@ -78,7 +96,6 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
-    implementation(libs.compose.text.googlefonts)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.okhttp)
@@ -90,4 +107,11 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

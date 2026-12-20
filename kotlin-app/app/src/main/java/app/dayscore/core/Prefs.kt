@@ -1,0 +1,19 @@
+package app.dayscore.core
+
+import android.content.Context
+import app.dayscore.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Choices kept on this phone: language and light/dark look. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+
+    private val _lang = MutableStateFlow(sp.getString("lang", "bn") ?: "bn")
+    val lang: StateFlow<String> = _lang
+    fun setLang(v: String) { sp.edit().putString("lang", v).apply(); _lang.value = v }
+
+    private val _theme = MutableStateFlow(runCatching { ThemeMode.valueOf(sp.getString("theme", "System")!!) }.getOrDefault(ThemeMode.System))
+    val theme: StateFlow<ThemeMode> = _theme
+    fun setTheme(v: ThemeMode) { sp.edit().putString("theme", v.name).apply(); _theme.value = v }
+}
