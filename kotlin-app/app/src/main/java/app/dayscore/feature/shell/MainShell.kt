@@ -73,6 +73,8 @@ fun Tab.label() = when (this) {
 fun MainShell() {
     val nav = LocalNav.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val asked by app.dayscore.nav.TabRequest.next.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(asked) { asked?.let { tab = it; app.dayscore.nav.TabRequest.next.value = null } }
     var adding by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val current = Tab.entries[tab]
@@ -83,7 +85,7 @@ fun MainShell() {
                 Tab.Plan -> app.dayscore.feature.plan.PlanTab()
                 Tab.Companion -> app.dayscore.feature.companion.CompanionTab()
                 Tab.Report -> app.dayscore.feature.report.ReportTab()
-                Tab.Profile -> ProfileTab()
+                Tab.Profile -> app.dayscore.feature.profile.ProfileTab()
             }
             if (current == Tab.Home || current == Tab.Plan) AddButton(Modifier.align(Alignment.BottomEnd).padding(Ds.s4)) { adding = true }
         }
@@ -130,34 +132,3 @@ private fun Placeholder(tab: Tab) =
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         StateView(tab.label(), t("This page arrives in the next build.", "এই পাতাটি পরের বিল্ডে আসছে।"), icon = tab.icon)
     }
-
-@Composable
-private fun ProfileTab() {
-    val g = LocalGraph.current
-    val me = g.session.current
-    val lang by g.prefs.lang.collectAsState()
-    val theme by g.prefs.theme.collectAsState()
-    val out = rememberAction()
-    val name = (me?.get("nickname") as? JsonPrimitive)?.contentOrNull ?: (me?.get("name") as? JsonPrimitive)?.contentOrNull ?: ""
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Ds.s4)) {
-        Tx(t("Profile", "প্রোফাইল"), Theme.type.h1)
-        Gap(Ds.s4)
-        Card { Tx(name, Theme.type.h2); (me?.get("email") as? JsonPrimitive)?.contentOrNull?.let { Tx(it, Theme.type.small, color = Theme.c.text2) } }
-        Gap(Ds.s4)
-        Card(padding = androidx.compose.foundation.layout.PaddingValues(vertical = Ds.s2)) {
-            ListRow(t("Language", "ভাষা"), icon = R.drawable.ic_globe, trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("বাংলা", lang == "bn", { g.prefs.setLang("bn") }); Chip("English", lang == "en", { g.prefs.setLang("en") })
-                }
-            })
-            ListRow(t("Look", "দেখতে"), icon = R.drawable.ic_moon, trailing = {})
-            Row(Modifier.padding(horizontal = Ds.s4, vertical = Ds.s2), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip(t("Phone setting", "ফোনের মতো"), theme == ThemeMode.System, { g.prefs.setTheme(ThemeMode.System) })
-                Chip(t("Light", "হালকা"), theme == ThemeMode.Light, { g.prefs.setTheme(ThemeMode.Light) })
-                Chip(t("Dark", "গাঢ়"), theme == ThemeMode.Dark, { g.prefs.setTheme(ThemeMode.Dark) })
-            }
-        }
-        Gap(Ds.s6)
-        Btn(t("Sign out", "সাইন আউট"), { out { g.session.signOut() } }, kind = BtnKind.Danger, icon = R.drawable.ic_log_out, busy = out.busy)
-    }
-}

@@ -1,0 +1,9 @@
+{"email":"rahim@example.com","deleteAfter":null,
+ "areas":[{"key":"cycle","label":{"en":"Cycle","bn":"পিরিয়ড"},"what":{"en":"Cycle settings, daily logs and missed fasts.","bn":"পিরিয়ডের সেটিংস, দৈনিক লগ আর কাযা রোজা।"},"count":0},
+  {"key":"health","label":{"en":"Health","bn":"স্বাস্থ্য"},"what":{"en":"Health profile, medicines, doctor visits, food, water, sleep and mood.","bn":"স্বাস্থ্য প্রোফাইল, ওষুধ, ডাক্তার, খাবার, পানি, ঘুম আর মন।"},"count":42},
+  {"key":"money","label":{"en":"Money","bn":"হিসাব"},"what":{"en":"Transactions, budgets, bills and savings.","bn":"লেনদেন, বাজেট, বিল আর সঞ্চয়।"},"count":118},
+  {"key":"children","label":{"en":"Child data","bn":"শিশুর তথ্য"},"what":{"en":"Child profiles you made.","bn":"আপনার তৈরি শিশুর প্রোফাইল।"},"count":0}],
+ "consents":[{"id":"c1","kind":"AI","label":{"en":"AI coach replies","bn":"AI কোচের উত্তর"},"granted":true,"at":"2026-12-02T10:00:00Z"},{"id":"terms","kind":"TERMS","label":{"en":"Terms","bn":"শর্তাবলি"},"granted":true,"at":"2026-11-01T10:00:00Z"}],
+ "sessions":[{"id":"s1","deviceName":"Android phone","platform":"android","city":"Dhaka","lastSeenAt":"2026-12-20T08:00:00Z","current":true},{"id":"s2","deviceName":"Chrome on Windows","platform":"web","city":"Dhaka","lastSeenAt":"2026-12-12T08:00:00Z","current":false}],
+ "sees":[{"who":{"en":"Family: Uddin home","bn":"পরিবার: উদ্দিন বাড়ি"},"what":{"en":"Shared family budget, chores, bazar and notes you add to the family.","bn":"পরিবারের বাজেট, ঘরের কাজ, বাজার আর পরিবারে দেওয়া নোট।"}}],
+ "admins":{"en":"DayScore staff never see your cycle, health values, notes or money entries.","bn":"DayScore-এর কর্মীরা কখনো আপনার পিরিয়ড, স্বাস্থ্য, নোট বা টাকার হিসাব দেখেন না।"}}

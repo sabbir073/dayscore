@@ -129,6 +129,7 @@ private fun MainNav() {
             composable<Goals> { app.dayscore.feature.report.GoalsScreen() }
             composable<History> { app.dayscore.feature.report.HistoryScreen() }
             composable<ScoreHelp> { app.dayscore.feature.report.ScoreHelpScreen() }
+            composable<Settings> { app.dayscore.feature.profile.SettingsScreen(it.toRoute<Settings>().key) }
             composable<Soon> { SoonScreen(it.toRoute<Soon>().title) }
         }
     }

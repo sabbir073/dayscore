@@ -48,8 +48,9 @@ class ScreensShot {
         FileReadCache(File(ctx.filesDir, "reads")).put(path, text)
     }
 
-    private fun shot(name: String, dark: Boolean = false, lang: String = "bn", content: @Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = false, lang: String = "bn", signedIn: Boolean = false, content: @Composable () -> Unit) {
         val graph = AppGraph(ApplicationProvider.getApplicationContext())
+        if (signedIn) graph.session.onboarded(kotlinx.serialization.json.Json.parseToJsonElement(javaClass.classLoader!!.getResource("fixtures/me.json")!!.readText()) as kotlinx.serialization.json.JsonObject)
         rule.setContent {
             CompositionLocalProvider(LocalGraph provides graph, LocalNav provides rememberNavController()) {
                 DayScoreTheme(if (dark) ThemeMode.Dark else ThemeMode.Light, lang) { content() }
@@ -86,4 +87,12 @@ class ScreensShot {
     @Test fun quranRead() { fixture("/quran/surahs/1", "quran-1.json"); shot("42-quran-read") { app.dayscore.feature.faith.QuranReadScreen(1, 1) } }
     @Test fun qada() { fixture("/qada", "qada.json"); shot("43-qada") { app.dayscore.feature.faith.FaithToolScreen("qada") } }
     @Test fun tasbih() = shot("44-tasbih") { app.dayscore.feature.faith.FaithToolScreen("tasbih") }
+    @Test fun profile() { fixture("/home", "home.json"); shot("50-profile", signedIn = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(app.dayscore.ui.theme.Theme.c.page)) { app.dayscore.feature.profile.ProfileTab() } } }
+    @Test fun profileEn() { fixture("/home", "home.json"); shot("50-profile-en", lang = "en", signedIn = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(app.dayscore.ui.theme.Theme.c.page)) { app.dayscore.feature.profile.ProfileTab() } } }
+    @Test fun featuresIUse() { fixture("/areas", "areas.json"); shot("51-areas", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("areas") } }
+    @Test fun notifySettings() = shot("52-notify", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("notify") }
+    @Test fun privacy() { fixture("/me/privacy", "privacy.json"); shot("53-privacy", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("privacy") } }
+    @Test fun premium() { fixture("/billing", "billing.json"); shot("54-premium", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("premium") } }
+    @Test fun times() = shot("55-times", signedIn = true) { app.dayscore.feature.profile.SettingsScreen("times") }
+    @Test fun lock() = shot("56-lock") { app.dayscore.feature.profile.LockScreen("x") {} }
 }

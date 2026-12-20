@@ -17,6 +17,16 @@ class Prefs(context: Context) {
     val theme: StateFlow<ThemeMode> = _theme
     fun setTheme(v: ThemeMode) { sp.edit().putString("theme", v.name).apply(); _theme.value = v }
 
+    /** Larger text everywhere ("Easier to use"). */
+    private val _big = MutableStateFlow(sp.getBoolean("f.bigText", false))
+    val bigText: StateFlow<Boolean> = _big
+    fun setBigText(v: Boolean) { setFlag("bigText", v); _big.value = v }
+
+    /** App lock: a hash of the 4-digit PIN kept only on this phone, or null when the lock is off. */
+    var pinHash: String?
+        get() = sp.getString("s.pin", null)
+        set(v) { sp.edit().putString("s.pin", v).apply() }
+
     /** Small yes/no marks, such as a card the person closed. */
     fun flag(key: String) = sp.getBoolean("f.$key", false)
     fun setFlag(key: String, v: Boolean = true) { sp.edit().putBoolean("f.$key", v).apply() }

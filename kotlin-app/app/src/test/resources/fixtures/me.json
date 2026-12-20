@@ -1,0 +1,3 @@
+{"id":"u1","email":"rahim@example.com","name":"Rahim Uddin","nickname":"Rahim","phone":"+8801711000000","plan":"FREE","emailVerified":true,
+ "profile":{"onboardingDone":true,"religionCode":"ISLAM","wakeTime":"06:00","sleepTime":"22:30","workStart":"09:00","workEnd":"17:00","breakfastTime":"07:30","lunchTime":"13:30","dinnerTime":"20:30",
+  "settings":{"followFaith":true,"companionName":"মিঠু","companionTone":"FRIEND","nMaxPerDay":10,"quiet":true,"nFeed":false}}}

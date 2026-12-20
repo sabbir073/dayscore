@@ -27,7 +27,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object History
 @Serializable data object ScoreHelp
 /** A part that is built in a later wave. */
+@Serializable data class Settings(val key: String)
 @Serializable data class Soon(val title: String)
+
+/** Asks the main screen to switch tab (a link to /me or /settings opens Profile). */
+object TabRequest { val next = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null) }
 
 val LocalNav = staticCompositionLocalOf<NavHostController> { error("No nav") }
 
@@ -46,6 +50,15 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
         l == "/streak" -> nav.navigate(StreakInfo)
         l.startsWith("/review") -> nav.navigate(WeeklyReview)
         l == "/goals" -> nav.navigate(Goals)
+        l == "/profile/edit" -> nav.navigate(Settings("edit"))
+        l == "/areas" || l == "/modules" -> nav.navigate(Settings("areas"))
+        l == "/notification-settings" -> nav.navigate(Settings("notify"))
+        l == "/settings/appearance" -> nav.navigate(Settings("look"))
+        l == "/privacy" || l == "/devices" || l.startsWith("/privacy") -> nav.navigate(Settings("privacy"))
+        l == "/premium" || l == "/subscription" || l == "/paywall" -> nav.navigate(Settings("premium"))
+        l == "/help" -> nav.navigate(Settings("help"))
+        l == "/about" -> nav.navigate(Settings("about"))
+        l == "/settings" || l == "/me" || l == "/profile" -> { TabRequest.next.value = 4; nav.popBackStack(Main, inclusive = false) }
         l == "/history" || l == "/calendar" -> nav.navigate(History)
         l == "/quran" || l == "/dua-book" || l == "/duas" || l == "/hadith" || l == "/dhikr" || l == "/qada" || l == "/festivals" || l == "/reading-plans" || l == "/prayer-settings" || l == "/verse" ->
             nav.navigate(FaithTool(when (l) { "/quran" -> "quran"; "/dua-book", "/duas" -> "duas"; "/hadith" -> "hadith"; "/dhikr" -> "tasbih"; "/qada" -> "qada"; "/festivals" -> "days"; "/reading-plans" -> "plans"; "/prayer-settings" -> "prayer-settings"; else -> "message" }))
