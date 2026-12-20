@@ -30,6 +30,9 @@ import kotlinx.serialization.Serializable
 @Serializable data class Settings(val key: String)
 /** The deeper tools of each life area, one route keyed by name ("programs", "program:<id>", "gym", ...). */
 @Serializable data class Tool(val key: String)
+
+/** A link from a notification tap, opened once the five tabs are showing. */
+object PendingLink { val next = kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }
 @Serializable data class Soon(val title: String)
 
 /** Asks the main screen to switch tab (a link to /me or /settings opens Profile). */
@@ -45,6 +48,8 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
     val l = link ?: return
     when {
         kind == "TASK" && id != null -> nav.navigate(TaskDetail(id))
+        l.startsWith("/task/") -> nav.navigate(TaskDetail(l.removePrefix("/task/").substringBefore('/')))
+        l == "/water" -> nav.navigate(Area("Food"))
         l == "/home" || l == "/" -> nav.popBackStack(Main, inclusive = false)
         l.startsWith("/tasks/manage") || l == "/tasks" -> nav.navigate(ManageTasks)
         l == "/notifications" || l == "/inbox" -> nav.navigate(Notifications)

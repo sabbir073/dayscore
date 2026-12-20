@@ -1,0 +1,51 @@
+package app.dayscore.core.notify
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayscore.AppGraph
+import app.dayscore.core.net.FileReadCache
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class RemindersTest {
+    private val ctx = ApplicationProvider.getApplicationContext<Application>()
+
+    @Test fun syncSetsAlarmsAndFiringShowsActions() = runBlocking {
+        val inOneHour = LocalTime.now().plusHours(1).withSecond(0)
+        val date = if (inOneHour.isBefore(LocalTime.now())) LocalDate.now().plusDays(1) else LocalDate.now()
+        val hm = "%02d:%02d".format(inOneHour.hour, inOneHour.minute)
+        val dl = "%02d:%02d".format(inOneHour.plusMinutes(30).hour, inOneHour.plusMinutes(30).minute)
+        FileReadCache(File(ctx.filesDir, "reads")).put("/loop/reminders", """{"reminders":[
+            {"key":"a","nid":4242,"date":"$date","at":"$hm","deadline":"$dl","tier":1,"kind":"MAIN","items":["t1"],"title":"Take medicine","body":"After food"},
+            {"key":"b","nid":4243,"date":"2000-01-01","at":"08:00","deadline":null,"tier":2,"kind":"MAIN","items":["t2"],"title":"Old","body":""}]}""")
+        val graph = AppGraph(ctx)
+        Reminders.sync(graph, force = true)
+
+        val am = shadowOf(ctx.getSystemService(AlarmManager::class.java))
+        assertEquals("only the future reminder is set", 1, am.scheduledAlarms.size)
+
+        val fire = shadowOf(am.scheduledAlarms.first().operation).savedIntent
+        ReminderReceiver().onReceive(ctx, Intent(fire))
+        val n = shadowOf(ctx.getSystemService(NotificationManager::class.java)).getNotification(4242)
+        assertEquals("Take medicine", shadowOf(n).contentTitle)
+        assertEquals(3, n.actions.size)
+        assertEquals("loop_care", n.channelId)
+
+        Reminders.clear(ctx)
+        assertTrue(shadowOf(ctx.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+    }
+}

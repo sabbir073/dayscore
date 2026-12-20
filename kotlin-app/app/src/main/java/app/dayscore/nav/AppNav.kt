@@ -105,6 +105,9 @@ private fun AuthNav(expired: Boolean) {
 @Composable
 private fun MainNav() {
     val nav = rememberNavController()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PendingLink.next.collect { l -> if (l != null) { PendingLink.next.value = null; openLink(nav, l) } }
+    }
     CompositionLocalProvider(LocalNav provides nav) {
         NavHost(nav, startDestination = Main, enterTransition = { slideInHorizontally { it / 4 } + fadeIn() }, exitTransition = { fadeOut() },
             popEnterTransition = { fadeIn() }, popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() }) {

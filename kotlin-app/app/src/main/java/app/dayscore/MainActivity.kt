@@ -21,6 +21,9 @@ import app.dayscore.core.session.AuthState
 import app.dayscore.nav.AppNav
 import app.dayscore.ui.theme.DayScoreTheme
 import kotlinx.coroutines.launch
+import app.dayscore.core.notify.Push
+import app.dayscore.core.notify.Reminders
+import app.dayscore.nav.PendingLink
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,6 +33,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (graph.session.state.value == AuthState.Loading) lifecycleScope.launch { graph.session.restore() }
+        takeLink(intent)
+        // Signed out: this phone stops ringing for the account.
+        lifecycleScope.launch {
+            var was = false
+            graph.session.state.collect { s ->
+                if (s is AuthState.SignedIn) { was = true; graph.appScope.launch { Reminders.sync(graph, force = true); Push.start(graph) } }
+                else if (s == AuthState.SignedOut && was) { was = false; Reminders.clear(this@MainActivity); graph.appScope.launch { Push.stop(graph) } }
+            }
+        }
         setContent {
             val lang by graph.prefs.lang.collectAsState()
             val theme by graph.prefs.theme.collectAsState()
@@ -61,6 +73,15 @@ class MainActivity : ComponentActivity() {
         if (leftAt > 0 && System.currentTimeMillis() - leftAt > 60_000) locked = true
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        takeLink(intent)
+    }
+
+    private fun takeLink(i: android.content.Intent?) {
+        i?.getStringExtra(Reminders.EXTRA_LINK)?.let { PendingLink.next.value = it; i.removeExtra(Reminders.EXTRA_LINK) }
+    }
+
     override fun onResume() {
         super.onResume()
         val graph = (application as DayScoreApp).graph
@@ -68,6 +89,7 @@ class MainActivity : ComponentActivity() {
         if (graph.session.state.value != AuthState.Loading) lifecycleScope.launch {
             graph.features.load(graph.api.hasSession)
             if (graph.api.hasSession) runCatching { graph.api.flush() }
+            if (graph.session.state.value is AuthState.SignedIn) graph.appScope.launch { Reminders.sync(graph) }
         }
     }
 }

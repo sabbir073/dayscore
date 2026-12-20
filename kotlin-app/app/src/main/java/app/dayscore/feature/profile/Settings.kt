@@ -1,5 +1,7 @@
 package app.dayscore.feature.profile
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.net.toUri
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -250,6 +252,7 @@ private fun NotifySettings() {
     var quietStep by remember { mutableStateOf<String?>(null) }
     Hub(t("Notifications", "নোটিফিকেশন"), emptyList()) {
         Group { ToggleRow(t("All notifications", "সব নোটিফিকেশন"), t("Off means nothing comes", "বন্ধ করলে কিছুই আসবে না"), all, { save(arrayOf("reminders" to JsonPrimitive(it))) }, R.drawable.ic_bell) }
+        PhoneAlerts()
         SectionTitle(t("What to tell me about", "কী নিয়ে জানাবে"))
         Group {
             items.forEach { (k, label, icon) ->
@@ -418,6 +421,28 @@ private fun AboutScreen() {
         Btn(t("Privacy and data", "গোপনীয়তা ও ডেটা"), { nav.navigate(app.dayscore.nav.Settings("privacy")) }, kind = BtnKind.Secondary, icon = R.drawable.ic_shield)
         Gap(Ds.s5)
         Tx(t("Made in Bangladesh", "বাংলাদেশে তৈরি"), Theme.type.caption, color = c.text3)
+    }
+}
+
+/** What the phone itself allows: notifications at all, and alarms on the exact minute (Android 12+). */
+@Composable
+private fun PhoneAlerts() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val g = LocalGraph.current
+    var tick by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
+    val allowed = remember(tick) { androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    val exact = remember(tick) { android.os.Build.VERSION.SDK_INT < 31 || ctx.getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms() }
+    LaunchedEffect(tick) { if (tick > 1) app.dayscore.core.notify.Reminders.sync(g, force = true) }
+    if (allowed && exact) return
+    Gap(Ds.s3)
+    Group {
+        if (!allowed) ListRow(t("Notifications are off on this phone", "এই ফোনে নোটিফিকেশন বন্ধ"), t("Tap to allow them in the phone's settings", "ফোনের সেটিংসে চালু করতে ট্যাপ করুন"), R.drawable.ic_circle_alert, onClick = {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        })
+        if (!exact && android.os.Build.VERSION.SDK_INT >= 31) ListRow(t("Ring on the exact minute", "ঠিক মিনিটে বাজুক"), t("Medicines and prayers can be a few minutes late until you allow this", "এটি চালু না করলে ওষুধ ও নামাজের রিমাইন্ডার কয়েক মিনিট দেরি হতে পারে"), R.drawable.ic_clock, onClick = {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${ctx.packageName}".toUri()))
+        })
     }
 }
 

@@ -1,5 +1,6 @@
 package app.dayscore.feature.shell
 
+import kotlinx.coroutines.launch
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +76,7 @@ fun MainShell() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val asked by app.dayscore.nav.TabRequest.next.collectAsState()
     androidx.compose.runtime.LaunchedEffect(asked) { asked?.let { tab = it; app.dayscore.nav.TabRequest.next.value = null } }
+    AskNotificationsOnce()
     var adding by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val current = Tab.entries[tab]
@@ -132,3 +134,20 @@ private fun Placeholder(tab: Tab) =
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         StateView(tab.label(), t("This page arrives in the next build.", "এই পাতাটি পরের বিল্ডে আসছে।"), icon = tab.icon)
     }
+
+/** Android 13+: people who signed in before (and skipped the first-run questions) are asked once for notifications. */
+@Composable
+private fun AskNotificationsOnce() {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val g = app.dayscore.LocalGraph.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) g.appScope.launch { app.dayscore.core.notify.Reminders.sync(g, force = true) }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val sp = ctx.getSharedPreferences("prefs", android.content.Context.MODE_PRIVATE)
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted && !sp.getBoolean("asked.notify", false)) { sp.edit().putBoolean("asked.notify", true).apply(); launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    }
+}
+

@@ -89,6 +89,7 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring(libs.desugar)
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.core)
     implementation(libs.androidx.splash)
     implementation(libs.androidx.activity.compose)
