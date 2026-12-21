@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { ADMIN_ROLES, AuthUser, DATE_RE, L, Me, Roles, Uid, addDays, dstr, toDate, todayStr } from './common';
 import { Db } from './db';
-import { Feature, FeatureExempt } from './features';
+import { Feature, FeatureExempt, Features } from './features';
 import { DAYS_PER_MONTH, Point, Sex, Table, Tables, ageForChart, alerts, curves, evaluate, milestoneConcern, nextCheck, vaccineStatus } from './growth-engine';
 import { childAccessFor } from './kids-access';
 import { dec, enc } from './sealed';
@@ -158,7 +158,7 @@ export class Kids implements OnModuleInit, OnModuleDestroy {
 
 @Controller('kids')
 export class KidsController {
-  constructor(private db: Db, private kids: Kids, private tables: GrowthTables) {}
+  constructor(private db: Db, private kids: Kids, private tables: GrowthTables, private features: Features) {}
 
   private async today(uid: string) {
     const p = await this.db.profile.findUnique({ where: { userId: uid } });
@@ -195,6 +195,7 @@ export class KidsController {
     if (!b?.name || !b.birthDate || !DATE_RE.test(b.birthDate) || b.birthDate > (await this.today(uid))) throw new BadRequestException('Name and a birth date (today or earlier) are needed');
     if ((await this.db.childProfile.count({ where: { parentUserId: uid } })) >= 10) throw new BadRequestException('Up to 10 children');
     const c = await this.db.childProfile.create({ data: { parentUserId: uid, name: String(b.name).slice(0, 40), birthYear: +b.birthDate.slice(0, 4), birthDate: toDate(b.birthDate), sex: b.sex === 'FEMALE' ? 'FEMALE' : b.sex === 'MALE' ? 'MALE' : null, gestationWeeks: b.gestationWeeks ? Math.max(22, Math.min(42, Math.round(Number(b.gestationWeeks)))) : null } });
+    this.features.forget(uid); // vaccines, growth and milestones open at once with the first child
     return this.one(uid, c.id);
   }
   @Feature('kids.profiles') @Get(':id') async one(@Uid() uid: string, @Param('id') id: string) {
@@ -342,6 +343,7 @@ export class KidsController {
     if (profile === '1') {
       await this.db.familyMember.updateMany({ where: { childId: child.id, leftAt: null }, data: { leftAt: new Date() } });
       await this.db.childProfile.delete({ where: { id: child.id } });
+      this.features.forget(uid);
     }
     return { ok: true };
   }

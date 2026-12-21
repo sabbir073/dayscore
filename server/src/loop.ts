@@ -164,7 +164,8 @@ export function remindersFor(d: DayInput, cfg: LoopCfg): Reminder[] {
   let budget = cfg.budget;
   for (const g of groups) {
     const at = hm(g[0].time)!;
-    if (inQuiet(at, d.quiet) || at <= now) continue;
+    // Started but still open: its follow-up must survive a refresh, so only a passed deadline ends it.
+    if (inQuiet(at, d.quiet) || hm(win.get(g[0].id)!.deadline)! <= now) continue;
     if (budget <= 0) break;
     budget--;
     const first = win.get(g[0].id)!;
