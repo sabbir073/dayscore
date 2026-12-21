@@ -10,6 +10,7 @@ import { Ai } from './ai';
 import { SickService } from './api-sick';
 import { addDays, ADMIN_ROLES, AuthUser, dstr, L, Me, Roles, toDate, Uid } from './common';
 import { Db } from './db';
+import { mergeSettings } from './settings-merge';
 import { DayService } from './days';
 import { Feature, FeatureExempt, Features } from './features';
 import { PlanController } from './plan-catalog';
@@ -92,7 +93,7 @@ export class LoopController {
   /** E.2b: the next `hours` (default 48) of reminders for the phone to schedule locally; ids are stable. */
   @Feature('loop.now') @Get('reminders') async reminders(@Uid() uid: string, @Query('hours') hours?: string) {
     const r = await this.buildReminders(uid, hours);
-    await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...r.settings, remindersFetchedAt: new Date().toISOString() } } });
+    await mergeSettings(this.db, uid, { remindersFetchedAt: new Date().toISOString() });
     return { tz: r.tz, generatedAt: new Date().toISOString(), reminders: r.reminders };
   }
   /** The reminder list itself; `back` minutes moves "now" back so the push backup also sees what just became due. */
@@ -182,8 +183,7 @@ export class LoopController {
 
   /** The phone reports when it last scheduled locally (E.2b point 4). */
   @Feature('loop.now') @Post('synced') async synced(@Uid() uid: string, @Body() b: { at?: string }) {
-    const p = await this.db.profile.findUniqueOrThrow({ where: { userId: uid } });
-    await this.db.profile.update({ where: { userId: uid }, data: { settings: { ...((p.settings ?? {}) as object), localScheduleSyncedAt: b?.at ?? new Date().toISOString() } } });
+    await mergeSettings(this.db, uid, { localScheduleSyncedAt: b?.at ?? new Date().toISOString() });
     return { ok: true };
   }
 

@@ -9,6 +9,7 @@ import { ANCHOR_FIELDS, fromTemplate, rebuildPlan } from './anchors';
 import { Integrations } from './integrations';
 import { DayService, DayTask } from './days';
 import { PREVIEW_ROLES } from './settings-registry';
+import { mergeSettings } from './settings-merge';
 import { Db } from './db';
 
 export const bn = (v: number | string) => String(v).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
@@ -226,7 +227,8 @@ export class CoreController {
     const settings = { ...((prof?.settings as Record<string, unknown>) ?? {}) };
     const list = ((settings.freezeDays as string[]) ?? []).filter((d) => d >= addDays(today, -62));
     settings.freezeDays = [...list, today];
-    await this.db.profile.upsert({ where: { userId: uid }, create: { userId: uid, settings: settings as object }, update: { settings: settings as object } });
+    if (prof) await mergeSettings(this.db, uid, { freezeDays: settings.freezeDays });
+    else await this.db.profile.create({ data: { userId: uid, settings: settings as object } });
     return this.days.stats(uid, today);
   }
   @Feature('core.history') @Get('days') async history(@Uid() uid: string, @Query('from') from?: string, @Query('to') to?: string) {
