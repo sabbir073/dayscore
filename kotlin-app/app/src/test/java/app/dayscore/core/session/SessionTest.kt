@@ -21,7 +21,8 @@ class SessionTest {
     private val server = MockWebServer().apply { start() }
     private val tokens = MemoryTokenStore()
     private val cache = MemoryReadCache()
-    private val api = ApiClient(server.url("/v1").toString().trimEnd('/'), tokens, cache, MemoryWriteQueue(), OkHttpClient())
+    private val queue = MemoryWriteQueue()
+    private val api = ApiClient(server.url("/v1").toString().trimEnd('/'), tokens, cache, queue, OkHttpClient())
     private val session = Session(api, Features(api))
 
     private fun ok(body: String, code: Int = 200) = MockResponse.Builder().code(code).body(body).build()
@@ -98,6 +99,34 @@ class SessionTest {
         routes("{}")
         try { session.signIn("a@b.c", "wrong"); fail() } catch (e: ApiError) { assertEquals("Wrong email or password", e.message) }
         assertEquals(null, tokens.access)
+    }
+
+    @Test fun `a restarting server does not sign anyone out`() = runBlocking {
+        tokens.access = "a"; tokens.refresh = "r"
+        cache.put("/me", """{"id":"u","profile":{"onboardingDone":true}}""")
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.url.encodedPath == "/v1/auth/refresh") ok("bad gateway", 502) else ok("""{"message":"Unauthorized"}""", 401)
+        }
+        session.restore()
+        assertTrue(session.state.value is AuthState.SignedIn)
+        assertEquals("r", tokens.refresh)
+    }
+
+    @Test fun `the next person does not get the last person's saved data`() = runBlocking {
+        cache.put("/me", """{"id":"someone-else"}""")
+        cache.put("/home", """{"name":"Private"}""")
+        routes("""{"id":"u","profile":{"onboardingDone":true}}""")
+        session.signIn("a@b.c", "right")
+        assertEquals(null, cache.get("/home"))
+    }
+
+    @Test fun `signing in again as the same person keeps saved data`() = runBlocking {
+        cache.put("/me", """{"id":"u"}""")
+        cache.put("/home", """{"name":"Mine"}""")
+        routes("""{"id":"u","profile":{"onboardingDone":true}}""")
+        session.signIn("a@b.c", "right")
+        assertEquals("""{"name":"Mine"}""", cache.get("/home"))
     }
 
     @Test fun `signOut clears everything`() = runBlocking {

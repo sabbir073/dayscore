@@ -61,8 +61,12 @@ class Session(private val api: ApiClient, val features: Features, private val lo
             features.load(true)
             update(m)
         } catch (e: ApiError) {
-            // Signed out by the server already moved the state; offline with nothing saved: try again from welcome.
-            if (_state.value == AuthState.Loading) _state.value = AuthState.SignedOut
+            // Signed out by the server already moved the state. A server that is restarting: go on with the saved profile.
+            // Nothing saved: try again from welcome.
+            if (_state.value == AuthState.Loading) {
+                val saved = if (api.hasSession) api.cached("/me") as? JsonObject else null
+                if (saved != null) update(saved) else _state.value = AuthState.SignedOut
+            }
         }
     }
 
@@ -78,6 +82,10 @@ class Session(private val api: ApiClient, val features: Features, private val lo
     }
 
     private suspend fun signedIn(r: JsonObject, onboarded: Boolean?) {
+        // Someone else on this phone: nothing saved or still unsent from the last person may reach them.
+        val before = (api.cached("/me") as? JsonObject)?.str("id")
+        val now = (r["user"] as? JsonObject)?.str("id")
+        if (before != null && now != null && before != now) api.signOutLocal()
         api.setTokens(r.str("accessToken"), r.str("refreshToken"))
         expired = false
         features.load(true)

@@ -125,6 +125,8 @@ class ApiClient(
                     tokens.access = access
                     tokens.refresh = obj["refreshToken"]?.jsonPrimitive?.contentOrNull ?: rt
                     true
+                } else if (r.code != 400 && r.code != 401 && r.code != 403) {
+                    false // the server is busy or restarting: that is no reason to sign anyone out
                 } else {
                     tokens.access = null
                     tokens.refresh = null

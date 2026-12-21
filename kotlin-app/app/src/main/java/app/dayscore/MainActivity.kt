@@ -37,10 +37,10 @@ class MainActivity : ComponentActivity() {
         takeLink(intent)
         // Signed out: this phone stops ringing for the account.
         lifecycleScope.launch {
-            var was = false
             graph.session.state.collect { s ->
-                if (s is AuthState.SignedIn) { was = true; graph.appScope.launch { Reminders.sync(graph, force = true); Push.start(graph) } }
-                else if (s == AuthState.SignedOut && was) { was = false; Reminders.clear(this@MainActivity); graph.appScope.launch { Push.stop(graph) } }
+                if (s is AuthState.SignedIn) { graph.appScope.launch { Reminders.sync(graph, force = true); Push.start(graph) } }
+                // Also when the server refused the saved sign-in at start. Offline with a sign-in kept: reminders stay.
+                else if (s == AuthState.SignedOut && !graph.api.hasSession) { Reminders.clear(this@MainActivity); graph.appScope.launch { Push.stop(graph) } }
             }
         }
         setContent {

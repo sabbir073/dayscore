@@ -6,7 +6,7 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 
 ## Result
 
-- 91 findings: 19 blockers, 47 should fix, 25 polish. All 91 are fixed in the code.
+- 94 findings: 22 blockers, 47 should fix, 25 polish. All 94 are fixed in the code.
 - Every page the app can reach was opened on the phone and looked at in screenshots: about 100 screens, tabs and forms. Phone-number sign-in was not, because it is switched off.
 - App unit tests pass. All 38 server test files pass.
 - The live server still runs the first deploy. Findings marked "server" below work there only after a second deploy.
@@ -137,3 +137,6 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 | 89 | Doctor visit | An empty visit could be saved | polish | fixed |
 | 90 | Doctor visit | A visit without a doctor showed an empty title; a failed save hid its message below the screen | polish | fixed |
 | 91 | Home and Report | "7 days" showed 15% on Home and 31% on Report: Home counted the new, still empty day | should fix | fixed; exact match needs the server deploy |
+| 92 | Signed out by the server | Old reminders and prayer alerts kept ringing for the last account | blocker | fixed |
+| 93 | Sign-in kept on the phone | A short server error, such as a restart, signed everyone out | blocker | fixed, tested |
+| 94 | Next person on the same phone | After a forced sign-out, the last person's saved pages and unsent changes stayed for the next one | blocker | fixed, tested |
