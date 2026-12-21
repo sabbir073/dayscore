@@ -9,7 +9,7 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 - 94 findings: 22 blockers, 47 should fix, 25 polish. All 94 are fixed in the code.
 - Every page the app can reach was opened on the phone and looked at in screenshots: about 100 screens, tabs and forms. Phone-number sign-in was not, because it is switched off.
 - App unit tests pass. All 38 server test files pass.
-- The live server still runs the first deploy. Findings marked "server" below work there only after a second deploy.
+- The server fixes went live on 22 December 2026 at 01:34 (server code of commit `f53113c`). Backup: `/opt/dayscore/backups/before-phonetest-20261221-1933.dump`. The version before it is kept on the server as image `dayscore-api:rollback-20261222`.
 
 ## Personas
 
@@ -30,14 +30,13 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 | Task reminder at its time, app closed | Rang on the minute |
 | Done, In 10 minutes, Not today | Each works. Triggered through the app's own handler in a temporary test build, not by a finger on the notification |
 | Prayer alerts | One per prayer, no double ring. All removed when faith is off, all back when it is on |
-| Follow-up reminders | Kept after a refresh (needs the second deploy on live) |
+| Follow-up reminders | Kept after a refresh |
 | Restart of the phone | Not tested |
 | "Send me a test notification" from the server | Not tested: it needs a sign-in on the live server by the owner |
 
 ## Not done, and why
 
-- **Second live deploy.** Not approved yet. Without it, on live: period tracking says "not available" to women (71), child vaccines and growth stay closed (47), a task close after an earlier one may not ring (49), follow-ups can be lost (48), older app copies can overwrite settings (39), diet chart ignores the chosen gender (72), gym time is too long (78), the night greeting is wrong (86), and the 7-day figure on Home can differ slightly from Report (91).
-- **Real push from the live server.** Needs the owner's own sign-in.
+- **Real push, and signed-in pages on the live server.** Both need the owner's own sign-in. After the deploy only the public pages and the sign-in wall were checked.
 - **Privacy download.** The server returns the data; saving the file on the phone was not driven.
 - **Content for Hindu, Christian and Buddhist users is thin** (two learn items each). This is a content decision.
 - **"যাচাই চলছে" under hadith** stays until someone checks the texts.
@@ -84,7 +83,7 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 | 36 | Faith texts | Sources in English: "Qur'an 2:152", "Bukhari 1 · Sahih" | should fix | fixed |
 | 37 | Next prayer card | "০ ঘণ্টা ৪২ মিনিট" should drop the zero hours | polish | fixed |
 | 38 | Days ahead | The moon-sighting note repeats on every row | polish | fixed |
-| 39 | Onboarding / any settings save | Choices (gender, follow faith, opt out) erased moments later: the reminder sync writes an old copy of the settings back | blocker | fixed in app; server fix waits for deploy |
+| 39 | Onboarding / any settings save | Choices (gender, follow faith, opt out) erased moments later: the reminder sync writes an old copy of the settings back | blocker | fixed |
 | 40 | Every date picker | Calendar title, months and digits in English inside a Bangla app | should fix | fixed |
 | 41 | Quick add > new task | No time can be set, so the task never reminds you | should fix | fixed |
 | 42 | All number fields | Bangla digits from a Bangla keyboard are not turned into numbers in every form (phone, codes) | should fix | fixed |
@@ -116,14 +115,14 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 | 68 | Days ahead | Ramadan banner shown to other faiths | blocker | fixed |
 | 69 | Faith space | "Days ahead" tile said only "Festivals"; now names the next one (Christmas, in 4 days) | should fix | fixed |
 | 70 | Notification settings, period | "Prayer" wording for people of other faiths or none | should fix | fixed |
-| 71 | Period cycle (women) | "Not available" for every woman, because the page only trusted the health profile, which the app never fills | blocker | fixed, needs server deploy |
-| 72 | Diet chart | Chosen gender not used without a health profile | should fix | fixed, needs server deploy |
+| 71 | Period cycle (women) | "Not available" for every woman, because the page only trusted the health profile, which the app never fills | blocker | fixed |
+| 72 | Diet chart | Chosen gender not used without a health profile | should fix | fixed |
 | 73 | Period cycle | Ten tips hid the daily log; energy 1-5 not explained; Latin digits in the setup | should fix | fixed |
 | 74 | Pregnancy | Weight and blood pressure boxes crushed to zero width: nothing could be typed | blocker | fixed |
 | 75 | Pregnancy | No way to say the baby is born or to stop | blocker | fixed, added both |
 | 76 | Pregnancy | "১য় ত্রৈমাসিক" ordinals wrong; "Coming soon" on plan items; care tips cut at 120 letters | polish | fixed |
 | 77 | Pregnancy danger sign | Warning shown twice, with English digits, and off screen at the top while she is at the bottom | blocker | fixed: pop-up at once, one card |
-| 78 | Gym finish | Said 174 minutes: counted from when the page was opened | should fix | fixed, needs server deploy |
+| 78 | Gym finish | Said 174 minutes: counted from when the page was opened | should fix | fixed |
 | 79 | Programs | "Daily Quran" offered to every faith; same flame icon on all | should fix | fixed |
 | 80 | Sick care | "I am well now" was below the whole plan; plan showed hours already past | should fix | fixed |
 | 81 | Program | Days as "SA, SU, MO"; "শেষ করুন" could be read as finish today | polish | fixed |
@@ -136,7 +135,7 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 | 88 | Doctor visit, notes, quick note, today's thought | Text boxes allowed one line only, though the page asks for "one per line"; long notes could not be written properly | should fix | fixed |
 | 89 | Doctor visit | An empty visit could be saved | polish | fixed |
 | 90 | Doctor visit | A visit without a doctor showed an empty title; a failed save hid its message below the screen | polish | fixed |
-| 91 | Home and Report | "7 days" showed 15% on Home and 31% on Report: Home counted the new, still empty day | should fix | fixed; exact match needs the server deploy |
+| 91 | Home and Report | "7 days" showed 15% on Home and 31% on Report: Home counted the new, still empty day | should fix | fixed |
 | 92 | Signed out by the server | Old reminders and prayer alerts kept ringing for the last account | blocker | fixed |
 | 93 | Sign-in kept on the phone | A short server error, such as a restart, signed everyone out | blocker | fixed, tested |
 | 94 | Next person on the same phone | After a forced sign-out, the last person's saved pages and unsent changes stayed for the next one | blocker | fixed, tested |
