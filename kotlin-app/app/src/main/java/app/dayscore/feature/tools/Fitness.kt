@@ -320,7 +320,7 @@ private fun GymSession(s: JsonObject, onChange: (JsonObject) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Tx(it["name"].loc(lang), Theme.type.title)
-                    Tx(listOfNotNull(it.str("muscle")?.lowercase(), it["note"].loc(lang).ifBlank { null }).joinToString(" · "), Theme.type.small, color = c.text2)
+                    Tx(listOfNotNull(it.str("muscle")?.let { m -> muscleName(m, lang).ifBlank { null } }, it["note"].loc(lang).ifBlank { null }).joinToString(" · "), Theme.type.small, color = c.text2)
                 }
                 if (!done && it.bool("skipped") != true) {
                     TextButton({ act { onChange(g.api.post("/gym/session/$id/swap", body("slug" to slug)).obj) } }) { Tx(t("Swap", "বদলান"), Theme.type.caption, color = c.brand) }
@@ -360,4 +360,14 @@ private fun SetRow(i: Int, set: JsonObject, unit: String, locked: Boolean, send:
             contentAlignment = Alignment.Center,
         ) { Ic(R.drawable.ic_check, tint = if (on) c.onBrand else c.text3, label = "✓") }
     }
+}
+
+/** Which part of the body an exercise trains. */
+internal fun muscleName(code: String, lang: String): String {
+    val (en, bn) = when (code) {
+        "CHEST" -> "Chest" to "বুক"; "BACK" -> "Back" to "পিঠ"; "LEGS" -> "Legs" to "পা"; "SHOULDERS" -> "Shoulders" to "কাঁধ"
+        "ARMS" -> "Arms" to "হাত"; "CORE" -> "Core" to "পেট ও কোমর"; "GLUTES" -> "Glutes" to "নিতম্ব"; "CARDIO" -> "Cardio" to "দম বাড়ানো"
+        "RECOVERY" -> "Recovery" to "শরীর শিথিল"; else -> "" to ""
+    }
+    return if (lang == "en") en else bn
 }

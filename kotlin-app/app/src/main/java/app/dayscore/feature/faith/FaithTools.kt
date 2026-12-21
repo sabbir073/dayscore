@@ -147,13 +147,13 @@ private fun QuranHome() {
                     shown.forEach { s ->
                         val n = s.int("number") ?: 1
                         Row(Modifier.fillMaxWidth().clickable { nav.navigate(QuranRead(n)) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(pal.card()), contentAlignment = Alignment.Center) { Tx(num(n), Theme.type.caption, color = pal.primary) }
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(pal.card()), contentAlignment = Alignment.Center) { Tx(num(n), Theme.type.caption, color = pal.ink()) }
                             HGap(12.dp)
                             Column(Modifier.weight(1f)) {
                                 Tx(s["name"].loc(lang), Theme.type.title, maxLines = 1)
                                 Tx(listOf(s["meaning"].loc(lang), t("${s.int("ayahs") ?: 0} ayahs", "${num(s.int("ayahs") ?: 0)} আয়াত")).filter { it.isNotBlank() }.joinToString(" · "), Theme.type.caption, color = c.text2, maxLines = 1)
                             }
-                            Tx(s.str("nameAr") ?: "", Theme.type.title.copy(fontSize = 20.sp), color = pal.primary)
+                            Tx(s.str("nameAr") ?: "", Theme.type.title.copy(fontSize = 20.sp), color = pal.ink())
                         }
                     }
                 }
@@ -204,7 +204,7 @@ fun QuranReadScreen(n: Int, start: Int) {
                     val on = no in marked.value
                     Card {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(32.dp).clip(CircleShape).background(pal.card()), contentAlignment = Alignment.Center) { Tx(num(no), Theme.type.caption, color = pal.primary) }
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(pal.card()), contentAlignment = Alignment.Center) { Tx(num(no), Theme.type.caption, color = pal.ink()) }
                             Box(Modifier.weight(1f))
                             IconBtn(R.drawable.ic_bookmark, {
                                 marked.value = if (on) marked.value - no else marked.value + no
@@ -251,7 +251,7 @@ private fun DuasScreen() {
                     Tx(a["title"].loc(lang), Theme.type.title)
                     Gap(8.dp)
                     Arabic(a.str("original") ?: "", size = 22)
-                    a.str("translit")?.takeIf { it.isNotBlank() }?.let { Gap(6.dp); Tx(it, Theme.type.small, color = pal.primary) }
+                    a.str("translit")?.takeIf { it.isNotBlank() }?.let { Gap(6.dp); Tx(it, Theme.type.small, color = pal.ink()) }
                     Gap(6.dp)
                     Tx(a.str(lang) ?: a.str("bn") ?: "", Theme.type.body, color = c.text2)
                     a.str("reference")?.takeIf { it.isNotBlank() }?.let { Gap(6.dp); Tx("— " + faithRef(it, lang), Theme.type.caption, color = c.text3) }
@@ -349,7 +349,7 @@ private fun ReadingPlansScreen() {
                         p["portion"]?.let { Gap(6.dp); Tx(t("Today: ", "আজ: ") + it.loc(lang), Theme.type.body) }
                         Gap(10.dp)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (p.bool("readToday") == true) Tx(t("Read today ✓", "আজ পড়া হয়েছে ✓"), Theme.type.title, Modifier.weight(1f).padding(top = 14.dp), color = pal.primary)
+                            if (p.bool("readToday") == true) Tx(t("Read today ✓", "আজ পড়া হয়েছে ✓"), Theme.type.title, Modifier.weight(1f).padding(top = 14.dp), color = pal.ink())
                             else Btn(t("I read it", "পড়েছি"), { act { g.api.post("/reading-plans/${p.str("id")}/read"); l.reload() } }, Modifier.weight(1f), busy = act.busy)
                             Btn(t("Stop", "বন্ধ"), { act { g.api.delete("/reading-plans/${p.str("id")}"); l.reload() } }, Modifier.weight(1f), kind = BtnKind.Secondary)
                         }
@@ -418,7 +418,7 @@ private fun DaysAheadScreen() {
                     val n = f.int("inDays") ?: 0
                     ListRow(f["title"].loc(lang), longDate(f.str("date"), lang) + (f["note"]?.loc(lang)?.takeIf { it.isNotBlank() && it !in shared }?.let { " · $it" } ?: ""), R.drawable.ic_calendar, trailing = {
                         Tx(when { n <= 0 -> t("Today", "আজ"); n == 1 -> t("Tomorrow", "কাল"); else -> t("in $n days", "${num(n)} দিন পর") }, Theme.type.caption,
-                            Modifier.clip(CircleShape).background(pal.card()).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.primary)
+                            Modifier.clip(CircleShape).background(pal.card()).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.ink())
                     })
                 }
             }
@@ -441,14 +441,14 @@ private fun MessageScreen() {
             val read = f["read"]
             if (d == null) { Card { Tx(t("No message for today.", "আজ কোনো বাণী নেই।"), Theme.type.small, color = c.text2) }; return@LoadView }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Ds.rLg)).background(pal.card()).padding(20.dp)) {
-                Tx(d["title"].loc(lang), Theme.type.caption, color = pal.primary)
+                Tx(d["title"].loc(lang), Theme.type.caption, color = pal.ink())
                 Gap(8.dp)
                 Tx(d["body"].loc(lang), Theme.type.h2)
-                d.str("reference")?.let { Gap(8.dp); Tx("— " + faithRef(it, lang), Theme.type.small, color = pal.primary) }
+                d.str("reference")?.let { Gap(8.dp); Tx("— " + faithRef(it, lang), Theme.type.small, color = pal.ink()) }
             }
             d["thought"]?.loc(lang)?.takeIf { it.isNotBlank() }?.let { SectionTitle(t("A thought for today", "আজকের ভাবনা")); Card { Tx(it, Theme.type.body) } }
             Gap(Ds.s4)
-            if (read.bool("today") == true) Tx(t("Read today · ${read.int("streak") ?: 1}-day streak", "আজ পড়া হয়েছে · টানা ${num(read.int("streak") ?: 1)} দিন"), Theme.type.title, color = pal.primary)
+            if (read.bool("today") == true) Tx(t("Read today · ${read.int("streak") ?: 1}-day streak", "আজ পড়া হয়েছে · টানা ${num(read.int("streak") ?: 1)} দিন"), Theme.type.title, color = pal.ink())
             else Btn(t("I read it", "পড়েছি"), { act { g.api.post("/faith/read"); l.reload() } }, busy = act.busy)
             SectionTitle(t("My note", "আমার নোট"))
             val text = note ?: read.str("note") ?: ""
@@ -485,7 +485,7 @@ private fun PrayerSettingsScreen() {
                 Tx(t("Today in ", "আজ ") + (settings.str("placeName") ?: faith.data?.get("prayer").str("city") ?: ""), Theme.type.caption, color = c.text2)
                 Gap(6.dp)
                 prayerNames().forEachIndexed { i, nm ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Tx(nm, Theme.type.body, Modifier.weight(1f)); Tx(clock("%02d:%02d".format(times[i].hour, times[i].minute), lang), Theme.type.title, color = pal.primary) }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Tx(nm, Theme.type.body, Modifier.weight(1f)); Tx(clock("%02d:%02d".format(times[i].hour, times[i].minute), lang), Theme.type.title, color = pal.ink()) }
                 }
             }
         }
@@ -670,7 +670,7 @@ private fun FaithRoutinesScreen() {
                                     g.api.post("/tasks", body("title" to (tp["title"] ?: JsonPrimitive("")), "category" to "FAITH", "timeOfDay" to (tp.str("timeOfDay") ?: "ANY"), "time" to tp.str("time"), "weight" to (tp.int("defaultWeight") ?: 5)))
                                     mine.reload()
                                 }
-                            }, contentAlignment = Alignment.Center) { Ic(R.drawable.ic_plus, tint = pal.primary, size = 18.dp, label = t("Add", "যোগ")) }
+                            }, contentAlignment = Alignment.Center) { Ic(R.drawable.ic_plus, tint = pal.ink(), size = 18.dp, label = t("Add", "যোগ")) }
                         })
                     }
                 }

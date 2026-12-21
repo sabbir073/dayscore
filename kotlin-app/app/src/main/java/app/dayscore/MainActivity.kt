@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setKeepOnScreenCondition { graph.session.state.value == AuthState.Loading }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        locked = graph.prefs.pinHash != null
         if (graph.session.state.value == AuthState.Loading) lifecycleScope.launch { graph.session.restore() }
         takeLink(intent)
         // Signed out: this phone stops ringing for the account.
@@ -53,7 +54,10 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                         AppNav()
                         val hash = graph.prefs.pinHash
-                        if (locked && hash != null) LockScreen(hash) { locked = false }
+                        if (locked && hash != null) LockScreen(hash, onForgot = {
+                            graph.prefs.pinHash = null; locked = false
+                            lifecycleScope.launch { graph.session.signOut() }
+                        }) { locked = false }
                     }
                 }
             }
@@ -61,7 +65,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** App lock: asks for the PIN when the app opens, and again after a minute away. */
-    private var locked by mutableStateOf(true)
+    private var locked by mutableStateOf(false)
     private var leftAt = 0L
 
     override fun onStop() {
@@ -71,7 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (leftAt > 0 && System.currentTimeMillis() - leftAt > 60_000) locked = true
+        if (leftAt > 0 && System.currentTimeMillis() - leftAt > 60_000 && (application as DayScoreApp).graph.prefs.pinHash != null) locked = true
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -148,14 +149,13 @@ private fun HomeBody(d: JsonElement, reload: () -> Unit) {
         ScoreCard(d, score, female)
         Gap(Ds.s3)
         NowCard(d, tasks, ::done, ::tick)
-        Gap(Ds.s5)
-        MoodRow(d, female)
+        val easy by g.prefs.easyHome.collectAsState()
+        if (!easy) { Gap(Ds.s5); MoodRow(d, female) }
         Gap(Ds.s5)
         TaskList(tasks, ::done, ::tick)
         if (follow) { Gap(Ds.s4); FaithCard(faithTasks, ::done, ::tick) { nav.navigate(FaithSpace) } }
-        else if (!faithClosed) { Gap(Ds.s4); FaithInvite(open = { nav.navigate(FaithOptIn) }, close = { faithClosed = true; g.prefs.setFlag("faithInviteClosed") }) }
-        Gap(Ds.s5)
-        AtAGlance(d, reload)
+        else if (!faithClosed && !easy) { Gap(Ds.s4); FaithInvite(open = { nav.navigate(FaithOptIn) }, close = { faithClosed = true; g.prefs.setFlag("faithInviteClosed") }) }
+        if (!easy) { Gap(Ds.s5); AtAGlance(d, reload) }
     }
 }
 

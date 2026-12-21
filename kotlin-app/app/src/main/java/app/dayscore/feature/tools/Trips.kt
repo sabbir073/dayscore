@@ -31,6 +31,7 @@ import app.dayscore.core.net.loc
 import app.dayscore.core.net.obj
 import app.dayscore.core.net.objs
 import app.dayscore.core.net.str
+import app.dayscore.core.util.clock
 import app.dayscore.core.util.longDate
 import app.dayscore.feature.plan.money
 import app.dayscore.nav.LocalNav
@@ -47,7 +48,8 @@ import app.dayscore.ui.components.LoadView
 import app.dayscore.ui.components.Progress
 import app.dayscore.ui.components.SectionTitle
 import app.dayscore.ui.components.StatTile
-import app.dayscore.ui.components.Toggle
+import app.dayscore.ui.components.TimePick
+import app.dayscore.ui.components.ToggleRow
 import app.dayscore.ui.components.Tx
 import app.dayscore.ui.components.rememberAction
 import app.dayscore.ui.components.rememberGet
@@ -80,15 +82,45 @@ fun TripScreen(id: String) {
                     Tx(longDate(d.str("startDate"), lang) + " – " + longDate(d.str("endDate"), lang), Theme.type.small, color = c.text2)
                     Gap(Ds.s3)
                     Row(horizontalArrangement = Arrangement.spacedBy(Ds.s3)) {
-                        StatTile(t("Days left", "আর বাকি"), num(maxOf(0, d.int("daysLeft") ?: 0)), R.drawable.ic_calendar, c.brandSoft, Modifier.weight(1f))
+                        StatTile(t("Days left", "আর বাকি"), maxOf(0, d.int("daysLeft") ?: 0).let { t("$it days", "${num(it)} দিন") }, R.drawable.ic_calendar, c.brandSoft, Modifier.weight(1f))
                         StatTile(t("Each pays", "জনপ্রতি"), money(d.str("perPersonCost") ?: d.dbl("perPersonCost")?.toString(), lang), R.drawable.ic_wallet, c.accentSoft, Modifier.weight(1f))
                     }
-                    d["roadmap"].objs.forEach { day ->
+                    val roadmap = d["roadmap"].objs
+                    var adding by rememberSaveable { mutableStateOf(-1) }
+                    var plan by rememberSaveable { mutableStateOf("") }
+                    var at by rememberSaveable { mutableStateOf<String?>(null) }
+                    var picking by rememberSaveable { mutableStateOf(false) }
+                    if (picking) TimePick(at, { at = it }) { picking = false }
+                    roadmap.forEachIndexed { i, day ->
                         SectionTitle(t("Day ${day.int("day")}", "দিন ${num(day.int("day") ?: 0)}"))
                         val items = day["items"].objs
                         Card(padding = PaddingValues(vertical = 4.dp)) {
                             if (items.isEmpty()) Tx(t("Free day", "ফাঁকা দিন"), Theme.type.small, Modifier.padding(Ds.s4), color = c.text2)
-                            items.forEach { s -> ListRow(s["title"].loc(lang), listOfNotNull(s.str("time"), s["sub"].loc(lang).ifBlank { null }).joinToString(" · "), if (s.str("kind") == "SEE") R.drawable.ic_map_pin else R.drawable.ic_clock) }
+                            items.forEach { s -> ListRow(s["title"].loc(lang), listOfNotNull(s.str("time")?.let { clock(it, lang) }, s["sub"].loc(lang).ifBlank { null }).joinToString(" · "), if (s.str("kind") == "SEE") R.drawable.ic_map_pin else R.drawable.ic_clock) }
+                            if (d["me"].bool("admin") == true && adding != i) TextButton({ adding = i; plan = ""; at = null }, Modifier.padding(start = Ds.s2)) {
+                                Tx(t("+ Add a plan", "+ পরিকল্পনা যোগ করুন"), Theme.type.caption, color = c.brand)
+                            }
+                        }
+                        if (adding == i) {
+                            Gap(Ds.s3)
+                            Field(plan, { plan = it }, t("What will you do?", "কী করবেন?"), placeholder = t("Tea garden walk", "চা বাগানে হাঁটা"))
+                            Gap(Ds.s2)
+                            Chip(at?.let { clock(it, lang) } ?: t("Set a time (optional)", "সময় দিন (ঐচ্ছিক)"), at != null, { picking = true })
+                            Gap(Ds.s2)
+                            Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
+                                Btn(t("Cancel", "বাদ"), { adding = -1 }, Modifier.weight(1f), kind = BtnKind.Secondary)
+                                Btn(t("Add", "যোগ করুন"), {
+                                    act {
+                                        val name = JsonPrimitive(plan.trim())
+                                        val item = JsonObject(listOfNotNull("title" to JsonObject(mapOf("en" to name, "bn" to name)), "kind" to JsonPrimitive("DO"), "day" to JsonPrimitive(day.int("day") ?: (i + 1)), at?.let { "time" to JsonPrimitive(it) }).toMap())
+                                        // Timed plans stay in the order of the day; the rest follow.
+                                        val list = (items + item).sortedBy { it.str("time") ?: "99" }
+                                        g.api.patch("/tours/$id", body("roadmap" to JsonArray(roadmap.mapIndexed { j, x -> if (j == i) JsonObject(x + ("items" to JsonArray(list))) else x })))
+                                        adding = -1; l.reload()
+                                    }
+                                }, Modifier.weight(1f), enabled = plan.isNotBlank(), busy = act.busy)
+                            }
+                            act.error?.let { Gap(Ds.s2); Tx(it, Theme.type.small, color = c.danger) }
                         }
                     }
                 }
@@ -100,12 +132,12 @@ fun TripScreen(id: String) {
                     Card(padding = PaddingValues(vertical = 4.dp)) {
                         pack.forEachIndexed { i, p ->
                             val on = p.bool("done") == true
-                            ListRow(p["title"].loc(lang), null, null, onClick = {
+                            ToggleRow(p["title"].loc(lang), null, on, {
                                 act {
                                     val next = JsonArray(pack.mapIndexed { j, x -> if (j == i) JsonObject(x + ("done" to JsonPrimitive(!on))) else x })
                                     g.api.patch("/tours/$id", body("packing" to next)); l.reload()
                                 }
-                            }, trailing = { Toggle(on, {}, p["title"].loc(lang)) })
+                            })
                         }
                     }
                 }
@@ -128,7 +160,7 @@ private fun TripMoney(id: String, d: JsonObject) {
     var trx by rememberSaveable { mutableStateOf("") }
     var exTitle by rememberSaveable { mutableStateOf("") }
     var exAmount by rememberSaveable { mutableStateOf("") }
-    if (d["fund"].bool("on") == true) {
+    if (d["fund"].bool("on") == true && d["members"].objs.size > 1) {
         SectionTitle(t("Group fund", "দলের তহবিল"))
         LoadView(fund) { raw ->
             val f = raw.obj; val me = f["me"].obj
@@ -144,7 +176,7 @@ private fun TripMoney(id: String, d: JsonObject) {
             Gap(Ds.s2)
             Field(trx, { trx = it }, t("Transaction ID (optional)", "ট্রানজেকশন আইডি (ঐচ্ছিক)"))
             Gap(Ds.s2)
-            Btn(t("Tell the leader I paid", "লিডারকে জানান"), {
+            Btn(if (d["me"].bool("admin") == true) t("Save my payment", "আমার জমা লিখুন") else t("Tell the leader I paid", "লিডারকে জানান"), {
                 act { g.api.post("/tours/$id/contributions", body("amount" to (amount.toIntOrNull() ?: 0), "method" to "BKASH", "trxId" to trx.ifBlank { null })); amount = ""; trx = ""; fund.reload() }
             }, kind = BtnKind.Secondary, enabled = amount.isNotBlank(), busy = act.busy)
             if (f.bool("admin") == true) f["contributions"].objs.filter { it.str("status") == "PENDING" }.forEach { r ->
@@ -165,7 +197,7 @@ private fun TripMoney(id: String, d: JsonObject) {
             Tx("${p["from"].str("name")} → ${p["to"].str("name")}: " + money(p["amount"].toString().trim('"'), lang), Theme.type.small, Modifier.padding(top = 6.dp))
         }
         Gap(Ds.s2)
-        Card(padding = PaddingValues(vertical = 4.dp)) {
+        if (s["expenses"].objs.isNotEmpty()) Card(padding = PaddingValues(vertical = 4.dp)) {
             s["expenses"].objs.forEach { e -> ListRow(e.str("title") ?: "", (e["paidBy"].str("name") ?: "") + " · " + longDate(e.str("date"), lang), R.drawable.ic_receipt, trailing = { Tx(money(e["amount"].toString().trim('"'), lang), Theme.type.title) }) }
         }
         Gap(Ds.s3)

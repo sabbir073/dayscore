@@ -43,7 +43,7 @@ fun pinHash(pin: String): String =
  * a wrong PIN shakes the dots empty again.
  */
 @Composable
-fun PinPad(title: String, sub: String? = null, onCancel: (() -> Unit)? = null, onDone: (String) -> Boolean) {
+fun PinPad(title: String, sub: String? = null, onCancel: (() -> Unit)? = null, onForgot: (() -> Unit)? = null, onDone: (String) -> Boolean) {
     val c = Theme.c
     val view = LocalView.current
     var pin by remember(title) { mutableStateOf("") }
@@ -88,21 +88,33 @@ fun PinPad(title: String, sub: String? = null, onCancel: (() -> Unit)? = null, o
                 }
             }
         }
+        if (onForgot != null) {
+            Gap(Ds.s4)
+            Tx(t("Forgot the PIN?", "পিন ভুলে গেছেন?"), Theme.type.small, Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onForgot).padding(Ds.s3), color = c.brand)
+        }
     }
 }
 
 /** Shown over the app when it opens with the lock on. */
 @Composable
-fun LockScreen(hash: String, onOpen: () -> Unit) =
-    PinPad(t("Enter your PIN", "পিন দিন"), t("DayScore is locked on this phone.", "এই ফোনে DayScore লক করা আছে।")) { p ->
+fun LockScreen(hash: String, onForgot: () -> Unit, onOpen: () -> Unit) {
+    var ask by remember { mutableStateOf(false) }
+    PinPad(t("Enter your PIN", "পিন দিন"), t("DayScore is locked on this phone.", "এই ফোনে DayScore লক করা আছে।"), onForgot = { ask = true }) { p ->
         (pinHash(p) == hash).also { if (it) onOpen() }
     }
+    if (ask) Confirm(
+        t("Sign in again?", "আবার সাইন ইন করবেন?"),
+        t("You will be logged out and the PIN removed. Your data is safe in your account.", "আপনি লগ আউট হবেন, পিনও মুছে যাবে। আপনার সব তথ্য অ্যাকাউন্টে নিরাপদ থাকবে।"),
+        t("Log out", "লগ আউট"), onNo = { ask = false },
+    ) { ask = false; onForgot() }
+}
 
 /** Choose a PIN, then type it again. */
 @Composable
 fun SetPin(onCancel: () -> Unit, onSet: (String) -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
+    var mismatch by remember { mutableStateOf(false) }
     val f = first
-    if (f == null) PinPad(t("Choose a 4-digit PIN", "৪ সংখ্যার পিন বাছুন"), t("You will type it when the app opens.", "অ্যাপ খুলতে এটি লাগবে।"), onCancel) { first = it; true }
-    else PinPad(t("Enter the PIN again", "পিনটি আবার দিন"), null, onCancel) { p -> (p == f).also { if (it) onSet(pinHash(p)) else first = null } }
+    if (f == null) PinPad(t("Choose a 4-digit PIN", "৪ সংখ্যার পিন বাছুন"), if (mismatch) t("The two PINs were different. Choose again.", "দুবার দুই রকম পিন হয়েছে। আবার বাছুন।") else t("You will type it when the app opens.", "অ্যাপ খুলতে এটি লাগবে।"), onCancel) { first = it; true }
+    else PinPad(t("Enter the PIN again", "পিনটি আবার দিন"), null, onCancel) { p -> (p == f).also { if (it) onSet(pinHash(p)) else { first = null; mismatch = true } } }
 }

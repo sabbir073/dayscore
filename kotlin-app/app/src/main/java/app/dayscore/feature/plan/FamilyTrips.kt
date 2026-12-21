@@ -84,7 +84,7 @@ fun FamilyHousehold() {
     if (items.isNotEmpty()) {
         SectionTitle(t("This month's bazar", "এ মাসের বাজার"))
         Card(padding = PaddingValues(vertical = 4.dp)) {
-            items.take(8).forEach { i -> ListRow(i["label"].loc(lang), listOfNotNull(i.str("qty"), i.str("unit")).joinToString(" "), trailing = { Tx(money(i.str("price"), lang), Theme.type.caption, color = c.text2) }) }
+            items.take(8).forEach { i -> ListRow(i["label"].loc(lang), listOfNotNull(i.str("qty")?.let { app.dayscore.core.util.digits(it.removeSuffix(".00"), lang) }, i.str("unit")?.let { app.dayscore.core.util.unitName(it, lang) }).joinToString(" "), trailing = { Tx(money(i.str("price"), lang), Theme.type.caption, color = c.text2) }) }
         }
     }
     SectionTitle(t("More for the family", "পরিবারের আরও"))

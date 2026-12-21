@@ -22,6 +22,11 @@ class Prefs(context: Context) {
     val bigText: StateFlow<Boolean> = _big
     fun setBigText(v: Boolean) { setFlag("bigText", v); _big.value = v }
 
+    /** A shorter Home: the score, what is next and today's tasks. */
+    private val _easy = MutableStateFlow(sp.getBoolean("f.easyHome", false))
+    val easyHome: StateFlow<Boolean> = _easy
+    fun setEasyHome(v: Boolean) { setFlag("easyHome", v); _easy.value = v }
+
     /** App lock: a hash of the 4-digit PIN kept only on this phone, or null when the lock is off. */
     var pinHash: String?
         get() = sp.getString("s.pin", null)

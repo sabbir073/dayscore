@@ -116,7 +116,7 @@ fun ProfileTab() {
         }
         Gap(Ds.s3)
         Row(horizontalArrangement = Arrangement.spacedBy(Ds.s3)) {
-            StatTile(t("Streak", "ধারাবাহিকতা"), t("${home.data.intOr("streak")} days", "${num(home.data.intOr("streak"))} দিন"), R.drawable.ic_flame, c.accentSoft, Modifier.weight(1f))
+            StatTile(t("Streak", "ধারাবাহিকতা"), t(home.data.intOr("streak").let { if (it == 1) "1 day" else "$it days" }, "${num(home.data.intOr("streak"))} দিন"), R.drawable.ic_flame, c.accentSoft, Modifier.weight(1f))
             StatTile(t("Today", "আজ"), num(home.data.intOr("score")), R.drawable.ic_target, c.brandSoft, Modifier.weight(1f))
             StatTile(t("Done", "হয়েছে"), "${num(home.data.intOr("done"))}/${num(home.data.intOr("total"))}", R.drawable.ic_circle_check, c.mintSoft, Modifier.weight(1f))
         }
@@ -170,9 +170,9 @@ fun ProfileTab() {
     }
     if (askOut) Confirm(
         t("Log out?", "লগ আউট করবেন?"),
-        t("All your data stays safe. You can sign in again with your phone number or email.", "আপনার সব ডেটা নিরাপদ থাকবে। ফোন নম্বর বা ইমেইল দিয়ে আবার ঢুকতে পারবেন।"),
+        t("All your data stays safe. You can sign in again any time.", "আপনার সব ডেটা নিরাপদ থাকবে। যেকোনো সময় আবার সাইন ইন করতে পারবেন।"),
         t("Log out", "লগ আউট"), onNo = { askOut = false },
-    ) { askOut = false; out { g.session.signOut() } }
+    ) { askOut = false; g.prefs.pinHash = null; out { g.session.signOut() } }
 }
 
 private fun kotlinx.serialization.json.JsonElement?.intOr(k: String) = int(k) ?: 0

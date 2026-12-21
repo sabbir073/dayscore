@@ -332,12 +332,12 @@ private fun EasySettings() {
     val areas = rememberGet("/areas")
     val save = rememberAction()
     fun life(vararg p: Pair<String, Any?>) = save { areas.data = g.api.patch("/me/life", body(*p)) }
-    val easy = areas.data.bool("easyMode") == true
+    val easy by g.prefs.easyHome.collectAsState()
     val style = areas.data.str("coachStyle") ?: "GENTLE"
     Hub(t("Easier to use", "সহজে ব্যবহার"), emptyList()) {
         Group {
             ToggleRow(t("Big text", "বড় লেখা"), t("Makes all text in the app larger", "অ্যাপের সব লেখা বড় হবে"), big, { g.prefs.setBigText(it) }, R.drawable.ic_accessibility)
-            ToggleRow(t("Easy mode", "সহজ মোড"), t("Fewer things on screen, one step at a time", "স্ক্রিনে কম জিনিস, এক এক করে"), easy, { life("easyMode" to it) }, R.drawable.ic_layers)
+            ToggleRow(t("Easy mode", "সহজ মোড"), t("Home shows only your score and today's tasks", "হোমে শুধু স্কোর আর আজকের কাজ থাকবে"), easy, { g.prefs.setEasyHome(it) }, R.drawable.ic_layers)
         }
         SectionTitle(t("How should we nudge you?", "কীভাবে মনে করাব?"))
         listOf(

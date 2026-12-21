@@ -34,10 +34,18 @@ fun AppLocale(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalContext provides own, LocalConfiguration provides conf, content = content)
 }
 
+/** Lets go of the text field behind a picker, so the keyboard does not jump back over the Save button. */
+@Composable
+fun LeaveField() {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.clearFocus() }
+}
+
 /** The calendar dialog. [value] and the answer are "2027-01-04". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePick(value: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
+    LeaveField()
     val lang = LocalLang.current
     val st = remember {
         val day = value?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: LocalDate.now()

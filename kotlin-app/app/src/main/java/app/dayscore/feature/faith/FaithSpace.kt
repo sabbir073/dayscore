@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -95,7 +97,11 @@ fun faithPal(code: String?) = when (code?.uppercase()) { "HINDUISM", "SANATAN" -
 
 /** The soft card colour, darkened in the dark theme. */
 @Composable @ReadOnlyComposable
-fun FaithPal.card(): Color = if (Theme.c.page.luminance() < .4f) primary.copy(alpha = .18f) else soft
+fun FaithPal.card(): Color = if (Theme.c.page.luminance() < .4f) primary.copy(alpha = .22f).compositeOver(Theme.c.surface) else soft
+
+/** The faith colour for text and icons: lighter on the dark theme, so it stays readable. */
+@Composable @ReadOnlyComposable
+fun FaithPal.ink(): Color = if (Theme.c.page.luminance() < .4f) lerp(primary, Color.White, .5f) else primary
 
 val PRAYER_KEYS = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
 
@@ -199,10 +205,10 @@ fun FaithSpaceScreen() {
                             }
                             HGap(14.dp)
                             Column(Modifier.weight(1f)) {
-                                Tx(if (islam) t("Next prayer", "পরের নামাজ") else t("Next", "পরের কাজ"), Theme.type.caption, color = pal.primary)
+                                Tx(if (islam) t("Next prayer", "পরের নামাজ") else t("Next", "পরের কাজ"), Theme.type.caption, color = pal.ink())
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Tx(s.name, Theme.type.h2, maxLines = 1); HGap(8.dp)
-                                    s.at?.let { Tx(clock("%02d:%02d".format(it.hour, it.minute), lang), Theme.type.h2, color = pal.primary) }
+                                    s.at?.let { Tx(clock("%02d:%02d".format(it.hour, it.minute), lang), Theme.type.h2, color = pal.ink()) }
                                 }
                                 val left = s.at?.let { Duration.between(now, it) }
                                 Tx(listOfNotNull(left?.takeIf { !it.isNegative }?.let { d -> t("in " + (if (d.toHours() > 0) "${d.toHours()}h " else "") + "${d.toMinutesPart()}m", (if (d.toHours() > 0) "${num(d.toHours())} ঘণ্টা " else "") + "${num(d.toMinutesPart())} মিনিট পর") } ?: t("now", "এখন"),
@@ -226,11 +232,11 @@ fun FaithSpaceScreen() {
                     // Today's message
                     f["daily"]?.let { d ->
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Ds.rLg)).background(pal.card()).clickable { nav.navigate(FaithTool("message")) }.padding(16.dp)) {
-                            Tx(t("Today's message", "আজকের বাণী"), Theme.type.caption, color = pal.primary)
+                            Tx(t("Today's message", "আজকের বাণী"), Theme.type.caption, color = pal.ink())
                             Gap(4.dp)
                             Tx("“" + d["body"].loc(lang).lines().first().trim().trim('“', '”', '"').take(140) + "”", Theme.type.title, maxLines = 3)
                             Gap(4.dp)
-                            Tx("— " + (d.str("reference")?.let { faithRef(it, lang) } ?: d["title"].loc(lang)), Theme.type.caption, color = pal.primary)
+                            Tx("— " + (d.str("reference")?.let { faithRef(it, lang) } ?: d["title"].loc(lang)), Theme.type.caption, color = pal.ink())
                         }
                         Gap(Ds.s3)
                     }
@@ -294,7 +300,7 @@ fun FaithSpaceScreen() {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { (icon, label, key) ->
                                 Row(Modifier.weight(1f).clip(RoundedCornerShape(Ds.rLg)).background(c.surface).clickable { nav.navigate(FaithTool(key)) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(Ds.rSm)).background(pal.card()), contentAlignment = Alignment.Center) { Ic(icon, tint = pal.primary, size = 18.dp) }
+                                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(Ds.rSm)).background(pal.card()), contentAlignment = Alignment.Center) { Ic(icon, tint = pal.ink(), size = 18.dp) }
                                     HGap(10.dp)
                                     Tx(label, Theme.type.small, maxLines = 2)
                                 }
@@ -318,7 +324,7 @@ fun FaithSpaceScreen() {
 private fun MiniStat(icon: Int, label: String, value: String, f: Float?, pal: FaithPal, onClick: () -> Unit) {
     val c = Theme.c
     Column(Modifier.fillMaxWidth().height(85.dp).clip(RoundedCornerShape(Ds.rLg)).background(c.surface).clickable(onClick = onClick).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Ic(icon, tint = pal.primary, size = 16.dp); HGap(6.dp); Tx(label, Theme.type.caption, color = c.text2, maxLines = 1) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Ic(icon, tint = pal.ink(), size = 16.dp); HGap(6.dp); Tx(label, Theme.type.caption, color = c.text2, maxLines = 1) }
         Tx(value, Theme.type.h2, maxLines = 1)
         if (f != null) Progress(f, pal.primary, h = 6.dp)
     }

@@ -111,6 +111,9 @@ private fun AddButton(modifier: Modifier, onClick: () -> Unit) {
 @Composable
 fun BottomBar(current: Tab, onPick: (Tab) -> Unit) {
     val c = Theme.c
+    // Five labels share one line, so they stop growing before they get cut.
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.05f))) {
     Row(
         Modifier.fillMaxWidth().background(c.surface).windowInsetsPadding(WindowInsets.navigationBars).height(64.dp).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
@@ -126,6 +129,7 @@ fun BottomBar(current: Tab, onPick: (Tab) -> Unit) {
                 Tx(tab.label(), Theme.type.caption, color = if (on) c.brand else c.text3, maxLines = 1)
             }
         }
+    }
     }
 }
 

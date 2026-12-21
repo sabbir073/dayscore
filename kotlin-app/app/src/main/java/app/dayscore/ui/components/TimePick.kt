@@ -19,6 +19,7 @@ import app.dayscore.ui.theme.t
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePick(hm: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
+    LeaveField()
     val c = Theme.c
     // Nothing picked yet: start at the coming full hour, the nearest useful time.
     val init = (hm ?: "%02d:00".format((java.time.LocalTime.now().hour + 1) % 24)).split(":")

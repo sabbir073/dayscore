@@ -50,7 +50,7 @@ fun openLink(nav: NavHostController, link: String?, id: String? = null, kind: St
         kind == "TASK" && id != null -> nav.navigate(TaskDetail(id))
         l.startsWith("/task/") -> nav.navigate(TaskDetail(l.removePrefix("/task/").substringBefore('/')))
         l == "/water" -> nav.navigate(Area("Food"))
-        l == "/home" || l == "/" -> nav.popBackStack(Main, inclusive = false)
+        l == "/home" || l == "/" -> { TabRequest.next.value = 0; nav.popBackStack(Main, inclusive = false) }
         l.startsWith("/tasks/manage") || l == "/tasks" -> nav.navigate(ManageTasks)
         l == "/notifications" || l == "/inbox" -> nav.navigate(Notifications)
         l == "/mood" -> nav.navigate(MoodLog)

@@ -167,7 +167,8 @@ fun KidsScreen() {
 @Composable
 fun KidScreen(id: String) {
     val tabs = listOf(t("Vaccines", "টিকা"), t("Growth", "বৃদ্ধি"), t("Milestones", "মাইলফলক"))
-    Hub(t("Child", "সন্তান"), tabs) { tab ->
+    val name = rememberGet("/kids").data?.get("children").objs.firstOrNull { it.str("id") == id }.str("name")
+    Hub(name ?: t("Child", "সন্তান"), tabs) { tab ->
         when (tab) {
             0 -> KidVaccines(id)
             1 -> KidGrowth(id)
@@ -271,7 +272,7 @@ private fun KidMilestones(id: String) {
         Gap(Ds.s3)
         bands.firstOrNull { it.int("band") == cur }?.get("items").objs.forEach { m ->
             val mid = m.str("id") ?: return@forEach
-            ToggleRow(m["text"].loc(lang), m.str("domain")?.lowercase()?.replaceFirstChar { it.uppercase() }, m.bool("done") == true, { on ->
+            ToggleRow(m["text"].loc(lang), when (m.str("domain")) { "SOCIAL" -> t("Social", "মেলামেশা"); "LANGUAGE" -> t("Language", "কথা ও শোনা"); "THINKING" -> t("Thinking", "বোঝা"); "MOVEMENT" -> t("Movement", "নড়াচড়া"); else -> null }, m.bool("done") == true, { on ->
                 act { g.api.post("/kids/$id/milestones/$mid", body("done" to on)); l.reload() }
             })
         }

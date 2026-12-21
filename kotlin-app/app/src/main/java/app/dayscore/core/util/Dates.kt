@@ -54,3 +54,9 @@ fun clock(hm: String?, lang: String): String {
     val part = when (h) { in 4..5 -> "ভোর"; in 6..11 -> "সকাল"; in 12..14 -> "দুপুর"; in 15..17 -> "বিকেল"; in 18..19 -> "সন্ধ্যা"; else -> "রাত" }
     return "$part $time"
 }
+
+/** A shopping unit from the server ("kg", "litre") in the app's language. */
+fun unitName(code: String, lang: String): String = if (lang == "en") code else when (code) {
+    "kg" -> "কেজি"; "g" -> "গ্রাম"; "litre" -> "লিটার"; "piece" -> "পিস"; "dozen" -> "ডজন"; "packet" -> "প্যাকেট"
+    "bottle" -> "বোতল"; "bundle" -> "আঁটি"; "roll" -> "রোল"; "tube" -> "টিউব"; else -> code
+}
