@@ -22,6 +22,14 @@ import java.time.LocalTime
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class)
 class RemindersTest {
+    @Test fun aSnoozedReminderStaysQuietWhenTheTaskIsDone() {
+        fun j(s: String) = kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject
+        val r = j("""{"items":["a"]}""")
+        assertTrue(Reminders.stillOpen(null, r))
+        assertTrue(Reminders.stillOpen(j("""{"date":"x","open":[{"id":"a","status":"PENDING"}]}"""), r))
+        assertEquals(false, Reminders.stillOpen(j("""{"open":[],"done":[{"id":"a","status":"DONE"}]}"""), r))
+    }
+
     @Test fun aPrayerInThePlanRingsOnce() {
         fun a(at: Long, tier: Int?) = kotlinx.serialization.json.buildJsonObject { put("at", kotlinx.serialization.json.JsonPrimitive(at)); tier?.let { put("tier", kotlinx.serialization.json.JsonPrimitive(it)) } }
         val left = Reminders.withoutTwins(listOf(a(1000, null), a(2000, null)), listOf(a(1000, 1), a(2000, 2)))

@@ -198,8 +198,15 @@ object Reminders {
 
     /** "In 10 minutes": the same reminder once more; the deadline does not move. */
     fun snooze(ctx: Context, r: JsonObject) {
-        val next = JsonObject(r + mapOf("at" to JsonPrimitive(System.currentTimeMillis() + 10 * 60_000), "nid" to JsonPrimitive((r.int("nid") ?: 0) + 7)))
+        val next = JsonObject(r + mapOf("at" to JsonPrimitive(System.currentTimeMillis() + 10 * 60_000), "nid" to JsonPrimitive((r.int("nid") ?: 0) + 7), "snoozed" to JsonPrimitive(true)))
         set(ctx, next)
+    }
+
+    /** False once everything the reminder is about was done or skipped. [day] is the answer of /loop/today. */
+    internal fun stillOpen(day: JsonObject?, r: JsonObject): Boolean {
+        val ids = r["items"].arr.mapNotNull { (it as? JsonPrimitive)?.content }
+        val status = day?.values.orEmpty().flatMap { it.objs }.associate { it.str("id") to it.str("status") }
+        return ids.isEmpty() || ids.any { status[it] == null || status[it] == "PENDING" }
     }
 
     fun openIntent(ctx: Context, link: String, code: Int): PendingIntent =
@@ -251,7 +258,17 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         val r = intent.getStringExtra(Reminders.EXTRA)?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() } ?: return
         when (action) {
-            FIRE -> if ((r.dbl("until") ?: Double.MAX_VALUE) > System.currentTimeMillis()) Reminders.show(ctx, r) // too late to be useful: stay quiet
+            // Put off earlier: it may have been done in the app since then.
+            FIRE -> if (r["snoozed"] != null) {
+                val graph = (ctx.applicationContext as DayScoreApp).graph
+                val pending = goAsync()
+                scope.launch {
+                    try {
+                        val day = kotlinx.coroutines.withTimeoutOrNull(5_000) { runCatching { graph.api.get("/loop/today") as? JsonObject }.getOrNull() }
+                        if (Reminders.stillOpen(day, r)) Reminders.show(ctx, r)
+                    } finally { pending.finish() }
+                }
+            } else if ((r.dbl("until") ?: Double.MAX_VALUE) > System.currentTimeMillis()) Reminders.show(ctx, r) // too late to be useful: stay quiet
             SNOOZE -> { NotificationManagerCompat.from(ctx).cancel(r.int("nid") ?: 0); Reminders.snooze(ctx, r) }
             DONE, SKIP -> {
                 val nm = NotificationManagerCompat.from(ctx)
