@@ -205,7 +205,7 @@ fun FaithSpaceScreen() {
                                     s.at?.let { Tx(clock("%02d:%02d".format(it.hour, it.minute), lang), Theme.type.h2, color = pal.primary) }
                                 }
                                 val left = s.at?.let { Duration.between(now, it) }
-                                Tx(listOfNotNull(left?.takeIf { !it.isNegative }?.let { d -> t("in ${d.toHours()}h ${d.toMinutesPart()}m", "${num(d.toHours())} ঘণ্টা ${num(d.toMinutesPart())} মিনিট পর") } ?: t("now", "এখন"),
+                                Tx(listOfNotNull(left?.takeIf { !it.isNegative }?.let { d -> t("in " + (if (d.toHours() > 0) "${d.toHours()}h " else "") + "${d.toMinutesPart()}m", (if (d.toHours() > 0) "${num(d.toHours())} ঘণ্টা " else "") + "${num(d.toMinutesPart())} মিনিট পর") } ?: t("now", "এখন"),
                                     t("$doneCount/$total done", "${num(doneCount)}/${num(total)} আদায়")).joinToString(" · "), Theme.type.caption, color = c.text2)
                                 Gap(6.dp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -228,9 +228,9 @@ fun FaithSpaceScreen() {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Ds.rLg)).background(pal.card()).clickable { nav.navigate(FaithTool("message")) }.padding(16.dp)) {
                             Tx(t("Today's message", "আজকের বাণী"), Theme.type.caption, color = pal.primary)
                             Gap(4.dp)
-                            Tx("“" + d["body"].loc(lang).lines().first().take(140) + "”", Theme.type.title, maxLines = 3)
+                            Tx("“" + d["body"].loc(lang).lines().first().trim().trim('“', '”', '"').take(140) + "”", Theme.type.title, maxLines = 3)
                             Gap(4.dp)
-                            Tx("— " + (d.str("reference") ?: d["title"].loc(lang)), Theme.type.caption, color = pal.primary)
+                            Tx("— " + (d.str("reference")?.let { faithRef(it, lang) } ?: d["title"].loc(lang)), Theme.type.caption, color = pal.primary)
                         }
                         Gap(Ds.s3)
                     }
@@ -261,7 +261,7 @@ fun FaithSpaceScreen() {
                         steps.forEach { s ->
                             val d = done(s.task)
                             Row(Modifier.fillMaxWidth().clickable(enabled = s.task != null) { nav.navigate(TaskDetail(s.task?.str("id") ?: "")) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Tx(s.at?.let { clock("%02d:%02d".format(it.hour, it.minute), lang) } ?: "–", Theme.type.caption, Modifier.width(64.dp), color = if (s == next) pal.primary else c.text2)
+                                Tx(s.at?.let { clock("%02d:%02d".format(it.hour, it.minute), lang) } ?: "–", Theme.type.caption, Modifier.width(84.dp), color = if (s == next) pal.primary else c.text2)
                                 Column(Modifier.weight(1f)) {
                                     Tx(s.name, Theme.type.title, color = if (d) c.text2 else c.text)
                                     if (s.sub.isNotBlank()) Tx(s.sub, Theme.type.caption, color = c.text2)
@@ -308,6 +308,8 @@ fun FaithSpaceScreen() {
                     Gap(Ds.s6)
                 }
             }
+            app.dayscore.ui.components.StatusBarFor(pal.primary)
+            app.dayscore.ui.components.StatusBarStrip(pal.primary)
         }
     }
 }

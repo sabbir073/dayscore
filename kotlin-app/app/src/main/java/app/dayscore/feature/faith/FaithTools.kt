@@ -254,7 +254,7 @@ private fun DuasScreen() {
                     a.str("translit")?.takeIf { it.isNotBlank() }?.let { Gap(6.dp); Tx(it, Theme.type.small, color = pal.primary) }
                     Gap(6.dp)
                     Tx(a.str(lang) ?: a.str("bn") ?: "", Theme.type.body, color = c.text2)
-                    a.str("reference")?.takeIf { it.isNotBlank() }?.let { Gap(6.dp); Tx("— $it", Theme.type.caption, color = c.text3) }
+                    a.str("reference")?.takeIf { it.isNotBlank() }?.let { Gap(6.dp); Tx("— " + faithRef(it, lang), Theme.type.caption, color = c.text3) }
                 }
                 Gap(10.dp)
             }
@@ -265,7 +265,13 @@ private fun DuasScreen() {
 @Composable
 private fun situationName(s: String) = when (s.uppercase()) {
     "MORNING" -> t("Morning", "সকাল"); "EVENING" -> t("Evening", "সন্ধ্যা"); "SLEEP" -> t("Sleep", "ঘুম"); "FOOD", "EATING" -> t("Food", "খাবার")
-    "TRAVEL" -> t("Travel", "ভ্রমণ"); "HOME" -> t("Home", "ঘর"); "SICK", "ILLNESS" -> t("Sickness", "অসুস্থতা"); "WORRY", "ANXIETY" -> t("Worry", "দুশ্চিন্তা")
+    "TRAVEL" -> t("Travel", "ভ্রমণ"); "HOME" -> t("Home", "ঘর"); "SICK", "ILLNESS" -> t("Sickness", "অসুস্থতা"); "WORRY", "ANXIETY", "HARDSHIP" -> t("Hard times", "কঠিন সময়")
+    "WAKE" -> t("Waking up", "ঘুম থেকে উঠে"); "FAMILY" -> t("Family", "পরিবার"); "GENERAL" -> t("Any time", "সবসময়"); "HAJJ" -> t("Hajj", "হজ")
+    "HEALTH" -> t("Health", "স্বাস্থ্য"); "MONEY" -> t("Money", "টাকা"); "PRAYER", "SALAH" -> t("Prayer", "নামাজ"); "RAMADAN" -> t("Ramadan", "রমজান")
+    "STUDY", "KNOWLEDGE" -> t("Learning", "জ্ঞান"); "WEATHER" -> t("Weather", "আবহাওয়া"); "INTENTION" -> t("Intention", "নিয়ত"); "QURAN" -> t("Quran", "কুরআন")
+    "CHARACTER" -> t("Character", "চরিত্র"); "CHARITY" -> t("Charity", "দান"); "CONSISTENCY" -> t("Consistency", "নিয়মিত আমল"); "DHIKR" -> t("Dhikr", "জিকির")
+    "PATIENCE" -> t("Patience", "ধৈর্য"); "EASE" -> t("Ease", "সহজতা"); "TRUST" -> t("Trust", "ভরসা"); "TIME" -> t("Time", "সময়")
+    "PURITY" -> t("Purity", "পবিত্রতা"); "GRATITUDE" -> t("Gratitude", "কৃতজ্ঞতা")
     else -> s.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
@@ -312,7 +318,7 @@ private fun HadithScreen() {
 }
 
 private fun hadithRef(h: JsonElement, lang: String) =
-    listOfNotNull(h["narrator"]?.loc(lang)?.takeIf { it.isNotBlank() }, listOfNotNull(h.str("collection"), h.str("number")).joinToString(" ").takeIf { it.isNotBlank() }, h.str("grade")?.lowercase()?.replaceFirstChar { it.uppercase() }).joinToString(" · ")
+    listOfNotNull(h["narrator"]?.loc(lang)?.takeIf { it.isNotBlank() }, faithRef(listOfNotNull(h.str("collection"), h.str("number")).joinToString(" "), lang).takeIf { it.isNotBlank() }, gradeName(h.str("grade"), lang)).joinToString(" · ")
 
 // ---- Reading, learning, days ahead, today's message -------------------------------------------------------------------------
 
@@ -376,7 +382,7 @@ private fun LearnScreen() {
                 Card(onClick = { open = if (open == id) null else id }) {
                     Tx(a["title"].loc(lang), Theme.type.title)
                     a.int("minutes")?.let { Tx(t("$it min read", "${num(it)} মিনিটে পড়া"), Theme.type.caption, color = c.text2) }
-                    if (open == id) { Gap(8.dp); Tx(a["body"].loc(lang), Theme.type.body); a.str("reference")?.let { Gap(6.dp); Tx("— $it", Theme.type.caption, color = c.text3) } }
+                    if (open == id) { Gap(8.dp); Tx(a["body"].loc(lang), Theme.type.body); a.str("reference")?.let { Gap(6.dp); Tx("— " + faithRef(it, lang), Theme.type.caption, color = c.text3) } }
                 }
                 Gap(10.dp)
             }
@@ -404,10 +410,13 @@ private fun DaysAheadScreen() {
         LoadView(l) { d ->
             val rows = d.objs
             if (rows.isEmpty()) Card { Tx(t("No special days coming up.", "সামনে বিশেষ কোনো দিন নেই।"), Theme.type.small, color = c.text2) }
-            else Card(padding = PaddingValues(vertical = 4.dp)) {
+            // The same note (moon sighting) on several days is said once, above the list.
+            val shared = rows.mapNotNull { it["note"]?.loc(lang)?.takeIf(String::isNotBlank) }.groupingBy { it }.eachCount().filter { it.value > 1 }.keys
+            shared.forEach { Tx(it, Theme.type.small, color = c.text2); Gap(Ds.s2) }
+            if (rows.isNotEmpty()) Card(padding = PaddingValues(vertical = 4.dp)) {
                 rows.forEach { f ->
                     val n = f.int("inDays") ?: 0
-                    ListRow(f["title"].loc(lang), longDate(f.str("date"), lang) + (f["note"]?.loc(lang)?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), R.drawable.ic_calendar, trailing = {
+                    ListRow(f["title"].loc(lang), longDate(f.str("date"), lang) + (f["note"]?.loc(lang)?.takeIf { it.isNotBlank() && it !in shared }?.let { " · $it" } ?: ""), R.drawable.ic_calendar, trailing = {
                         Tx(when { n <= 0 -> t("Today", "আজ"); n == 1 -> t("Tomorrow", "কাল"); else -> t("in $n days", "${num(n)} দিন পর") }, Theme.type.caption,
                             Modifier.clip(CircleShape).background(pal.card()).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.primary)
                     })
@@ -435,7 +444,7 @@ private fun MessageScreen() {
                 Tx(d["title"].loc(lang), Theme.type.caption, color = pal.primary)
                 Gap(8.dp)
                 Tx(d["body"].loc(lang), Theme.type.h2)
-                d.str("reference")?.let { Gap(8.dp); Tx("— $it", Theme.type.small, color = pal.primary) }
+                d.str("reference")?.let { Gap(8.dp); Tx("— " + faithRef(it, lang), Theme.type.small, color = pal.primary) }
             }
             d["thought"]?.loc(lang)?.takeIf { it.isNotBlank() }?.let { SectionTitle(t("A thought for today", "আজকের ভাবনা")); Card { Tx(it, Theme.type.body) } }
             Gap(Ds.s4)
