@@ -140,7 +140,7 @@ fun ReportTab() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Tx(t("Score trend", "স্কোরের ধারা"), Theme.type.title, Modifier.weight(1f))
                 val ch = d.int("change") ?: 0
-                Row(Modifier.clip(CircleShape).background(if (ch >= 0) c.mintSoft else c.dangerSoft).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (d?.get("trend").objs.size >= 2) Row(Modifier.clip(CircleShape).background(if (ch >= 0) c.mintSoft else c.dangerSoft).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Ic(if (ch >= 0) R.drawable.ic_trending_up else R.drawable.ic_trending_down, tint = if (ch >= 0) c.mint else c.danger, size = 14.dp)
                     HGap(4.dp)
                     Tx((if (ch >= 0) "+" else "") + num(ch) + "%", Theme.type.caption, color = if (ch >= 0) c.mint else c.danger)
@@ -190,6 +190,7 @@ private fun Kpi(value: String, label: String, modifier: Modifier) =
 /** The streak: how long, the freeze days left this month, and resting today with a freeze. */
 @Composable
 fun StreakScreen() {
+    val lang = LocalLang.current
     val g = LocalGraph.current
     val c = Theme.c
     val days = rememberGet("/days")
@@ -221,7 +222,7 @@ fun StreakScreen() {
             Gap(Ds.s4)
             if (d.bool("frozenToday") == true) Tx(t("Today is a rest day. Your streak is safe.", "আজ বিশ্রামের দিন। আপনার ধারা নিরাপদ।"), Theme.type.title, color = c.mint)
             else if ((d.int("freezesLeft") ?: 0) > 0) Btn(t("Rest today with a freeze day", "আজ ছুটির দিন নিই"), {
-                act { try { g.api.post("/streak/freeze"); days.reload() } catch (e: ApiError) { msg = e.message } }
+                act { try { g.api.post("/streak/freeze"); days.reload() } catch (e: ApiError) { msg = app.dayscore.core.util.userMessage(e, lang) } }
             }, kind = BtnKind.Secondary, icon = R.drawable.ic_moon, busy = act.busy)
             msg?.let { Gap(8.dp); Tx(it, Theme.type.small, color = c.danger) }
         }

@@ -52,7 +52,8 @@ import app.dayscore.ui.theme.LocalLang
 import app.dayscore.ui.theme.Theme
 import app.dayscore.ui.theme.num
 import app.dayscore.ui.theme.t
-import coil3.compose.AsyncImage
+import app.dayscore.ui.components.DateField
+import app.dayscore.ui.components.Photo
 import java.time.LocalDate
 
 /** Household: today's chores by rota, the month's bazar, and the family money tools. */
@@ -112,7 +113,7 @@ fun TripsScreen() = Hub(t("Trips", "ভ্রমণ"), listOf(t("My trips", "আ
         if (tours.isEmpty()) Card { Tx(t("No trips planned. Start one below.", "কোনো ভ্রমণ ঠিক হয়নি। নিচে শুরু করুন।"), Theme.type.body, color = c.text2) }
         tours.forEach { tr ->
             Card(Modifier.padding(bottom = 10.dp), padding = PaddingValues(0.dp), onClick = { openLink(nav, "/trips/" + tr.str("id")) }) {
-                tr.str("image")?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(120.dp), contentScale = ContentScale.Crop) }
+                tr.str("image")?.let { Photo(it, Modifier.fillMaxWidth().height(120.dp)) }
                 Column(Modifier.padding(Ds.s4)) {
                     Tx(tr.str("title") ?: tr.str("destination") ?: "", Theme.type.title)
                     Tx(longDate(tr.str("startDate"), lang) + " · " + t("in ${tr.int("daysLeft") ?: 0} days", "${num(tr.int("daysLeft") ?: 0)} দিন পর"), Theme.type.caption, color = c.text2)
@@ -130,8 +131,8 @@ fun TripsScreen() = Hub(t("Trips", "ভ্রমণ"), listOf(t("My trips", "আ
         Field(dest, { dest = it }, t("Where to?", "কোথায়?"), placeholder = t("Cox's Bazar", "কক্সবাজার"))
         Gap(Ds.s3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(start, { start = it }, t("Start (YYYY-MM-DD)", "শুরু (YYYY-MM-DD)"), Modifier.weight(1.4f))
-            Field(days, { days = it.filter(Char::isDigit).take(2) }, t("Days", "দিন"), Modifier.weight(1f), type = androidx.compose.ui.text.input.KeyboardType.Number)
+            DateField(start, { start = it }, t("Start", "কবে শুরু"), Modifier.weight(1.4f))
+            Field(days, { days = it.filter(Char::isDigit).take(2) }, t("How many days", "কত দিন"), Modifier.weight(1f), type = androidx.compose.ui.text.input.KeyboardType.Number)
         }
         act.error?.let { Gap(6.dp); Tx(it, Theme.type.small, color = c.danger) }
         Gap(Ds.s3)
@@ -145,7 +146,7 @@ fun TripsScreen() = Hub(t("Trips", "ভ্রমণ"), listOf(t("My trips", "আ
     } else {
         d?.get("places").objs.forEach { p ->
             Card(Modifier.padding(bottom = 10.dp), padding = PaddingValues(0.dp), onClick = { openLink(nav, "/tours/places/" + p.str("slug")) }) {
-                p.str("image")?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(140.dp), contentScale = ContentScale.Crop) }
+                p.str("image")?.let { Photo(it, Modifier.fillMaxWidth().height(140.dp)) }
                 Column(Modifier.padding(Ds.s4)) {
                     Tx(p["name"].loc(lang), Theme.type.title)
                     p["region"].loc(lang).takeIf { it.isNotBlank() }?.let { Tx(it, Theme.type.caption, color = c.text2) }

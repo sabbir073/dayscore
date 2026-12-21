@@ -30,6 +30,7 @@ import app.dayscore.core.net.int
 import app.dayscore.core.net.loc
 import app.dayscore.core.net.obj
 import app.dayscore.core.net.objs
+import app.dayscore.core.net.get
 import app.dayscore.core.net.str
 import app.dayscore.core.util.clock
 import app.dayscore.nav.FaithOptIn
@@ -98,6 +99,8 @@ private fun EditProfile() {
     var name by rememberSaveable { mutableStateOf(me.str("name") ?: "") }
     var nick by rememberSaveable { mutableStateOf(me.str("nickname") ?: "") }
     var phone by rememberSaveable { mutableStateOf(me.str("phone") ?: "") }
+    val was = g.session.current?.get("profile")?.get("settings").str("gender")?.uppercase()
+    var gender by rememberSaveable { mutableStateOf(was) }
     val save = rememberAction()
     Hub(t("Personal details", "ব্যক্তিগত তথ্য"), emptyList()) {
         Gap(Ds.s2)
@@ -108,6 +111,13 @@ private fun EditProfile() {
         Field(nick, { nick = it }, t("What should we call you?", "কী নামে ডাকব?"), placeholder = t("A short name", "ছোট নাম"))
         Gap(Ds.s4)
         Field(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' } }, t("Phone", "ফোন"), type = KeyboardType.Phone)
+        Gap(Ds.s4)
+        Tx(t("I am", "আমি"), Theme.type.caption, color = Theme.c.text2)
+        Gap(6.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
+            app.dayscore.ui.components.Chip(t("Man", "পুরুষ"), gender == "MALE", { gender = "MALE" })
+            app.dayscore.ui.components.Chip(t("Woman", "নারী"), gender == "FEMALE", { gender = "FEMALE" })
+        }
         me.str("email")?.takeUnless { it.endsWith("@phone.dayscore.app") }?.let {
             Gap(Ds.s4)
             Card(color = Theme.c.surface2) {
@@ -118,7 +128,9 @@ private fun EditProfile() {
         save.error?.let { Gap(Ds.s3); Tx(it, Theme.type.small, color = Theme.c.danger) }
         Gap(Ds.s6)
         Btn(t("Save", "সংরক্ষণ"), {
-            save { g.session.patchMe(body("name" to name.trim(), "nickname" to nick.trim().ifBlank { null }, "phone" to phone.trim().ifBlank { null })); nav.popBackStack() }
+            save { g.session.patchMe(body("name" to name.trim(), "nickname" to nick.trim().ifBlank { null }, "phone" to phone.trim().ifBlank { null }))
+                if (gender != null && gender != was) g.session.saveSettings("gender" to kotlinx.serialization.json.JsonPrimitive(gender))
+                nav.popBackStack() }
         }, busy = save.busy, enabled = name.isNotBlank())
     }
 }
@@ -440,7 +452,7 @@ private fun PhoneAlerts() {
         if (!allowed) ListRow(t("Notifications are off on this phone", "এই ফোনে নোটিফিকেশন বন্ধ"), t("Tap to allow them in the phone's settings", "ফোনের সেটিংসে চালু করতে ট্যাপ করুন"), R.drawable.ic_circle_alert, onClick = {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
         })
-        if (!exact && android.os.Build.VERSION.SDK_INT >= 31) ListRow(t("Ring on the exact minute", "ঠিক মিনিটে বাজুক"), t("Medicines and prayers can be a few minutes late until you allow this", "এটি চালু না করলে ওষুধ ও নামাজের রিমাইন্ডার কয়েক মিনিট দেরি হতে পারে"), R.drawable.ic_clock, onClick = {
+        if (!exact && android.os.Build.VERSION.SDK_INT >= 31) ListRow(t("Ring on the exact minute", "ঠিক মিনিটে বাজুক"), t("Reminders can come late until you allow this", "এটি চালু না করলে ওষুধ ও নামাজের রিমাইন্ডার কয়েক মিনিট দেরি হতে পারে"), R.drawable.ic_clock, onClick = {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${ctx.packageName}".toUri()))
         })
     }

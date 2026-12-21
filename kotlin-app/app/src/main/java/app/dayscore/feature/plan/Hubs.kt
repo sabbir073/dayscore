@@ -100,7 +100,7 @@ fun AreaScreen(name: String) = when (runCatching { Areas.valueOf(name) }.getOrNu
 fun money(v: String?, lang: String): String {
     val n = (v ?: "0").toDoubleOrNull() ?: return "৳" + (v ?: "")
     val whole = java.text.DecimalFormat(if (n % 1.0 == 0.0) "#,##0" else "#,##0.00").format(n)
-    return "৳" + digits(whole, lang)
+    return (if (n < 0) "-" else "") + "৳" + digits(whole.removePrefix("-"), lang)
 }
 
 // ---- Lists ------------------------------------------------------------------------------------------------
@@ -185,7 +185,7 @@ private fun MoneyOverview() {
         }
         SectionTitle(t("Recent", "সাম্প্রতিক"))
         val recent = d["recent"].objs
-        if (recent.isEmpty()) Card { Tx(t("No entries this month yet. Use + to add one.", "এ মাসে এখনো কোনো লেনদেন নেই। + দিয়ে যোগ করুন।"), Theme.type.body, color = c.text2) }
+        if (recent.isEmpty()) Card { Tx(t("No entries this month yet. Add the first one below.", "এ মাসে এখনো কোনো লেনদেন নেই। নিচের বোতামে প্রথমটি যোগ করুন।"), Theme.type.body, color = c.text2) }
         else Card(padding = PaddingValues(vertical = 4.dp)) {
             recent.forEach { x ->
                 val inc = x.str("type") == "INCOME"
@@ -194,6 +194,8 @@ private fun MoneyOverview() {
             }
         }
         Gap(Ds.s3)
+        Btn(t("Add an entry", "লেনদেন যোগ করুন"), { nav.navigate(app.dayscore.nav.ResEdit("transactions")) }, icon = R.drawable.ic_plus)
+        Gap(Ds.s2)
         Btn(t("Reports and more tools", "রিপোর্ট ও অন্যান্য"), { openLink(nav, "/finance/reports") }, kind = BtnKind.Ghost)
     }
 }
@@ -221,10 +223,13 @@ fun HealthHub() = Hub(t("Health", "স্বাস্থ্য"), listOf(t("Medi
 @Composable
 private fun CareLinks() {
     val nav = LocalNav.current
+    val male = LocalGraph.current.session.current?.get("profile")?.get("settings").str("gender")?.uppercase() == "MALE"
+    Card {
     ListRow(t("Feeling unwell", "অসুস্থ বোধ করছি"), t("A rest plan, check-ins and when to see a doctor", "বিশ্রামের পরিকল্পনা, খোঁজ নেওয়া আর কখন ডাক্তার দেখাবেন"), R.drawable.ic_thermometer, onClick = { nav.navigate(app.dayscore.nav.Tool("sick")) })
-    ListRow(t("Period cycle", "মাসিক চক্র"), t("Private tracking and a lighter plan on hard days", "গোপন ট্র্যাকিং, কঠিন দিনে হালকা পরিকল্পনা"), R.drawable.ic_droplet, onClick = { nav.navigate(app.dayscore.nav.Tool("cycle")) })
-    ListRow(t("Pregnancy", "গর্ভাবস্থা"), t("Week by week care and check-ups", "সপ্তাহে সপ্তাহে যত্ন ও চেকআপ"), R.drawable.ic_heart, onClick = { nav.navigate(app.dayscore.nav.Tool("pregnancy")) })
+    if (!male) ListRow(t("Period cycle", "মাসিক চক্র"), t("Private tracking and a lighter plan on hard days", "গোপন ট্র্যাকিং, কঠিন দিনে হালকা পরিকল্পনা"), R.drawable.ic_droplet, onClick = { nav.navigate(app.dayscore.nav.Tool("cycle")) })
+    if (!male) ListRow(t("Pregnancy", "গর্ভাবস্থা"), t("Week by week care and check-ups", "সপ্তাহে সপ্তাহে যত্ন ও চেকআপ"), R.drawable.ic_heart, onClick = { nav.navigate(app.dayscore.nav.Tool("pregnancy")) })
     ListRow(t("Children", "সন্তান"), t("Vaccines, growth and milestones", "টিকা, বৃদ্ধি ও মাইলফলক"), R.drawable.ic_users, onClick = { nav.navigate(app.dayscore.nav.Tool("kids")) })
+    }
 }
 
 @Composable
@@ -378,7 +383,7 @@ fun VisitEditScreen(id: String?) {
     Column(Modifier.background(c.page)) {
         app.dayscore.ui.components.AppBar(if (id == null) t("New visit", "নতুন ভিজিট") else t("Visit", "ভিজিট"), onBack = { nav.popBackStack() })
         Column(Modifier.weight(1f).padding(horizontal = Ds.s4).verticalScroll(rememberScrollState())) {
-            Field(date, { date = it }, t("Date (YYYY-MM-DD)", "তারিখ (YYYY-MM-DD)"))
+            app.dayscore.ui.components.DateField(date, { date = it }, t("Date", "তারিখ"))
             Gap(Ds.s4); Field(doctor, { doctor = it }, t("Doctor", "ডাক্তার"))
             Gap(Ds.s4); Field(place, { place = it }, t("Hospital or chamber", "হাসপাতাল বা চেম্বার"))
             Gap(Ds.s4); Field(reason, { reason = it }, t("Why you're going", "কেন যাচ্ছেন"))
@@ -418,7 +423,7 @@ private fun MoodTab() {
         val hist = d["history"].objs
         Card {
             Tx(t("Last 30 days", "গত ৩০ দিন"), Theme.type.title); Gap(Ds.s3)
-            if (hist.isEmpty()) Tx(t("No moods yet.", "এখনো কোনো মন নেই।"), Theme.type.body, color = c.text2)
+            if (hist.isEmpty()) Tx(t("Nothing logged yet. Tell us how you feel today in one tap.", "এখনো মনের কথা লেখা হয়নি। আজ কেমন আছেন, এক চাপে জানান।"), Theme.type.body, color = c.text2)
             else Bars(hist.takeLast(14).map { (it.int("mood") ?: 3) * 20 }, hist.takeLast(14).map { dayLetter(it.str("date") ?: "", lang) })
         }
         Gap(Ds.s3)
@@ -430,8 +435,9 @@ private fun MoodTab() {
                 d["help"].objs.forEach { h -> Gap(Ds.s2); Tx(h["name"].loc(lang) + " · " + (h.str("phone") ?: ""), Theme.type.title) }
             }
         }
-        SectionTitle(t("Notes", "নোট"))
-        hist.reversed().filter { !it.str("note").isNullOrBlank() }.take(10).forEach { m ->
+        val noted = hist.reversed().filter { !it.str("note").isNullOrBlank() }.take(10)
+        if (noted.isNotEmpty()) SectionTitle(t("Notes", "নোট"))
+        noted.forEach { m ->
             Card(Modifier.padding(bottom = 8.dp)) { Tx(longDate(m.str("date"), lang), Theme.type.caption, color = c.text2); Tx(m.str("note") ?: "", Theme.type.body) }
         }
     }
@@ -491,7 +497,8 @@ private fun SleepTab() {
     LoadView(l) { d ->
         Card(color = c.inverse) {
             Tx(t("Average this week", "এই সপ্তাহের গড়"), Theme.type.caption, color = c.onBrand.copy(alpha = .7f))
-            Tx(t("${d.dbl("avgHours") ?: 0.0} hours", "${digits((d.dbl("avgHours") ?: 0.0).toString(), lang)} ঘণ্টা"), Theme.type.display, color = c.onBrand)
+            val avg = d.dbl("avgHours") ?: 0.0
+            Tx(if (avg == 0.0) t("Not logged yet", "এখনো লেখা হয়নি") else t("$avg hours", "${digits(avg.toString(), lang)} ঘণ্টা"), Theme.type.display, color = c.onBrand)
             Gap(Ds.s3)
             val nights = d["nights"].objs
             if (nights.isNotEmpty()) Bars(nights.map { ((it.dbl("hours") ?: 0.0) * 10).toInt() }, nights.map { dayLetter(it.str("date") ?: "", lang) }, color = c.brand, max = 100)
@@ -536,7 +543,7 @@ private fun FoodToday() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Tx(t("Water", "পানি"), Theme.type.caption, color = c.text2)
-                Tx(t("$glasses of $goal glasses", "${num(goal)}-এর ${num(glasses)} গ্লাস"), Theme.type.h2)
+                Tx(t("$glasses of $goal glasses", "${num(goal)} গ্লাসের মধ্যে ${num(glasses)}"), Theme.type.h2)
             }
             Btn("−", { if (glasses > 0) { glasses--; scope.launch { runCatching { g.api.sendOrQueue("PUT", "/water", body("glasses" to glasses)) } } } }, Modifier.size(52.dp), kind = BtnKind.Secondary)
             HGap(8.dp)
@@ -547,7 +554,7 @@ private fun FoodToday() {
     SectionTitle(t("What I ate", "আজ যা খেলাম"))
     var title by rememberSaveable { mutableStateOf("") }
     var grams by rememberSaveable { mutableStateOf("") }
-    var slot by rememberSaveable { mutableStateOf("LUNCH") }
+    var slot by rememberSaveable { mutableStateOf(when (java.time.LocalTime.now().hour) { in 4..10 -> "BREAKFAST"; in 11..15 -> "LUNCH"; in 16..18 -> "SNACK"; else -> "DINNER" }) }
     val act = rememberAction()
     LoadView(food) { d ->
         val target = d.int("target")

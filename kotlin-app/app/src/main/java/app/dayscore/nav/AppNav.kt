@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
@@ -112,29 +114,34 @@ private fun MainNav() {
         NavHost(nav, startDestination = Main, enterTransition = { slideInHorizontally { it / 4 } + fadeIn() }, exitTransition = { fadeOut() },
             popEnterTransition = { fadeIn() }, popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() }) {
             composable<Main> { MainShell() }
-            composable<TaskEdit> { TaskEditScreen(it.toRoute<TaskEdit>().id) }
-            composable<ManageTasks> { ManageTasksScreen() }
-            composable<TaskDetail> { TaskDetailScreen(it.toRoute<TaskDetail>().id) }
-            composable<Notifications> { NotificationsScreen() }
-            composable<Search> { SearchScreen() }
-            composable<MoodLog> { MoodScreen() }
-            composable<FaithSpace> { FaithSpaceScreen() }
-            composable<FaithOptIn> { FaithOptInScreen(onDone = { nav.popBackStack() }) }
-            composable<Area> { AreaScreen(it.toRoute<Area>().name) }
-            composable<ResEdit> { val r = it.toRoute<ResEdit>(); ResEditScreen(r.name, r.id) }
-            composable<MedicineAdd> { MedicineAddScreen() }
-            composable<VisitEdit> { VisitEditScreen(it.toRoute<VisitEdit>().id) }
-            composable<Player> { PlayerScreen(it.toRoute<Player>().slug) }
-            composable<FaithTool> { app.dayscore.feature.faith.FaithToolScreen(it.toRoute<FaithTool>().key) }
-            composable<QuranRead> { val r = it.toRoute<QuranRead>(); app.dayscore.feature.faith.QuranReadScreen(r.n, r.ayah) }
-            composable<StreakInfo> { app.dayscore.feature.report.StreakScreen() }
-            composable<WeeklyReview> { app.dayscore.feature.report.WeeklyReviewScreen() }
-            composable<Goals> { app.dayscore.feature.report.GoalsScreen() }
-            composable<History> { app.dayscore.feature.report.HistoryScreen() }
-            composable<ScoreHelp> { app.dayscore.feature.report.ScoreHelpScreen() }
-            composable<Settings> { app.dayscore.feature.profile.SettingsScreen(it.toRoute<Settings>().key) }
-            composable<Tool> { app.dayscore.feature.tools.ToolScreen(it.toRoute<Tool>().key) }
-            composable<Soon> { SoonScreen(it.toRoute<Soon>().title) }
+            composable<TaskEdit> { Page { TaskEditScreen(it.toRoute<TaskEdit>().id) } }
+            composable<ManageTasks> { Page { ManageTasksScreen() } }
+            composable<TaskDetail> { Page { TaskDetailScreen(it.toRoute<TaskDetail>().id) } }
+            composable<Notifications> { Page { NotificationsScreen() } }
+            composable<Search> { Page { SearchScreen() } }
+            composable<MoodLog> { Page { MoodScreen() } }
+            composable<FaithSpace> { Page { FaithSpaceScreen() } }
+            composable<FaithOptIn> { Page { FaithOptInScreen(onDone = { nav.popBackStack() }) } }
+            composable<Area> { Page { AreaScreen(it.toRoute<Area>().name) } }
+            composable<ResEdit> { Page { val r = it.toRoute<ResEdit>(); ResEditScreen(r.name, r.id) } }
+            composable<MedicineAdd> { Page { MedicineAddScreen() } }
+            composable<VisitEdit> { Page { VisitEditScreen(it.toRoute<VisitEdit>().id) } }
+            composable<Player> { Page { PlayerScreen(it.toRoute<Player>().slug) } }
+            composable<FaithTool> { Page { app.dayscore.feature.faith.FaithToolScreen(it.toRoute<FaithTool>().key) } }
+            composable<QuranRead> { Page { val r = it.toRoute<QuranRead>(); app.dayscore.feature.faith.QuranReadScreen(r.n, r.ayah) } }
+            composable<StreakInfo> { Page { app.dayscore.feature.report.StreakScreen() } }
+            composable<WeeklyReview> { Page { app.dayscore.feature.report.WeeklyReviewScreen() } }
+            composable<Goals> { Page { app.dayscore.feature.report.GoalsScreen() } }
+            composable<History> { Page { app.dayscore.feature.report.HistoryScreen() } }
+            composable<ScoreHelp> { Page { app.dayscore.feature.report.ScoreHelpScreen() } }
+            composable<Settings> { Page { app.dayscore.feature.profile.SettingsScreen(it.toRoute<Settings>().key) } }
+            composable<Tool> { Page { app.dayscore.feature.tools.ToolScreen(it.toRoute<Tool>().key) } }
+            composable<Soon> { Page { SoonScreen(it.toRoute<Soon>().title) } }
         }
     }
 }
+
+/** Every page above the tabs keeps clear of the navigation bar and the keyboard; the top is kept clear by its AppBar. */
+@Composable
+private fun Page(content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize().background(Theme.c.page).navigationBarsPadding().imePadding()) { content() }

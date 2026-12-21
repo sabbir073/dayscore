@@ -114,7 +114,7 @@ private fun TimelineRow(task: JsonObject, lang: String, last: Boolean, onClick: 
     val c = Theme.c
     val done = task.isDone()
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.Top) {
-        Tx(task.str("time")?.let { clock(it, lang) } ?: "–", Theme.type.caption, Modifier.width(64.dp).padding(top = 10.dp), color = c.text2)
+        Tx(task.str("time")?.let { clock(it, lang) } ?: "–", Theme.type.caption, Modifier.width(84.dp).padding(top = 10.dp), color = c.text2)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Gap(12.dp)
             Box(Modifier.size(12.dp).clip(CircleShape).background(if (done) c.brand else c.border))

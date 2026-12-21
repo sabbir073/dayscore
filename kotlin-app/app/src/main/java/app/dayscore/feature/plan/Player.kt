@@ -134,7 +134,7 @@ private fun StepView(s: JsonObject, i: Int, total: Int, lang: String) {
     LaunchedEffect(running, i) { while (running && left > 0) { delay(1000); left-- }; if (left == 0) running = false }
     Progress((i + 1) / total.toFloat())
     Gap(Ds.s2)
-    Tx(t("Step ${i + 1} of $total", "${num(total)}-এর ${num(i + 1)} ধাপ"), Theme.type.caption, color = c.text2)
+    Tx(t("Step ${i + 1} of $total", "${num(total)} ধাপের ${num(i + 1)} নম্বর"), Theme.type.caption, color = c.text2)
     Gap(Ds.s4)
     Tx(item["name"].loc(lang), Theme.type.h1)
     Gap(Ds.s2)

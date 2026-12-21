@@ -37,6 +37,7 @@ import app.dayscore.ui.components.Btn
 import app.dayscore.ui.components.BtnKind
 import app.dayscore.ui.components.Card
 import app.dayscore.ui.components.Chip
+import app.dayscore.ui.components.DateField
 import app.dayscore.ui.components.Field
 import app.dayscore.ui.components.Gap
 import app.dayscore.ui.components.Hub
@@ -144,7 +145,7 @@ fun KidsScreen() {
                 SectionTitle(t("Add a child", "সন্তান যোগ করুন"))
                 Field(name, { name = it }, t("Name", "নাম"))
                 Gap(Ds.s2)
-                Field(birth, { birth = it }, t("Birth date", "জন্মতারিখ"), placeholder = "2024-05-30", type = KeyboardType.Number)
+                DateField(birth, { birth = it }, t("Birth date", "জন্মতারিখ"), year = true)
                 Gap(Ds.s2)
                 Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
                     Chip(t("Girl", "মেয়ে"), sex == "FEMALE", { sex = "FEMALE" })
@@ -301,7 +302,7 @@ fun SickCareScreen() {
                 if (d.bool("recovering") == true) { Notice(t("Welcome back", "ফিরে আসায় স্বাগতম"), t("Your plan returns over two days, a little lighter.", "আপনার পরিকল্পনা দুই দিনে ধীরে ধীরে ফিরবে।")); Gap(Ds.s4) }
                 Tx(t("What do you feel?", "কেমন লাগছে?"), Theme.type.title)
                 Gap(Ds.s1)
-                Tx(t("Your plan rests and your streak is kept safe while you get better.", "সুস্থ হওয়া পর্যন্ত পরিকল্পনা বিশ্রামে থাকবে, স্ট্রিক নিরাপদ থাকবে।"), Theme.type.body, color = c.text2)
+                Tx(t("Your plan rests and your streak is kept safe while you get better.", "সুস্থ হওয়া পর্যন্ত পরিকল্পনা বিশ্রামে থাকবে, ধারা নিরাপদ থাকবে।"), Theme.type.body, color = c.text2)
                 Gap(Ds.s3)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Ds.s2), verticalArrangement = Arrangement.spacedBy(Ds.s2)) {
                     d["guides"].objs.forEach { gd -> val gid = gd.str("id") ?: ""; Chip(gd["title"].loc(lang), feel == gid, { feel = gid }) }
@@ -319,7 +320,7 @@ fun SickCareScreen() {
             val gd = d["guide"]
             Card(Modifier.fillMaxWidth(), color = c.brandSoft) {
                 Tx(gd["title"].loc(lang), Theme.type.title)
-                Tx(if (watching) t("Watching for ${num(d.int("watchLeft") ?: 0)} more days", "আরও ${num(d.int("watchLeft") ?: 0)} দিন খেয়াল রাখছি") else t("Day ${num(ep.int("day") ?: 1)}", "${num(ep.int("day") ?: 1)}তম দিন"), Theme.type.caption, color = c.text2)
+                Tx(if (watching) t("Watching for ${num(d.int("watchLeft") ?: 0)} more days", "আরও ${num(d.int("watchLeft") ?: 0)} দিন খেয়াল রাখছি") else t("Day ${num(ep.int("day") ?: 1)}", "দিন ${num(ep.int("day") ?: 1)}"), Theme.type.caption, color = c.text2)
                 Gap(Ds.s1)
                 Tx(d["paused"].loc(lang), Theme.type.body, color = c.text2)
             }
@@ -390,7 +391,7 @@ fun CycleScreen() {
                 Gap(Ds.s3)
                 Notice(t("Private by design", "সম্পূর্ণ গোপন"), t("What you log is sealed and only you can see it. Turn it off or delete everything at any time.", "যা লিখবেন তা সিল করা থাকে, শুধু আপনি দেখতে পান। যেকোনো সময় বন্ধ বা সব মুছে ফেলতে পারবেন।"))
                 SectionTitle(t("Set up", "সেটআপ"))
-                Field(last, { last = it }, t("First day of the last period", "শেষ মাসিকের প্রথম দিন"), placeholder = today(), type = KeyboardType.Number)
+                DateField(last, { last = it }, t("First day of the last period", "শেষ মাসিকের প্রথম দিন"))
                 Gap(Ds.s2)
                 Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
                     Field(pl, { pl = it }, t("Period days", "মাসিকের দিন"), Modifier.weight(1f), type = KeyboardType.Number)
@@ -428,7 +429,7 @@ private fun CycleToday(ov: kotlinx.serialization.json.JsonElement, reloadAll: ()
             else -> t("Learning your cycle", "আপনার চক্র শিখছি") to t("Log your next period to see predictions.", "পূর্বাভাস দেখতে পরের মাসিক লিখে রাখুন।")
         }
         Card(Modifier.fillMaxWidth(), color = c.accentSoft) {
-            Tx(pn + (d.int("day")?.let { t(" · day ${num(it)}", " · ${num(it)}তম দিন") } ?: ""), Theme.type.title)
+            Tx(pn + (d.int("day")?.let { t(" · day ${num(it)}", " · দিন ${num(it)}") } ?: ""), Theme.type.title)
             Gap(Ds.s1); Tx(pd, Theme.type.body, color = c.text2)
             d["prediction"]?.let { p ->
                 Gap(Ds.s3)
@@ -510,6 +511,7 @@ private fun CycleToday(ov: kotlinx.serialization.json.JsonElement, reloadAll: ()
 /** Week by week: the baby's size, check-ups, kick counter, simple health logs and when to go to hospital. */
 @Composable
 fun PregnancyScreen() {
+    val nav = LocalNav.current
     val g = LocalGraph.current
     val lang = LocalLang.current
     val c = Theme.c
@@ -521,7 +523,7 @@ fun PregnancyScreen() {
     Hub(t("Pregnancy", "গর্ভাবস্থা"), emptyList()) {
         LoadView(l) { d ->
             if (d.bool("active") != true) {
-                if (d.bool("canStart") == false) { StateView(t("Not available", "পাওয়া যাচ্ছে না"), t("Pregnancy care is set up from the health profile.", "স্বাস্থ্য প্রোফাইল থেকে গর্ভাবস্থার যত্ন চালু হয়।")); return@LoadView }
+                if (d.bool("canStart") == false) { StateView(t("For women aged 15 to 50", "১৫ থেকে ৫০ বছরের নারীদের জন্য"), t("If your details are wrong, correct them in your profile.", "আপনার তথ্য ভুল থাকলে প্রোফাইলে ঠিক করে নিন।"), action = t("Open my details", "আমার তথ্য খুলুন"), onAction = { nav.navigate(app.dayscore.nav.Settings("edit")) }); return@LoadView }
                 Tx(t("Week by week care, check-up reminders and a clear plan for the delivery.", "সপ্তাহে সপ্তাহে যত্ন, চেকআপের রিমাইন্ডার আর প্রসবের পরিষ্কার পরিকল্পনা।"), Theme.type.body, color = c.text2)
                 SectionTitle(t("Start", "শুরু করুন"))
                 Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
@@ -529,7 +531,7 @@ fun PregnancyScreen() {
                     Chip(t("Doctor's due date", "ডাক্তারের দেওয়া তারিখ"), useDue, { useDue = true })
                 }
                 Gap(Ds.s2)
-                Field(lmp, { lmp = it }, if (useDue) t("Due date", "প্রসবের তারিখ") else t("First day of last period", "শেষ মাসিকের প্রথম দিন"), placeholder = today(), type = KeyboardType.Number)
+                DateField(lmp, { lmp = it }, if (useDue) t("Due date", "প্রসবের তারিখ") else t("First day of last period", "শেষ মাসিকের প্রথম দিন"))
                 Gap(Ds.s2)
                 Field(kg, { kg = it }, t("Weight now, kg (optional)", "এখনকার ওজন, কেজি (ঐচ্ছিক)"), type = KeyboardType.Decimal)
                 Gap(Ds.s3)

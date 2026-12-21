@@ -102,8 +102,11 @@ private fun TaskQuick(onDone: () -> Unit) {
     val g = LocalGraph.current
     var title by rememberSaveable { mutableStateOf("") }
     var daily by rememberSaveable { mutableStateOf(true) }
+    var time by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val lang = app.dayscore.ui.theme.LocalLang.current
     val act = rememberAction()
-    val save = { if (title.isNotBlank()) act { g.api.post("/tasks", body("title" to title.trim(), "rrule" to if (daily) "FREQ=DAILY" else "FREQ=ONCE")); onDone() } }
+    val save = { if (title.isNotBlank()) act { g.api.post("/tasks", body("title" to title.trim(), "rrule" to if (daily) "FREQ=DAILY" else "FREQ=ONCE", "time" to time)); onDone() } }
     Tx(t("New task", "নতুন কাজ"), Theme.type.h2); Gap(Ds.s4)
     Field(title, { title = it }, t("What will you do?", "কী করবেন?"), ime = ImeAction.Done, onDone = save)
     Gap(Ds.s3)
@@ -111,6 +114,9 @@ private fun TaskQuick(onDone: () -> Unit) {
         app.dayscore.ui.components.Chip(t("Every day", "প্রতিদিন"), daily, { daily = true })
         app.dayscore.ui.components.Chip(t("Only today", "শুধু আজ"), !daily, { daily = false })
     }
+    Gap(Ds.s2)
+    app.dayscore.ui.components.Chip(time?.let { t("Remind me at ", "মনে করাব: ") + app.dayscore.core.util.clock(it, lang) } ?: t("Set a reminder time", "মনে করানোর সময় দিন"), time != null, { picking = true })
+    if (picking) app.dayscore.ui.components.TimePick(time, { time = it }) { picking = false }
     act.error?.let { Gap(8.dp); Tx(it, Theme.type.small, color = Theme.c.danger) }
     Gap(Ds.s4); Btn(t("Add task", "কাজ যোগ করুন"), save, busy = act.busy, enabled = title.isNotBlank())
 }

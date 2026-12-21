@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -61,9 +64,12 @@ fun BrandPage(
     }
 }
 
+/** The companion on the welcome pages. It steps aside while the keyboard is open, so the fields stay in view. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Character(@DrawableRes id: Int = R.drawable.char_general_m_wave, size: Dp = 200.dp, modifier: Modifier = Modifier) =
-    Image(painterResource(id), contentDescription = null, modifier = modifier.size(size))
+fun Character(@DrawableRes id: Int = R.drawable.char_general_m_wave, size: Dp = 200.dp, modifier: Modifier = Modifier) {
+    if (!WindowInsets.isImeVisible) Image(painterResource(id), contentDescription = null, modifier = modifier.size(size))
+}
 
 @Composable
 fun BrandTitle(title: String, body: String?) {

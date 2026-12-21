@@ -128,7 +128,7 @@ fun CompanionTab() {
     }
     LaunchedEffect(Unit) {
         g.api.cached("/companion")?.let { read(it) }
-        try { read(g.api.get("/companion")); error = null } catch (e: CancellationException) { throw e } catch (e: ApiError) { if (!loaded) error = e.message; loaded = true }
+        try { read(g.api.get("/companion")); error = null } catch (e: CancellationException) { throw e } catch (e: ApiError) { if (!loaded) error = app.dayscore.core.util.userMessage(e, lang); loaded = true }
     }
     LaunchedEffect(msgs.size, msgs.lastOrNull()?.content?.length) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size + 1) }
 
@@ -155,7 +155,7 @@ fun CompanionTab() {
             } catch (e: CancellationException) { throw e } catch (e: ApiError) {
                 msgs.remove(reply)
                 if (e.status == 429 || e.body.bool("limitReached") == true) { left = 0; limitHit = true }
-                else error = if (e.offline) tr("No internet. Your message was not sent.", "ইন্টারনেট নেই। বার্তা যায়নি।") else e.message
+                else error = if (e.offline) tr("No internet. Your message was not sent.", "ইন্টারনেট নেই। বার্তা যায়নি।") else app.dayscore.core.util.userMessage(e, lang)
             } finally { sending = false }
         }
     }

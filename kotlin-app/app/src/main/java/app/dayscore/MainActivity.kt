@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalGraph provides graph, LocalDensity provides if (big) Density(density.density, density.fontScale * 1.2f) else density) {
                 DayScoreTheme(theme, lang) {
+                    app.dayscore.ui.components.StatusBarFor(app.dayscore.ui.theme.Theme.c.page)
                     Box(Modifier.fillMaxSize()) {
                         AppNav()
                         val hash = graph.prefs.pinHash

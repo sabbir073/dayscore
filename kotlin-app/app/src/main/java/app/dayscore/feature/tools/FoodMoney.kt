@@ -185,11 +185,11 @@ fun MoneyReportScreen() {
                 SectionTitle(t("Last months", "গত কয়েক মাস"))
                 Card {
                     val max = months.maxOf { maxOf(it.dbl("income") ?: it.str("income")?.toDoubleOrNull() ?: 0.0, it.str("expense")?.toDoubleOrNull() ?: 0.0) }.coerceAtLeast(1.0)
-                    Bars(months.map { ((it.str("expense")?.toDoubleOrNull() ?: 0.0) * 100 / max).toInt() }, months.map { it.str("month")?.takeLast(2) ?: "" }, color = c.accent)
+                    Bars(months.map { ((it.str("expense")?.toDoubleOrNull() ?: 0.0) * 100 / max).toInt() }, months.map { app.dayscore.core.util.monthShort(it.str("month"), lang) }, color = c.accent)
                     Gap(Ds.s2)
                     months.takeLast(3).forEach { m ->
                         Row(Modifier.padding(vertical = 2.dp)) {
-                            Tx(m.str("month") ?: "", Theme.type.small, Modifier.weight(1f), color = c.text2)
+                            Tx(app.dayscore.core.util.monthName(m.str("month"), lang), Theme.type.small, Modifier.weight(1f), color = c.text2)
                             Tx(t("in ", "আয় ") + taka(m.str("income")) + t("  out ", "  খরচ ") + taka(m.str("expense")), Theme.type.small)
                         }
                     }
@@ -203,7 +203,7 @@ fun MoneyReportScreen() {
                         val cat = cats[b.str("categoryId")]
                         Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Tx(cat?.get("name").loc(lang).ifBlank { b.str("categoryId") ?: "" }, Theme.type.body)
+                                Tx(cat?.get("name").loc(lang).ifBlank { t("Other", "অন্যান্য") }, Theme.type.body)
                                 Progress((b.int("percent") ?: 0) / 100f, color = c.accent)
                             }
                             HGap(Ds.s3)

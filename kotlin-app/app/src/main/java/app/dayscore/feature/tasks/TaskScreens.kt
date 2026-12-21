@@ -331,7 +331,7 @@ fun TaskDetailScreen(id: String) {
                 if (status != null) {
                     if (mode == "COUNT" && !doneToday) {
                         Card {
-                            Tx(t("Today: $progress of $target", "আজ: ${num(target)}-এর ${num(progress)}"), Theme.type.title)
+                            Tx(t("Today: $progress of $target", "আজ: ${num(target)}-এর মধ্যে ${num(progress)}"), Theme.type.title)
                             Gap(Ds.s3)
                             app.dayscore.ui.components.Progress(progress / target.toFloat())
                             Gap(Ds.s3)

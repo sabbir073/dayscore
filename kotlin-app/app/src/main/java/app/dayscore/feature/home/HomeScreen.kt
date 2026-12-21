@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +54,9 @@ import app.dayscore.core.net.objs
 import app.dayscore.core.net.str
 import app.dayscore.core.util.clock
 import app.dayscore.core.util.longDate
+import app.dayscore.feature.faith.PRAYER_KEYS
+import app.dayscore.feature.faith.prayerNames
+import app.dayscore.feature.faith.prayerTimesFor
 import app.dayscore.nav.FaithOptIn
 import app.dayscore.nav.FaithSpace
 import app.dayscore.nav.LocalNav
@@ -169,9 +173,12 @@ private fun ScoreCard(d: JsonElement, score: Int, female: Boolean) {
                     Tx(num(score), Theme.type.display.copy(fontSize = Theme.type.display.fontSize * 1.6f, lineHeight = Theme.type.display.lineHeight * 1.5f))
                     Tx("/" + num(100), Theme.type.title, Modifier.padding(bottom = 14.dp), color = c.text2)
                 }
-                d["companion"]["body"].loc(lang).takeIf { it.isNotBlank() }?.let { Tx(it, Theme.type.small, color = c.text2, maxLines = 3) }
+                // Nothing done yet: invite one small step instead of praise for the day.
+                val body = if (score == 0) t("Start with one small task. Every tick adds to your score.", "একটি ছোট কাজ দিয়ে শুরু করুন। প্রতিটি টিকে স্কোর বাড়বে।") else d["companion"]["body"].loc(lang)
+                body.takeIf { it.isNotBlank() }?.let { Tx(it, Theme.type.small, color = c.text2, maxLines = 3) }
             }
-            Image(painterResource(if (female) R.drawable.char_general_f_joy else R.drawable.char_general_m_joy), null, Modifier.size(110.dp, 150.dp))
+            val pic = when { score == 0 -> if (female) R.drawable.char_general_f_wave else R.drawable.char_general_m_wave; score < 50 -> if (female) R.drawable.char_general_f_calm else R.drawable.char_general_m_calm; else -> if (female) R.drawable.char_general_f_joy else R.drawable.char_general_m_joy }
+            Image(painterResource(pic), null, Modifier.size(110.dp, 150.dp))
         }
         Gap(Ds.s3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,7 +215,7 @@ private fun NowCard(d: JsonElement, tasks: List<JsonObject>, done: (JsonObject) 
         }
         Gap(Ds.s3)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Btn(t("Done", "করে ফেলেছি"), { tick(next, true) }, Modifier.weight(1f), icon = R.drawable.ic_check)
+            Btn(t("Done", "করেছি"), { tick(next, true) }, Modifier.weight(1f), icon = R.drawable.ic_check)
             Btn(t("Later", "পরে করব"), { skipped = skipped + (next.str("id") ?: "") }, Modifier.weight(1f), kind = BtnKind.OnBrand)
         }
     }
@@ -298,6 +305,9 @@ fun TaskRow(task: JsonObject, done: Boolean, onTick: (Boolean) -> Unit, onOpen: 
 private fun FaithCard(tasks: List<JsonObject>, done: (JsonObject) -> Boolean, tick: (JsonObject, Boolean) -> Unit, open: () -> Unit) {
     val c = Theme.c
     val lang = LocalLang.current
+    // Prayers show their short name and today's time; other routines show their own time.
+    val times = prayerTimesFor(rememberGet("/faith/today").data, LocalGraph.current.session.current?.get("profile")?.get("settings"))
+    val names = prayerNames()
     Card(onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(Ds.rSm)).background(c.brand), contentAlignment = Alignment.Center) { Ic(R.drawable.ic_moon, tint = c.onBrand, size = 20.dp) }
@@ -313,13 +323,15 @@ private fun FaithCard(tasks: List<JsonObject>, done: (JsonObject) -> Boolean, ti
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 tasks.forEach { task ->
                     val on = done(task)
+                    val p = PRAYER_KEYS.indexOfFirst { task["title"].str("en")?.lowercase()?.startsWith(it.lowercase()) == true }
+                    val at = if (p >= 0) times?.getOrNull(p)?.let { "%02d:%02d".format(it.hour, it.minute) } else task.str("time")
                     Column(
-                        Modifier.width(64.dp).clip(RoundedCornerShape(Ds.rMd)).background(if (on) c.brandSoft else c.surface2)
-                            .clickable(role = Role.Checkbox) { tick(task, !on) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                        Modifier.widthIn(min = 72.dp, max = 132.dp).clip(RoundedCornerShape(Ds.rMd)).background(if (on) c.brandSoft else c.surface2)
+                            .clickable(role = Role.Checkbox) { tick(task, !on) }.padding(vertical = 8.dp, horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Tx(task.get("title").loc(lang), Theme.type.caption, color = if (on) c.brand else c.text, maxLines = 1)
-                        if (on) Ic(R.drawable.ic_check, tint = c.brand, size = 16.dp) else Tx("–", Theme.type.caption, color = c.text3)
+                        Tx(if (p >= 0) names[p] else task.get("title").loc(lang), Theme.type.caption, color = if (on) c.brand else c.text, maxLines = 1)
+                        if (on) Ic(R.drawable.ic_check, tint = c.brand, size = 16.dp) else Tx(clock(at, lang).ifBlank { "–" }, Theme.type.caption, color = c.text2)
                     }
                 }
             }

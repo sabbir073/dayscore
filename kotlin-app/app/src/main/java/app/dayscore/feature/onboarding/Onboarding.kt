@@ -226,7 +226,7 @@ private fun Starter(religion: String?, job: String?, picked: Set<String>?, onCha
     val l = rememberGet("/onboarding/starter?" + listOfNotNull(religion?.let { "religion=$it" }, job?.let { "profession=$it" }).joinToString("&"))
     Tx(t("Pick a few to start", "শুরুতে কয়েকটি বেছে নিন"), Theme.type.h1)
     Gap(Ds.s2)
-    Tx(t("Start small. You can add more any time with +.", "অল্প দিয়ে শুরু করুন। পরে + চেপে আরও যোগ করতে পারবেন।"), Theme.type.body, color = c.text2)
+    Tx(t("We picked a few that suit you. Untick what you don't want; add more any time with +.", "আপনার জন্য কয়েকটি বেছে রেখেছি। যেটি চান না, টিক তুলে দিন। পরে + চেপে আরও যোগ করা যাবে।"), Theme.type.body, color = c.text2)
     Gap(Ds.s4)
     LoadView(l) { d ->
         // Without faith, no faith templates are offered at all.

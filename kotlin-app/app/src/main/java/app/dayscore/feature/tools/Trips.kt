@@ -56,7 +56,7 @@ import app.dayscore.ui.theme.LocalLang
 import app.dayscore.ui.theme.Theme
 import app.dayscore.ui.theme.num
 import app.dayscore.ui.theme.t
-import coil3.compose.AsyncImage
+import app.dayscore.ui.components.Photo
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -75,7 +75,7 @@ fun TripScreen(id: String) {
             val d = raw.obj
             when (tab) {
                 0 -> {
-                    d.str("image")?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(Ds.rLg)), contentScale = ContentScale.Crop); Gap(Ds.s3) }
+                    d.str("image")?.let { Photo(it, Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(Ds.rLg))); Gap(Ds.s3) }
                     Tx(d.str("destination") ?: "", Theme.type.h2)
                     Tx(longDate(d.str("startDate"), lang) + " – " + longDate(d.str("endDate"), lang), Theme.type.small, color = c.text2)
                     Gap(Ds.s3)
@@ -216,7 +216,7 @@ fun PlaceScreen(slug: String) {
     Hub(t("Place", "জায়গা"), emptyList()) {
         LoadView(l) { raw ->
             val p = raw.obj
-            p.str("image")?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(Ds.rLg)), contentScale = ContentScale.Crop); Gap(Ds.s3) }
+            p.str("image")?.let { Photo(it, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(Ds.rLg))); Gap(Ds.s3) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Tx(p["name"].loc(lang), Theme.type.h1)

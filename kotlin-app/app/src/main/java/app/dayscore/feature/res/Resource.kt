@@ -18,11 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -74,9 +70,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** A field of a simple list item, and how to enter it. */
 sealed class F(val key: String, val en: String, val bn: String) {
@@ -114,7 +108,9 @@ fun ResList(res: Res, query: String = "", empty: String? = null, filter: (JsonOb
     val scope = rememberCoroutineScope()
     val flips = remember { mutableStateMapOf<String, Boolean>() }
     Column {
-        val rows = l.data.objs.filter(filter)
+        val all = l.data.objs.filter(filter)
+        // Yearly days go by their next time, so the nearest one is on top.
+        val rows = if (res.name == "dates") all.sortedBy { app.dayscore.core.util.nextYearly(it.str("date") ?: "") } else all
         if (l.data != null && rows.isEmpty()) {
             Card { Tx(empty ?: t("Nothing here yet. Add the first one.", "এখনো কিছু নেই। প্রথমটি যোগ করুন।"), Theme.type.body, color = c.text2) }
         } else if (rows.isNotEmpty()) Card(padding = PaddingValues(vertical = 4.dp)) {
@@ -141,7 +137,7 @@ fun ResList(res: Res, query: String = "", empty: String? = null, filter: (JsonOb
             }
         }
         Gap(Ds.s3)
-        Btn(t("Add", "যোগ করুন") + " " + t(res.en, res.bn).lowercase(), { nav.navigate(ResEdit(res.name)) }, kind = BtnKind.Secondary, icon = R.drawable.ic_plus)
+        Btn(t("Add ${res.en.lowercase()}", "${res.bn} যোগ করুন"), { nav.navigate(ResEdit(res.name)) }, kind = BtnKind.Secondary, icon = R.drawable.ic_plus)
     }
 }
 
@@ -213,13 +209,7 @@ fun ResEditScreen(name: String, id: String?) {
     picker?.let { key ->
         val f = res.fields.first { it.key == key }
         if (f is F.Time) TimePick(vals[key]?.ifBlank { null }, { vals[key] = it }) { picker = null }
-        else {
-            val init = vals[key]?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: LocalDate.now()
-            val st = rememberDatePickerState(init.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
-            DatePickerDialog(onDismissRequest = { picker = null }, confirmButton = {
-                TextButton({ st.selectedDateMillis?.let { vals[key] = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }; picker = null }) { Tx(t("OK", "ঠিক আছে"), Theme.type.button, color = c.brand) }
-            }, dismissButton = { TextButton({ picker = null }) { Tx(t("Cancel", "বাদ"), Theme.type.button, color = c.text2) } }) { DatePicker(st) }
-        }
+        else app.dayscore.ui.components.DatePick(vals[key], { vals[key] = it }) { picker = null }
     }
 }
 
@@ -265,7 +255,7 @@ val RES: Map<String, Res> = listOf(
     Res("dates", "Important date", "গুরুত্বপূর্ণ দিন", R.drawable.ic_calendar,
         listOf(F.Text("title", "What", "কী"), F.Date("date", "Date", "তারিখ"), F.Pick("kind", "Kind", "ধরন", listOf(Triple("BIRTHDAY", "Birthday", "জন্মদিন"), Triple("ANNIVERSARY", "Anniversary", "বার্ষিকী"), Triple("OTHER", "Other", "অন্য"))),
             F.Bool("repeatYearly", "Every year", "প্রতি বছর")),
-        listOf("title", "date"), { r, l -> r["title"].loc(l) }, { r, l -> r.s("date")?.let { longDate(it, l) } }, defaults = mapOf("kind" to JsonPrimitive("BIRTHDAY"), "repeatYearly" to JsonPrimitive(true))),
+        listOf("title", "date"), { r, l -> r["title"].loc(l) }, { r, l -> r.s("date")?.let { longDate(if (r.s("repeatYearly") == "true") app.dayscore.core.util.nextYearly(it) else it, l) } }, defaults = mapOf("kind" to JsonPrimitive("BIRTHDAY"), "repeatYearly" to JsonPrimitive(true))),
     Res("vitals", "Reading", "রিডিং", R.drawable.ic_heart,
         listOf(F.Pick("kind", "What", "কী", listOf(Triple("BP", "Blood pressure", "রক্তচাপ"), Triple("SUGAR", "Blood sugar", "সুগার"), Triple("WEIGHT", "Weight", "ওজন"), Triple("PULSE", "Pulse", "পালস"))),
             F.Num("value", "Value", "মান"), F.Num("value2", "Second value (BP lower)", "দ্বিতীয় মান (রক্তচাপ নিচের)"), F.Date("date", "Date", "তারিখ")),

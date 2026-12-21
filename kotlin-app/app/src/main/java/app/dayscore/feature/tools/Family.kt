@@ -85,18 +85,25 @@ fun FamilyScreen() {
             val me = d["me"].obj; val can = me["can"]
             Card(color = c.brandSoft) {
                 Tx((fam.str("emoji")?.let { "$it " } ?: "") + (fam.str("name") ?: ""), Theme.type.h2)
-                fam.str("code")?.let { Tx(t("Invite code: $it", "আমন্ত্রণ কোড: $it"), Theme.type.small, color = c.text2) }
+                fam.str("code")?.let { code ->
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val msg = t("Join our family on DayScore with this code: $code", "DayScore-এ আমাদের পরিবারে যোগ দিন। কোড: $code")
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Tx(t("Invite code: $code", "আমন্ত্রণ কোড: $code"), Theme.type.small, Modifier.weight(1f), color = c.text2)
+                        TextButton({ ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, msg), null)) }) { Tx(t("Share", "শেয়ার করুন"), Theme.type.button, color = c.brand) }
+                    }
+                }
                 d["coach"].loc(lang).takeIf { it.isNotBlank() }?.let { Gap(Ds.s2); Tx(it, Theme.type.body) }
             }
             SectionTitle(t("People", "সদস্য"))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                d["members"].objs.forEach { m -> Chip((m.str("name") ?: "") + (m.str("relation")?.let { " · $it" } ?: ""), m.bool("isMe") == true, {}) }
+                d["members"].objs.forEach { m -> Chip((m.str("name") ?: "") + (m.str("relation")?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), m.bool("isMe") == true, {}) }
             }
             val wallets = d["wallets"].objs
             if (wallets.isNotEmpty()) {
                 SectionTitle(t("Wallets", "ওয়ালেট"), t("Money", "টাকা")) { nav.navigate(Tool("family-money")) }
                 Card(padding = PaddingValues(vertical = 4.dp)) {
-                    wallets.forEach { w -> ListRow(w.str("name") ?: "", null, R.drawable.ic_wallet, onClick = { nav.navigate(Tool("family-money")) }, trailing = { Tx(tk(w.dbl("balance")), Theme.type.title) }) }
+                    wallets.forEach { w -> ListRow(walletName(w.str("name")), null, R.drawable.ic_wallet, onClick = { nav.navigate(Tool("family-money")) }, trailing = { Tx(tk(w.dbl("balance")), Theme.type.title) }) }
                 }
             }
             val bills = d["bills"].objs
@@ -177,6 +184,10 @@ private fun FamilyRequests(approve: Boolean, canAsk: Boolean, wallet: String?) {
     }
 }
 
+/** The server names the first wallet itself, in English. */
+@Composable
+private fun walletName(n: String?) = if (n == null || n == "Family cash box") t("Family cash box", "পরিবারের টাকা") else n
+
 /** Shared family money: this month's entries by wallet, and a quick add. */
 @Composable
 fun FamilyMoneyScreen() {
@@ -198,7 +209,7 @@ fun FamilyMoneyScreen() {
             val cats = hub.data.obj["categories"].objs
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ws.forEach { w -> Card(Modifier.padding(end = 0.dp), color = if ((wallet ?: ws.firstOrNull()?.str("id")) == w.str("id")) c.brandSoft else c.surface, onClick = { wallet = w.str("id") }) {
-                    Tx(w.str("name") ?: "", Theme.type.caption, color = c.text2); Tx(tk(w.dbl("balance")), Theme.type.title)
+                    Tx(walletName(w.str("name")), Theme.type.caption, color = c.text2); Tx(tk(w.dbl("balance")), Theme.type.title)
                 } }
             }
             SectionTitle(t("Add", "যোগ করুন"))

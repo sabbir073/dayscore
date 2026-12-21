@@ -128,7 +128,7 @@ fun SearchScreen() {
     LaunchedEffect(q) {
         if (q.trim().length < 2) { res = null; return@LaunchedEffect }
         delay(300)
-        try { res = g.api.get("/search?q=" + URLEncoder.encode(q.trim(), "UTF-8")); err = null } catch (e: ApiError) { err = e.message }
+        try { res = g.api.get("/search?q=" + URLEncoder.encode(q.trim(), "UTF-8")); err = null } catch (e: ApiError) { err = app.dayscore.core.util.userMessage(e, lang) }
     }
     Column(Modifier.fillMaxSize().background(c.page)) {
         AppBar(t("Search", "খুঁজুন"), onBack = { nav.popBackStack() })
@@ -166,7 +166,7 @@ fun SoonScreen(title: String) {
     Column(Modifier.fillMaxSize().background(Theme.c.page)) {
         AppBar(title, onBack = { nav.popBackStack() })
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            StateView(title, t("This page is coming in the next build of the new app.", "নতুন অ্যাপের পরের বিল্ডে এই পাতাটি আসছে।"), R.drawable.ic_sparkles)
+            StateView(title, t("This link cannot be opened here. You will find everything under Home and Plan.", "এই লিংকটি এখানে খোলা যাচ্ছে না। সবকিছু হোম আর প্ল্যানে পাবেন।"), R.drawable.ic_sparkles)
         }
     }
 }
