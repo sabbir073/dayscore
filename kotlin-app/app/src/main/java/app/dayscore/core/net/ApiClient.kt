@@ -25,6 +25,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 
+/** Reads change nothing; signing in, chatting and telling the server about our own alarms move no reminder either. */
+internal fun movesReminders(method: String, path: String) =
+    method != "GET" && listOf("/auth", "/loop/synced", "/companion", "/devices", "/notifications").none { path.startsWith(it) }
+
 /**
  * Talks to the DayScore backend: the same endpoints and JSON the Flutter app uses.
  * Keeps the sign-in fresh (one refresh at a time), remembers the last answer of every read for offline use,
@@ -49,6 +53,9 @@ class ApiClient(
     var onSignedOut: (() -> Unit)? = null
     /** Called when the server says a feature was switched off, so the app reloads its feature map. */
     var onFeatureOff: (() -> Unit)? = null
+
+    /** Called after a save that can move a reminder (a task, a medicine, a setting), so the phone sets its alarms again. */
+    var onChanged: (() -> Unit)? = null
 
     private val refreshLock = Mutex()
     private var refreshing: CompletableDeferred<Boolean>? = null
@@ -166,6 +173,7 @@ class ApiClient(
         try {
             val data = unwrap(call(method, path, body, auth))
             online()
+            if (movesReminders(method, path)) onChanged?.invoke()
             return data
         } catch (e: IOException) {
             _offline.value = true

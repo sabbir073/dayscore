@@ -37,6 +37,15 @@ class ApiClientTest {
 
     @After fun tearDown() { runCatching { server.close() } }
 
+    @Test fun `a saved task asks for new alarms, a read or our own sync note does not`() = runBlocking {
+        var n = 0
+        api.onChanged = { n++ }
+        repeat(3) { server.enqueue(ok("{}")) }
+        api.get("/today"); assertEquals(0, n)
+        api.post("/loop/synced"); assertEquals(0, n)
+        api.post("/tasks"); assertEquals(1, n)
+    }
+
     @Test fun `get returns body and caches it`() = runBlocking {
         server.enqueue(ok("""{"name":"Mahi"}"""))
         val r = api.get("/me")

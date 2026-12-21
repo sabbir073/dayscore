@@ -4,6 +4,7 @@ import app.dayscore.core.net.ApiClient
 import app.dayscore.core.net.ApiError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -133,8 +134,15 @@ class Session(private val api: ApiClient, val features: Features, private val lo
     /** Saves profile fields; the server answers with the whole profile. */
     suspend fun patchMe(b: JsonObject) { update(api.patch("/me", b).jsonObject) }
 
-    /** The server replaces the whole settings object, so this merges the new keys into the saved ones first. */
-    suspend fun saveSettings(vararg pairs: Pair<String, JsonElement>) {
+    /**
+     * One settings change at a time. The reminder calls also write settings on the server (they save an older copy back),
+     * so they take this lock too; without it a choice made meanwhile, such as "do not follow my faith", was lost.
+     */
+    val settingsLock = kotlinx.coroutines.sync.Mutex()
+
+    /** The server replaces the whole settings object, so this merges the new keys into the freshest saved ones first. */
+    suspend fun saveSettings(vararg pairs: Pair<String, JsonElement>): Unit = settingsLock.withLock {
+        runCatching { refreshMe() }
         val old = ((me?.get("profile") as? JsonObject)?.get("settings") as? JsonObject) ?: JsonObject(emptyMap())
         patchMe(JsonObject(mapOf("profile" to JsonObject(mapOf("settings" to JsonObject(old + pairs))))))
     }

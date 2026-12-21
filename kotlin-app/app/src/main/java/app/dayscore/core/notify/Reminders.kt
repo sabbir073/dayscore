@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -80,7 +81,7 @@ object Reminders {
         val last = sp(ctx).getLong(K_SYNCED, 0)
         if (!force && System.currentTimeMillis() - last < 10 * 60_000) return
         val list = mutableListOf<JsonObject>()
-        val loop = runCatching { graph.api.get("/loop/reminders") }.getOrNull() ?: return // offline: keep what is set
+        val loop = runCatching { graph.session.settingsLock.withLock { graph.api.get("/loop/reminders") } }.getOrNull() ?: return // offline: keep what is set
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val raw = loop["reminders"].objs
@@ -103,17 +104,23 @@ object Reminders {
             list += buildJsonObject {
                 put("nid", x.int("nid") ?: 0); put("at", whenMs); put("title", x.str("title") ?: ""); put("body", x.str("body") ?: "")
                 put("channel", if (quiet) "loop_quiet" else if (tier <= 1) "loop_care" else if (tier == 2) "loop_plan" else "loop_nudge")
-                put("exact", tier <= 1); put("tier", tier); put("date", x.str("date") ?: ""); put("link", x.str("link") ?: "/home")
+                put("exact", tier <= 2); put("tier", tier); put("date", x.str("date") ?: ""); put("link", x.str("link") ?: "/home")
                 put("actions", live && items.isNotEmpty())
                 at(x, "deadline")?.takeIf { live && it > whenMs }?.let { put("until", it) }
                 put("items", JsonArray(items.map { JsonPrimitive(it) }))
                 put("sibs", JsonArray(items.flatMap { sibs["${x.str("date")}|$it"].orEmpty() }.distinct().map { JsonPrimitive(it) }))
             }
         }
-        list += prayerAlarms(graph)
+        list += withoutTwins(prayerAlarms(graph), list)
         replace(ctx, list)
         sp(ctx).edit().putLong(K_SYNCED, System.currentTimeMillis()).apply()
-        runCatching { graph.api.post("/loop/synced", body("at" to java.time.Instant.now().toString())) }
+        runCatching { graph.session.settingsLock.withLock { graph.api.post("/loop/synced", body("at" to java.time.Instant.now().toString())) } }
+    }
+
+    /** A prayer that is also a task in the plan already rings at that minute, with its buttons: one ring is enough. */
+    internal fun withoutTwins(prayers: List<JsonObject>, plan: List<JsonObject>): List<JsonObject> {
+        val taken = plan.filter { it.int("tier") == 1 }.mapNotNull { it.dbl("at") }.toSet()
+        return prayers.filter { it.dbl("at") !in taken }
     }
 
     /** Five prayers for today and tomorrow, for people who follow the faith and have a location saved. */
@@ -182,7 +189,10 @@ object Reminders {
         val at = r.dbl("at")?.toLong() ?: return
         val pi = firePi(ctx, r)
         val am = alarms(ctx)
-        if (r["exact"]?.let { (it as? JsonPrimitive)?.content == "true" } == true && canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        if (r["exact"]?.let { (it as? JsonPrimitive)?.content == "true" } == true && canExact(ctx)) {
+            // Realme, Oppo and others stretch a plain "exact" alarm by up to an hour. Only an alarm-clock alarm rings on the minute there.
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, openIntent(ctx, r.str("link") ?: "/home", r.int("nid") ?: 0)), pi)
+        }
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
@@ -241,7 +251,7 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         val r = intent.getStringExtra(Reminders.EXTRA)?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() } ?: return
         when (action) {
-            FIRE -> Reminders.show(ctx, r)
+            FIRE -> if ((r.dbl("until") ?: Double.MAX_VALUE) > System.currentTimeMillis()) Reminders.show(ctx, r) // too late to be useful: stay quiet
             SNOOZE -> { NotificationManagerCompat.from(ctx).cancel(r.int("nid") ?: 0); Reminders.snooze(ctx, r) }
             DONE, SKIP -> {
                 val nm = NotificationManagerCompat.from(ctx)
