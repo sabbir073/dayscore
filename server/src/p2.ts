@@ -31,13 +31,14 @@ export class P2 {
   async person(uid: string): Promise<Person> {
     const [{ hp, set }, prof] = await Promise.all([this.conditions(uid), this.db.profile.findUnique({ where: { userId: uid }, select: { religionCode: true, settings: true } })]);
     const dob = (prof?.settings as Record<string, unknown> | null)?.dob;
+    const sex = hp?.sex ?? (prof?.settings as Record<string, unknown> | null)?.gender;
     const age = (typeof dob === 'string' ? ageOf(dob) : null) ?? ageFromBand(hp?.ageBand);
     const bmi = hp?.weightKg && hp?.heightCm ? hp.weightKg / (hp.heightCm / 100) ** 2 : null;
     if (bmi != null && bmi >= 27.5) set.add('OBESITY');
     if (bmi != null && bmi < 18.5) set.add('UNDERWEIGHT');
     const preg = hp?.pregnancy ?? null;
     return {
-      sex: hp?.sex === 'FEMALE' || hp?.sex === 'MALE' ? hp.sex : null, age, heightCm: hp?.heightCm ?? null, weightKg: hp?.weightKg ?? null,
+      sex: sex === 'FEMALE' || sex === 'MALE' ? sex : null, age, heightCm: hp?.heightCm ?? null, weightKg: hp?.weightKg ?? null,
       activity: hp?.activity ?? 'LIGHT', goal: hp?.goal ?? 'WELLNESS', conditions: set, pregnant: !!preg && !['NO', 'NONE', 'TRYING', 'BREASTFEEDING', 'RECENT', 'POSTPARTUM'].includes(preg),
       breastfeeding: ['BREASTFEEDING', 'RECENT', 'POSTPARTUM'].includes(preg ?? ''), allergies: hp?.allergies ?? [], religion: prof?.religionCode ?? null, edFlag: !!hp?.edFlag, doctorAllows: hp?.doctorAllows ?? [],
     };

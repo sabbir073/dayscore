@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.dayscore.LocalGraph
 import app.dayscore.R
@@ -30,6 +32,7 @@ import app.dayscore.core.net.obj
 import app.dayscore.core.net.objs
 import app.dayscore.core.net.str
 import app.dayscore.core.util.clock
+import app.dayscore.core.util.digits
 import app.dayscore.core.util.longDate
 import app.dayscore.nav.LocalNav
 import app.dayscore.nav.Tool
@@ -378,8 +381,10 @@ fun CycleScreen() {
     val act = rememberAction()
     var consent by rememberSaveable { mutableStateOf(false) }
     var last by rememberSaveable { mutableStateOf("") }
-    var pl by rememberSaveable { mutableStateOf("5") }
-    var cl by rememberSaveable { mutableStateOf("28") }
+    val five = num(5)
+    val month = num(28)
+    var pl by rememberSaveable { mutableStateOf(five) }
+    var cl by rememberSaveable { mutableStateOf(month) }
     var irregular by rememberSaveable { mutableStateOf(false) }
     Hub(t("Period cycle", "মাসিক চক্র"), emptyList()) {
         LoadView(o) { ov ->
@@ -442,7 +447,13 @@ private fun CycleToday(ov: kotlinx.serialization.json.JsonElement, reloadAll: ()
         d["coach"]?.let { Gap(Ds.s3); Tx(it.loc(lang), Theme.type.body, color = c.text2) }
         d["alerts"].objs.forEach { a -> Gap(Ds.s3); Notice(a["name"].loc(lang), a["help"].loc(lang), danger = true) }
         val tips = d["tips"].objs
-        if (tips.isNotEmpty()) { SectionTitle(t("For today", "আজকের জন্য")); tips.forEach { tp -> Tx("•  " + tp["text"].loc(lang), Theme.type.body, color = c.text2); Gap(Ds.s1) } }
+        if (tips.isNotEmpty()) {
+            // Three are enough at a glance: logging today must not be pushed off the screen.
+            var allTips by rememberSaveable { mutableStateOf(false) }
+            SectionTitle(t("For today", "আজকের জন্য"))
+            (if (allTips) tips else tips.take(3)).forEach { tp -> Tx("•  " + tp["text"].loc(lang), Theme.type.body, color = c.text2); Gap(Ds.s1) }
+            if (!allTips && tips.size > 3) Btn(t("${tips.size - 3} more", "আরও ${num(tips.size - 3)}টি"), { allTips = true }, kind = BtnKind.Ghost)
+        }
         d["faith"]?.takeIf { it.bool("paused") == true }?.let { f ->
             SectionTitle(t("Prayer and fasting", "নামাজ ও রোজা"))
             Tx(t("Prayer and fasting tasks are paused during your period and do not lower your score.", "মাসিকের সময় নামাজ ও রোজার কাজ বিরতিতে থাকে, স্কোর কমে না।"), Theme.type.body, color = c.text2)
@@ -482,7 +493,7 @@ private fun CycleToday(ov: kotlinx.serialization.json.JsonElement, reloadAll: ()
             }
         }
         Gap(Ds.s3)
-        Tx(t("Energy", "শক্তি"), Theme.type.caption, color = c.text2)
+        Tx(t("Energy (1 low, 5 high)", "শক্তি (১ কম, ৫ বেশি)"), Theme.type.caption, color = c.text2)
         Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
             (1..5).forEach { n -> Chip(num(n), e.int("energy") == n, { act { l.data = g.api.post("/health/cycle/log", body("date" to today(), "energy" to n)) } }) }
         }
@@ -554,6 +565,7 @@ private fun PregnancyHome(d: kotlinx.serialization.json.JsonElement, set: (kotli
     val lang = LocalLang.current
     val c = Theme.c
     val act = rememberAction()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var w by rememberSaveable { mutableStateOf("") }
     var sys by rememberSaveable { mutableStateOf("") }
     var dia by rememberSaveable { mutableStateOf("") }
@@ -561,12 +573,18 @@ private fun PregnancyHome(d: kotlinx.serialization.json.JsonElement, set: (kotli
     val st = d["stage"]
     val week = st.int("week") ?: 0
 
-    d["redFlags"].objs.forEach { f -> Notice(f["title"].loc(lang), f["body"].loc(lang), danger = true) { CallBtn(f.str("call") ?: "999", t("Call 999", "৯৯৯-এ ফোন")) }; Gap(Ds.s3) }
-    flag?.let { f -> Notice(f["title"].loc(lang), f["body"].loc(lang), danger = true) { CallBtn(f.str("call") ?: "999", t("Call 999", "৯৯৯-এ ফোন")) }; Gap(Ds.s3) }
+    d["redFlags"].objs.distinctBy { it["title"].loc(lang) }.forEach { f -> Notice(digits(f["title"].loc(lang), lang), digits(f["body"].loc(lang), lang), danger = true) { CallBtn(f.str("call") ?: "999", t("Call 999", "৯৯৯-এ ফোন")) }; Gap(Ds.s3) }
+    // A danger sign is said at once, wherever she is on the page; the card above stays as a reminder.
+    val ctx = LocalContext.current
+    flag?.let { f ->
+        app.dayscore.feature.profile.Confirm(digits(f["title"].loc(lang), lang), digits(f["body"].loc(lang), lang), t("Call 999", "৯৯৯-এ ফোন"), onNo = { flag = null }, no = t("I understand", "বুঝেছি")) {
+            flag = null; ctx.startActivity(Intent(Intent.ACTION_DIAL, "tel:${f.str("call") ?: "999"}".toUri()))
+        }
+    }
 
     Card(Modifier.fillMaxWidth(), color = c.brandSoft) {
         Tx(t("Week ${num(week)}, day ${num(st.int("day") ?: 0)}", "${num(week)} সপ্তাহ ${num(st.int("day") ?: 0)} দিন"), Theme.type.title)
-        Tx(t("Trimester ${num(st.int("trimester") ?: 1)} · due ", "${num(st.int("trimester") ?: 1)}য় ত্রৈমাসিক · তারিখ ") + longDate(d.str("due"), lang), Theme.type.caption, color = c.text2)
+        Tx(t("Trimester ${num(st.int("trimester") ?: 1)} · due ", "${ordinal(st.int("trimester") ?: 1)} ত্রৈমাসিক · প্রসবের তারিখ ") + longDate(d.str("due"), lang), Theme.type.caption, color = c.text2)
         Gap(Ds.s2); Progress((st.int("percent") ?: 0) / 100f, c.brand)
         d["weekInfo"]?.let { wi ->
             Gap(Ds.s3)
@@ -579,7 +597,7 @@ private fun PregnancyHome(d: kotlinx.serialization.json.JsonElement, set: (kotli
     d["next"]?.let { v ->
         SectionTitle(t("Next check-up", "পরের চেকআপ"))
         val key = v.str("key") ?: ""
-        ListRow(t("Visit ${num(v.int("n") ?: 1)}", "${num(v.int("n") ?: 1)}ম ভিজিট") + " · " + longDate(v.str("date"), lang),
+        ListRow(t("Visit ${num(v.int("n") ?: 1)}", "${ordinal(v.int("n") ?: 1)} ভিজিট") + " · " + longDate(v.str("date"), lang),
             t("In ${num(v.int("inDays") ?: 0)} days", "${num(v.int("inDays") ?: 0)} দিন পর"), R.drawable.ic_calendar_check, onClick = null) {
             Toggle(v["doneAt"] != null, { on -> act { g.api.patch("/pregnancy/visits/$key", body("done" to on)); set(g.api.get("/pregnancy")) } }, t("Done", "হয়েছে"))
         }
@@ -606,7 +624,7 @@ private fun PregnancyHome(d: kotlinx.serialization.json.JsonElement, set: (kotli
         SectionTitle(t("Delivery plan", "প্রসবের পরিকল্পনা"))
         tasks.forEach { tk ->
             val key = tk.str("key") ?: return@forEach
-            ToggleRow(tk["title"].loc(lang), if (tk.str("who") == "FAMILY") t("For the family", "পরিবারের জন্য") else if (tk.bool("due") == true) null else t("Coming soon", "শিগগির"), tk.bool("done") == true, { on ->
+            ToggleRow(tk["title"].loc(lang), if (tk.str("who") == "FAMILY") t("For the family", "পরিবারের জন্য") else if (tk.bool("due") == true) null else t("For later", "আরও পরে"), tk.bool("done") == true, { on ->
                 act { set(g.api.post("/pregnancy/plan/tasks/$key", body("done" to on))) }
             })
         }
@@ -617,13 +635,13 @@ private fun PregnancyHome(d: kotlinx.serialization.json.JsonElement, set: (kotli
     d["bp"]?.let { Tx(t("Last BP: ", "শেষ ব্লাড প্রেসার: ") + num(it.int("sys") ?: 0) + "/" + num(it.int("dia") ?: 0), Theme.type.caption, color = c.text2); Gap(Ds.s1) }
     Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2), verticalAlignment = Alignment.Bottom) {
         Field(w, { w = it }, t("Weight kg", "ওজন কেজি"), Modifier.weight(1f), type = KeyboardType.Decimal)
-        Btn(t("Save", "রাখুন"), { act { val r = g.api.post("/pregnancy/logs", body("kind" to "WEIGHT", "kg" to w.toDoubleOrNull())); w = ""; r["state"]?.let(set) } }, enabled = w.toDoubleOrNull() != null, kind = BtnKind.Secondary)
+        Btn(t("Save", "রাখুন"), { focus.clearFocus(); act { val r = g.api.post("/pregnancy/logs", body("kind" to "WEIGHT", "kg" to w.toDoubleOrNull())); w = ""; r["state"]?.let(set) } }, modifier = Modifier.width(104.dp), enabled = w.toDoubleOrNull() != null, kind = BtnKind.Secondary)
     }
     Gap(Ds.s2)
     Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2), verticalAlignment = Alignment.Bottom) {
         Field(sys, { sys = it }, t("BP top", "উপরের চাপ"), Modifier.weight(1f), type = KeyboardType.Number)
         Field(dia, { dia = it }, t("BP bottom", "নিচের চাপ"), Modifier.weight(1f), type = KeyboardType.Number)
-        Btn(t("Save", "রাখুন"), { act { val r = g.api.post("/pregnancy/logs", body("kind" to "BP", "sys" to sys.toIntOrNull(), "dia" to dia.toIntOrNull())); sys = ""; dia = ""; flag = r["redFlag"]; r["state"]?.let(set) } }, enabled = sys.toIntOrNull() != null && dia.toIntOrNull() != null, kind = BtnKind.Secondary)
+        Btn(t("Save", "রাখুন"), { focus.clearFocus(); act { val r = g.api.post("/pregnancy/logs", body("kind" to "BP", "sys" to sys.toIntOrNull(), "dia" to dia.toIntOrNull())); sys = ""; dia = ""; flag = r["redFlag"]; r["state"]?.let(set) } }, modifier = Modifier.width(104.dp), enabled = sys.toIntOrNull() != null && dia.toIntOrNull() != null, kind = BtnKind.Secondary)
     }
     Gap(Ds.s3)
     Tx(t("Mood today", "আজকের মন"), Theme.type.caption, color = c.text2)
@@ -657,6 +675,55 @@ private fun PregnancyHome(d: kotlinx.serialization.json.JsonElement, set: (kotli
         Gap(Ds.s2)
         CallBtn(d.str("emergency") ?: "999", t("Call 999", "৯৯৯-এ ফোন"))
     }
+    PregnancyEnd(set)
+}
+
+/** 1ম, 2য়, 4র্থ, 6ষ্ঠ: Bangla ordinals change their ending. */
+@Composable
+private fun ordinal(n: Int) = num(n) + when (n) { 2, 3 -> "য়"; 4 -> "র্থ"; 6 -> "ষ্ঠ"; in 1..10 -> "ম"; else -> "তম" }
+
+/** The two ways out: the baby is here, or she wants to stop (also after a loss, so the words stay quiet). */
+@Composable
+private fun PregnancyEnd(set: (kotlinx.serialization.json.JsonElement) -> Unit) {
+    val g = LocalGraph.current
+    val c = Theme.c
+    val act = rememberAction()
+    var born by rememberSaveable { mutableStateOf(false) }
+    var stop by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf(today()) }
+    var sex by rememberSaveable { mutableStateOf("") }
+    var kg by rememberSaveable { mutableStateOf("") }
+    SectionTitle(t("When things change", "কিছু বদলালে"))
+    if (born) Card(Modifier.fillMaxWidth()) {
+        Tx(t("Congratulations! Tell me about the baby", "অভিনন্দন! বাচ্চার কথা বলুন"), Theme.type.title)
+        Gap(Ds.s3)
+        Field(name, { name = it }, t("Name (you can add it later)", "নাম (পরেও দেওয়া যাবে)"))
+        Gap(Ds.s2)
+        DateField(date, { date = it }, t("Birth date", "জন্মের তারিখ"))
+        Gap(Ds.s2)
+        Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
+            Chip(t("Boy", "ছেলে"), sex == "MALE", { sex = "MALE" })
+            Chip(t("Girl", "মেয়ে"), sex == "FEMALE", { sex = "FEMALE" })
+        }
+        Gap(Ds.s2)
+        Field(kg, { kg = it }, t("Birth weight, kg (optional)", "জন্মের ওজন, কেজি (ঐচ্ছিক)"), type = KeyboardType.Decimal)
+        Gap(Ds.s3)
+        Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
+            Btn(t("Cancel", "বাদ"), { born = false }, Modifier.weight(1f), kind = BtnKind.Secondary)
+            Btn(t("Save", "রাখুন"), {
+                act { set(g.api.post("/pregnancy/born", body("name" to name.trim().ifBlank { null }, "birthDate" to date, "sex" to sex.ifBlank { null }, "weightKg" to kg.toDoubleOrNull()))) }
+            }, Modifier.weight(1f), busy = act.busy)
+        }
+    } else {
+        Btn(t("The baby is born", "বাচ্চা হয়েছে"), { born = true }, kind = BtnKind.Secondary, icon = R.drawable.ic_heart)
+        Btn(t("Turn off pregnancy mode", "গর্ভাবস্থা মোড বন্ধ করুন"), { stop = true }, kind = BtnKind.Ghost)
+    }
+    act.error?.let { Tx(it, Theme.type.caption, color = c.danger) }
+    if (stop) app.dayscore.feature.profile.Confirm(
+        t("Turn it off?", "বন্ধ করবেন?"), t("Check-ups and reminders stop now. What you wrote stays private to you.", "চেকআপ ও রিমাইন্ডার এখনই থামবে। যা লিখেছেন তা শুধু আপনারই থাকবে।"),
+        t("Turn off", "বন্ধ করুন"), onNo = { stop = false },
+    ) { stop = false; act { set(g.api.post("/pregnancy/end", body())) } }
 }
 
 @Composable
@@ -676,7 +743,7 @@ private fun Postpartum(d: kotlinx.serialization.json.JsonElement) {
         Btn(t("Open child's record", "সন্তানের তথ্য খুলুন"), { nav.navigate(Tool("kids")) }, kind = BtnKind.Secondary)
     }
     val care = d["care"].objs
-    if (care.isNotEmpty()) { SectionTitle(t("Care for you", "আপনার যত্ন")); care.forEach { x -> ListRow(x["title"].loc(lang), x["body"].loc(lang).take(120), R.drawable.ic_heart, onClick = null) } }
+    if (care.isNotEmpty()) { SectionTitle(t("Care for you", "আপনার যত্ন")); care.forEach { x -> ListRow(x["title"].loc(lang), x["body"].loc(lang), R.drawable.ic_heart, onClick = null) } }
     val danger = d["danger"].objs
     if (danger.isNotEmpty()) {
         SectionTitle(t("Go to hospital at once if", "এগুলো হলে সাথে সাথে হাসপাতালে যান"))

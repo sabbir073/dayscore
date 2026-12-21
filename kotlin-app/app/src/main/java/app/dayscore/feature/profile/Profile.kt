@@ -183,12 +183,12 @@ fun Group(content: @Composable ColumnScope.() -> Unit) = Card(padding = PaddingV
 
 /** A yes/no question in the app's colours. */
 @Composable
-fun Confirm(title: String, body: String, yes: String, danger: Boolean = true, onNo: () -> Unit, onYes: () -> Unit) {
+fun Confirm(title: String, body: String, yes: String, danger: Boolean = true, onNo: () -> Unit, no: String? = null, onYes: () -> Unit) {
     val c = Theme.c
     AlertDialog(
         onDismissRequest = onNo, containerColor = c.surface, shape = RoundedCornerShape(Ds.rXl),
         title = { Tx(title, Theme.type.h2) }, text = { Tx(body, Theme.type.body, color = c.text2) },
         confirmButton = { TextButton(onYes) { Tx(yes, Theme.type.button, color = if (danger) c.danger else c.brand) } },
-        dismissButton = { TextButton(onNo) { Tx(t("Cancel", "বাদ"), Theme.type.button, color = c.text2) } },
+        dismissButton = { TextButton(onNo) { Tx(no ?: t("Cancel", "বাদ"), Theme.type.button, color = c.text2) } },
     )
 }

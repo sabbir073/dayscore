@@ -249,9 +249,11 @@ private fun NotifySettings() {
     var sent by remember { mutableStateOf<String?>(null) }
     var pick by remember { mutableStateOf<String?>(null) }
     val all = s.bool("reminders") != false
-    val items = listOf(
+    val muslim = g.session.current?.get("profile").str("religionCode")?.uppercase() == "ISLAM"
+    val follows = app.dayscore.feature.faith.followsFaith(g.session.current)
+    val items = listOfNotNull(
         Triple("nTasks", t("Task reminders", "কাজের রিমাইন্ডার"), R.drawable.ic_check),
-        Triple("nPrayer", t("Prayer and faith", "নামাজ ও ধর্মীয়"), R.drawable.ic_book_open),
+        Triple("nPrayer", if (muslim) t("Prayer and faith", "নামাজ ও ধর্মীয়") else t("Faith routines", "ধর্মীয় রুটিন"), R.drawable.ic_book_open).takeIf { follows },
         Triple("nFitness", t("Fitness", "ফিটনেস"), R.drawable.ic_dumbbell),
         Triple("nFood", t("Water and food", "পানি ও খাবার"), R.drawable.ic_droplet),
         Triple("nBills", t("Money and bills", "টাকা ও বিল"), R.drawable.ic_wallet),
@@ -452,7 +454,7 @@ private fun PhoneAlerts() {
         if (!allowed) ListRow(t("Notifications are off on this phone", "এই ফোনে নোটিফিকেশন বন্ধ"), t("Tap to allow them in the phone's settings", "ফোনের সেটিংসে চালু করতে ট্যাপ করুন"), R.drawable.ic_circle_alert, onClick = {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
         })
-        if (!exact && android.os.Build.VERSION.SDK_INT >= 31) ListRow(t("Ring on the exact minute", "ঠিক মিনিটে বাজুক"), t("Reminders can come late until you allow this", "এটি চালু না করলে ওষুধ ও নামাজের রিমাইন্ডার কয়েক মিনিট দেরি হতে পারে"), R.drawable.ic_clock, onClick = {
+        if (!exact && android.os.Build.VERSION.SDK_INT >= 31) ListRow(t("Ring on the exact minute", "ঠিক মিনিটে বাজুক"), t("Reminders can come late until you allow this", "এটি চালু না করলে রিমাইন্ডার কয়েক মিনিট দেরি হতে পারে"), R.drawable.ic_clock, onClick = {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${ctx.packageName}".toUri()))
         })
     }
