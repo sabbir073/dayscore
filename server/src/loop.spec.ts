@@ -135,3 +135,12 @@ test('loop: a refresh after the main time keeps the follow-up, and the deadline 
   assert.deepEqual(at(20 * 60 + 50), ['REPEAT 21:00']);
   assert.deepEqual(at(21 * 60 + 15), []);
 });
+
+test('loop: a task just after one that already started still rings', () => {
+  const items = [it('a', '20:45'), it('b', '21:00')];
+  const at = (now: number) => remindersFor({ date: '2026-12-15', items, now, lang: 'en' }, C).filter((r) => r.kind === 'MAIN').map((r) => `${r.at} ${r.items.join('+')}`);
+  assert.deepEqual(at(20 * 60), ['20:45 a+b'], 'together while both are ahead');
+  assert.deepEqual(at(20 * 60 + 50), ['21:00 b'], 'on its own once the first has started');
+  const all = remindersFor({ date: '2026-12-15', items, now: 21 * 60 + 5, lang: 'en' }, C).map((r) => `${r.kind} ${r.at} ${r.items}`);
+  assert.deepEqual(all, ['REPEAT 21:15 b'], 'both started: each keeps its own follow-up');
+});
