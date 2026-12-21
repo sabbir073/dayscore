@@ -41,7 +41,7 @@ class Session(private val api: ApiClient, val features: Features, private val lo
         api.onSignedOut = { expired = true; me = null; _state.value = AuthState.SignedOut }
     }
 
-    private val device = mapOf("platform" to "android", "deviceName" to "Android phone")
+    private val device = mapOf("platform" to "android", "deviceName" to listOf<String?>(android.os.Build.MANUFACTURER, android.os.Build.MODEL).filterNot { it.isNullOrBlank() }.joinToString(" ").ifBlank { "Android phone" }.take(60))
 
     private fun body(vararg pairs: Pair<String, String>): JsonElement = buildJsonObject {
         pairs.forEach { (k, v) -> put(k, v) }
@@ -151,6 +151,9 @@ class Session(private val api: ApiClient, val features: Features, private val lo
     fun onboarded(m: JsonObject) = update(m, onboarded = true)
 
     val current: JsonObject? get() = me
+
+    /** A name for something kept on this phone that belongs to one person, so the next person here does not see it. */
+    fun own(key: String) = "$key.${me?.str("id") ?: "-"}"
 
     suspend fun signOut() {
         runCatching { api.post("/auth/logout") }

@@ -95,7 +95,7 @@ fun PlanTab() {
         SectionTitle(t("Life areas", "জীবনের দিক"))
         val tiles = Areas.entries.filter { it.area == null || it.area !in off }.map { a ->
             @Composable { m: Modifier -> Tile(a.icon, t(a.en, a.bn), t(a.subEn, a.subBn), tint(a), m) { nav.navigate(Area(a.name)) } }
-        } + if (follows) listOf(@Composable { m: Modifier -> Tile(R.drawable.ic_moon, t("Faith", "ধর্ম পালন"), t("Your routines", "আপনার রুটিন"), c.surface2, m) { nav.navigate(FaithSpace) } }) else emptyList()
+        } + if (follows) listOf(@Composable { m: Modifier -> Tile(app.dayscore.feature.faith.faithIcon(g.session.current), t("Faith", "ধর্ম পালন"), t("Your routines", "আপনার রুটিন"), c.surface2, m) { nav.navigate(FaithSpace) } }) else emptyList()
         TileGrid(tiles)
         Gap(96.dp)
     }

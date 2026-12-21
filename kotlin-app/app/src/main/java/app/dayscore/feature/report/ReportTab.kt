@@ -360,7 +360,7 @@ fun ScoreHelpScreen() {
             Triple(R.drawable.ic_circle_check, t("Each task you finish adds to today's score", "প্রতিটি শেষ করা কাজ আজকের স্কোরে যোগ হয়"), t("Bigger tasks (higher weight) add more.", "বড় কাজ (বেশি গুরুত্ব) বেশি যোগ করে।")),
             Triple(R.drawable.ic_gauge, t("The score is out of 100", "স্কোর ১০০-এর মধ্যে"), t("100 means every task planned for today is done.", "১০০ মানে আজকের সব কাজ শেষ।")),
             Triple(R.drawable.ic_flame, t("A streak grows with one task a day", "দিনে একটি কাজেই ধারা বাড়ে"), t("You do not need a perfect day to keep it.", "ধারা রাখতে নিখুঁত দিন লাগে না।")),
-            Triple(R.drawable.ic_moon, t("Faith tasks count only if you follow them", "ধর্মের কাজ শুধু অনুসরণ করলেই গোনা হয়"), t("You choose this in Faith settings. It is off unless you turn it on.", "ধর্ম সেটিংসে আপনি বেছে নেন। চালু না করলে বন্ধ থাকে।")),
+            Triple(R.drawable.ic_sparkles, t("Faith tasks count only if you follow them", "ধর্মের কাজ শুধু অনুসরণ করলেই গোনা হয়"), t("You choose this in Faith settings. It is off unless you turn it on.", "ধর্ম সেটিংসে আপনি বেছে নেন। চালু না করলে বন্ধ থাকে।")),
             Triple(R.drawable.ic_heart, t("Sick and rest days are kind to you", "অসুস্থ ও বিশ্রামের দিনে চাপ নেই"), t("They never break your streak.", "এগুলো কখনো ধারা ভাঙে না।")),
         )
         Card(padding = PaddingValues(vertical = 6.dp)) { rows.forEach { (i, a, b) -> ListRow(a, b, i) } }

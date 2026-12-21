@@ -131,6 +131,7 @@ fun FaithSpaceScreen() {
     val female = settings.str("gender")?.uppercase() == "FEMALE"
     val faith = rememberGet("/faith/today")
     val qada = rememberGet("/qada")
+    val festivals = rememberGet("/festivals")
     val ticks = remember { Ticks() }
     val scope = rememberCoroutineScope()
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -201,7 +202,7 @@ fun FaithSpaceScreen() {
                     next?.let { s ->
                         Row(Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(Ds.rXl)).clip(RoundedCornerShape(Ds.rXl)).background(c.surface).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(64.dp).clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 10.dp, bottomEnd = 10.dp)).background(pal.deep), contentAlignment = Alignment.Center) {
-                                Ic(R.drawable.ic_moon, tint = pal.accent, size = 26.dp)
+                                Ic(if (islam) R.drawable.ic_moon else R.drawable.ic_sparkles, tint = pal.accent, size = 26.dp)
                             }
                             HGap(14.dp)
                             Column(Modifier.weight(1f)) {
@@ -242,11 +243,11 @@ fun FaithSpaceScreen() {
                     }
                     // Tasbih and the counts
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val beads = g.prefs.num("dhikr.${LocalDate.now()}")
+                        val beads = g.prefs.num(g.session.own("dhikr.${LocalDate.now()}"))
                         Column(Modifier.weight(1f).height(180.dp).clip(RoundedCornerShape(Ds.rLg)).background(pal.deep).clickable { nav.navigate(FaithTool("tasbih")) }.padding(16.dp)) {
-                            Ic(R.drawable.ic_moon, tint = pal.accent, size = 26.dp)
+                            Ic(if (islam) R.drawable.ic_moon else R.drawable.ic_sparkles, tint = pal.accent, size = 26.dp)
                             Box(Modifier.weight(1f))
-                            Tx(if (islam) t("Tasbih", "তাসবিহ") else t("Japa / count", "জপ"), Theme.type.small, color = Color.White.copy(alpha = .85f))
+                            Tx(counterName(), Theme.type.small, color = Color.White.copy(alpha = .85f))
                             Tx(num(beads), Theme.type.display, color = Color.White)
                             Tx(t("today", "আজ"), Theme.type.caption, color = Color.White.copy(alpha = .7f))
                         }
@@ -257,7 +258,14 @@ fun FaithSpaceScreen() {
                                 val left = qada.data.int("left") ?: 0
                                 val tot = qada.data.int("total") ?: 0
                                 MiniStat(R.drawable.ic_history, t("Qada prayers", "কাজা নামাজ"), t("$left left", "${num(left)} বাকি"), if (tot == 0) 1f else 1 - left / tot.toFloat(), pal) { nav.navigate(FaithTool("qada")) }
-                            } else MiniStat(R.drawable.ic_calendar, t("Days ahead", "সামনের দিন"), t("Festivals", "উৎসব"), null, pal) { nav.navigate(FaithTool("days")) }
+                            } else {
+                                // The next day of this faith, or simply the next special day.
+                                val days = festivals.data?.objs.orEmpty()
+                                val day = days.firstOrNull { it.str("religionCode")?.uppercase() == myFaith() } ?: days.firstOrNull()
+                                val n = day?.int("inDays") ?: 0
+                                val whenText = when { day == null -> t("Days ahead", "সামনের দিন"); n <= 0 -> t("Today", "আজ"); n == 1 -> t("Tomorrow", "কাল"); else -> t("In $n days", "${num(n)} দিন পর") }
+                                MiniStat(R.drawable.ic_calendar, whenText, day?.get("title")?.loc(lang) ?: t("Festivals", "উৎসব"), null, pal) { nav.navigate(FaithTool("days")) }
+                            }
                         }
                     }
                     // The whole day
@@ -290,7 +298,8 @@ fun FaithSpaceScreen() {
                             add(Triple(R.drawable.ic_scroll_text, t("Hadith", "হাদিস"), "hadith"))
                             add(Triple(R.drawable.ic_graduation_cap, t("Learn to pray", "নামাজ শিখুন"), "learnpray"))
                         }
-                        add(Triple(R.drawable.ic_calendar_check, t("Reading plans", "পড়ার পরিকল্পনা"), "plans"))
+                        // The plans are Quran plans, so other faiths do not get the button.
+                        if (islam) add(Triple(R.drawable.ic_calendar_check, t("Reading plans", "পড়ার পরিকল্পনা"), "plans"))
                         add(Triple(R.drawable.ic_lightbulb, t("Learning library", "শেখার লাইব্রেরি"), "learn"))
                         add(Triple(R.drawable.ic_calendar, t("Days ahead", "সামনের দিন"), "days"))
                         add(Triple(R.drawable.ic_notebook_pen, t("Today's message", "আজকের বাণী"), "message"))

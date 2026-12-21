@@ -140,15 +140,18 @@ fun PrivacyScreen() {
                 }
             }
             SectionTitle(t("Phones signed in", "যে ফোনে সাইন ইন আছে"))
+            val phones = d.obj["sessions"].objs.sortedByDescending { it.bool("current") == true }
+            var allPhones by rememberSaveable { mutableStateOf(false) }
             Group {
-                d.obj["sessions"].objs.forEach { s ->
+                (if (allPhones) phones else phones.take(5)).forEach { s ->
                     val here = s.bool("current") == true
-                    ListRow(s.str("deviceName") ?: s.str("platform") ?: "–", listOfNotNull(s.str("city"), day(s.str("lastSeenAt"), lang)).joinToString(" · "), R.drawable.ic_smartphone, trailing = {
+                    ListRow(s.str("deviceName")?.takeIf { it != "Unknown device" } ?: t("Unknown device", "অজানা ফোন"), listOfNotNull(s.str("city"), day(s.str("lastSeenAt"), lang)).joinToString(" · "), R.drawable.ic_smartphone, trailing = {
                         if (here) Tx(t("This phone", "এই ফোন"), Theme.type.caption, color = c.brand)
                         else TextButton({ act { g.api.delete("/me/privacy/sessions/${s.str("id")}"); pv.reload() } }) { Tx(t("Sign out", "সাইন আউট"), Theme.type.caption, color = c.danger) }
                     })
                 }
             }
+            if (!allPhones && phones.size > 5) TextButton({ allPhones = true }) { Tx(t("Show all ${phones.size}", "সব ${num(phones.size)}টি দেখুন"), Theme.type.caption, color = c.brand) }
         }
         Gap(Ds.s5)
         Btn(t("Download my data", "আমার ডেটা ডাউনলোড"), { saveFile.launch("dayscore-data.json") }, kind = BtnKind.Secondary, icon = R.drawable.ic_download, busy = act.busy)

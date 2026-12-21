@@ -102,16 +102,17 @@ fun OnboardingFlow() {
     val rel = if (follow) religion else null
 
     fun finish() = act {
+        // Settings go first: once onboarding is done this screen closes and takes any unfinished work with it.
+        val settings = buildMap<String, kotlinx.serialization.json.JsonElement> {
+            put("followFaith", JsonPrimitive(follow))
+            gender?.let { put("gender", JsonPrimitive(it)) }
+        }
+        g.session.saveSettings(*settings.toList().toTypedArray())
         val m = g.api.post("/me/onboarding", body(
             "nickname" to nick.trim().ifBlank { null }, "locale" to lang, "religionCode" to (rel ?: "GENERAL"), "professionCode" to job,
             "wakeTime" to wake, "sleepTime" to sleep, "templateIds" to (picked ?: emptySet()).toList(),
         ))
         g.session.onboarded(m as JsonObject)
-        val settings = buildMap<String, kotlinx.serialization.json.JsonElement> {
-            put("followFaith", JsonPrimitive(follow))
-            gender?.let { put("gender", JsonPrimitive(it)) }
-        }
-        runCatching { g.session.saveSettings(*settings.toList().toTypedArray()) }
     }
 
     BackHandler(enabled = step > 0) { step-- }
@@ -165,7 +166,7 @@ fun OnboardingFlow() {
                         Gap(Ds.s5)
                         SelectCard(t("Not now", "এখন না"), t("No religious tasks in the app.", "অ্যাপে কোনো ধর্মীয় কাজ থাকবে না।"), !follow, { follow = false }, R.drawable.ic_circle)
                         Gap(10.dp)
-                        SelectCard(t("Yes, I'll follow", "হ্যাঁ, মানব"), t("Add my religion's daily routines.", "আমার ধর্মের দৈনিক রুটিন যোগ করুন।"), follow, { follow = true }, R.drawable.ic_moon)
+                        SelectCard(t("Yes, I'll follow", "হ্যাঁ, মানব"), t("Add my religion's daily routines.", "আমার ধর্মের দৈনিক রুটিন যোগ করুন।"), follow, { follow = true }, R.drawable.ic_sparkles)
                         if (follow) {
                             Gap(Ds.s4)
                             LoadView(cfg) { d ->

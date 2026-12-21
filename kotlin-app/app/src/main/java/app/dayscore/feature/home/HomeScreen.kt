@@ -129,7 +129,7 @@ private fun HomeBody(d: JsonElement, reload: () -> Unit) {
     val score = if (ticks.map.isEmpty()) d.int("score") ?: 0 else if (totalW == 0) 0 else counted.filter { done(it) }.sumOf { it.int("weight") ?: 1 } * 100 / totalW
     val follow = d["faith"].bool("follow") == true
     val female = g.session.current?.get("profile")?.get("settings").str("gender")?.uppercase() == "FEMALE"
-    var faithClosed by rememberSaveable { mutableStateOf(g.prefs.flag("faithInviteClosed")) }
+    var faithClosed by rememberSaveable { mutableStateOf(g.prefs.flag(g.session.own("faithInviteClosed"))) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Ds.s4).padding(bottom = 96.dp)) {
         // Header
@@ -154,7 +154,7 @@ private fun HomeBody(d: JsonElement, reload: () -> Unit) {
         Gap(Ds.s5)
         TaskList(tasks, ::done, ::tick)
         if (follow) { Gap(Ds.s4); FaithCard(faithTasks, ::done, ::tick) { nav.navigate(FaithSpace) } }
-        else if (!faithClosed && !easy) { Gap(Ds.s4); FaithInvite(open = { nav.navigate(FaithOptIn) }, close = { faithClosed = true; g.prefs.setFlag("faithInviteClosed") }) }
+        else if (!faithClosed && !easy) { Gap(Ds.s4); FaithInvite(open = { nav.navigate(FaithOptIn) }, close = { faithClosed = true; g.prefs.setFlag(g.session.own("faithInviteClosed")) }) }
         if (!easy) { Gap(Ds.s5); AtAGlance(d, reload) }
     }
 }
@@ -310,7 +310,7 @@ private fun FaithCard(tasks: List<JsonObject>, done: (JsonObject) -> Boolean, ti
     val names = prayerNames()
     Card(onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(Ds.rSm)).background(c.brand), contentAlignment = Alignment.Center) { Ic(R.drawable.ic_moon, tint = c.onBrand, size = 20.dp) }
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(Ds.rSm)).background(c.brand), contentAlignment = Alignment.Center) { Ic(app.dayscore.feature.faith.faithIcon(LocalGraph.current.session.current), tint = c.onBrand, size = 20.dp) }
             HGap(Ds.s3)
             Column(Modifier.weight(1f)) {
                 Tx(t("Faith", "ধর্ম পালন"), Theme.type.title)
@@ -345,7 +345,7 @@ private fun FaithInvite(open: () -> Unit, close: () -> Unit) {
     val c = Theme.c
     Card(color = c.surface2, padding = PaddingValues(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp), onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Ic(R.drawable.ic_moon, tint = c.text2, size = 18.dp)
+            Ic(R.drawable.ic_sparkles, tint = c.text2, size = 18.dp)
             HGap(Ds.s3)
             Column(Modifier.weight(1f)) {
                 Tx(t("Religious routines (optional)", "ধর্মীয় রুটিন (ঐচ্ছিক)"), Theme.type.body)

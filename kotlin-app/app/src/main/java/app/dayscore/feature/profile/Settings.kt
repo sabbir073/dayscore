@@ -85,8 +85,8 @@ fun SettingsScreen(key: String) = when (key) {
 @Composable
 private fun rememberSaver(): (Array<out Pair<String, JsonElement>>) -> Unit {
     val g = LocalGraph.current
-    val scope = rememberCoroutineScope()
-    return { p -> scope.launch { runCatching { g.session.saveSettings(*p) } } }
+    // Not tied to the page: pressing back right after a tap must not lose the change.
+    return { p -> g.appScope.launch { runCatching { g.session.saveSettings(*p) } } }
 }
 
 // ---- Personal details -------------------------------------------------------------------------------------------------
@@ -140,7 +140,7 @@ private fun EditProfile() {
 private fun areaIcon(code: String?) = when (code) {
     "FITNESS" -> R.drawable.ic_dumbbell; "FOOD" -> R.drawable.ic_utensils; "HEALTH" -> R.drawable.ic_heart
     "MONEY" -> R.drawable.ic_wallet; "MIND" -> R.drawable.ic_smile; "PEOPLE" -> R.drawable.ic_users
-    "WORK" -> R.drawable.ic_target; "FAITH" -> R.drawable.ic_moon; else -> R.drawable.ic_house
+    "WORK" -> R.drawable.ic_target; "FAITH" -> R.drawable.ic_sparkles; else -> R.drawable.ic_house
 }
 
 @Composable

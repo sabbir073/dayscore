@@ -60,6 +60,9 @@ import kotlinx.serialization.json.JsonPrimitive
 private val NO_FAITH = setOf("NONE", "OTHER", "GENERAL")
 
 /** Does this person follow faith tasks? The same rule as the server's followsFaith. */
+fun faithIcon(me: JsonObject?): Int =
+    if (me?.get("profile").str("religionCode")?.uppercase() == "ISLAM") R.drawable.ic_moon else R.drawable.ic_sparkles
+
 fun followsFaith(me: JsonObject?): Boolean {
     val p = me?.get("profile")
     val f = p["settings"]?.let { (it as? JsonObject)?.get("followFaith") as? JsonPrimitive }
@@ -93,7 +96,7 @@ fun FaithOptInScreen(onDone: () -> Unit, showBack: Boolean = true) {
             Gap(Ds.s5)
             SelectCard(t("Not now", "এখন না"), t("Keep the app free of religious tasks.", "অ্যাপে কোনো ধর্মীয় কাজ থাকবে না।"), !follow, { follow = false }, R.drawable.ic_circle)
             Gap(10.dp)
-            SelectCard(t("Yes, I'll follow", "হ্যাঁ, মানব"), t("Add my religion's daily routines.", "আমার ধর্মের দৈনিক রুটিন যোগ করুন।"), follow, { follow = true }, R.drawable.ic_moon)
+            SelectCard(t("Yes, I'll follow", "হ্যাঁ, মানব"), t("Add my religion's daily routines.", "আমার ধর্মের দৈনিক রুটিন যোগ করুন।"), follow, { follow = true }, R.drawable.ic_sparkles)
             if (follow) {
                 Gap(Ds.s5)
                 Tx(t("Your religion", "আপনার ধর্ম"), Theme.type.title)
@@ -112,13 +115,8 @@ fun FaithOptInScreen(onDone: () -> Unit, showBack: Boolean = true) {
         Box(Modifier.padding(Ds.s4)) {
             Btn(t("Save", "সেভ করুন"), {
                 act {
-                    val old = (me?.get("profile")?.get("settings") as? JsonObject) ?: JsonObject(emptyMap())
-                    val settings = JsonObject(old + ("followFaith" to JsonPrimitive(follow)))
-                    val profile = buildMap {
-                        put("settings", settings)
-                        if (follow && religion != null && religion != now) put("religionCode", JsonPrimitive(religion))
-                    }
-                    g.session.patchMe(JsonObject(mapOf("profile" to JsonObject(profile))))
+                    if (follow && religion != null && religion != now) g.session.patchMe(JsonObject(mapOf("profile" to JsonObject(mapOf("religionCode" to JsonPrimitive(religion))))))
+                    g.session.saveSettings("followFaith" to JsonPrimitive(follow))
                     onDone()
                 }
             }, busy = act.busy, enabled = !follow || religion != null)

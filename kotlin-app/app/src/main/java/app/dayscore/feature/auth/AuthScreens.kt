@@ -109,9 +109,18 @@ fun SignInScreen(onBack: () -> Unit, onSignUp: () -> Unit, onForgot: () -> Unit,
     val act = rememberAction()
     val missing = t("Enter your email and password.", "ইমেইল আর পাসওয়ার্ড লিখুন।")
     val check = emailCheck()
+    val bangla = banglaPassword()
     val go = {
         val bad = check(email)
-        when { email.isBlank() || pass.isBlank() -> act.error = missing; bad != null -> act.error = bad; else -> act { session.signIn(email, pass) } }
+        when {
+            email.isBlank() || pass.isBlank() -> act.error = missing
+            bad != null -> act.error = bad
+            // Not refused up front: someone may really have set such a password before.
+            else -> act {
+                try { session.signIn(email, pass) }
+                catch (e: app.dayscore.core.net.ApiError) { throw if (!e.offline && (e.status ?: 0) in 400..499 && pass.any { it.code > 127 }) app.dayscore.core.net.ApiError(bangla, e.status) else e }
+            }
+        }
     }
     BrandPage(onBack = onBack, dots = 3, dot = 1) {
         Character(R.drawable.char_general_f_wave, 150.dp, Modifier.align(Alignment.CenterHorizontally))

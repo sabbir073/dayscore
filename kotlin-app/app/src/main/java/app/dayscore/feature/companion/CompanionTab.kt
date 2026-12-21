@@ -169,7 +169,7 @@ fun CompanionTab() {
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Tx(tr("I am not feeling well", "আজ শরীর ভালো নেই"), Theme.type.body) }, { menu = false; send(tr("I am sick", "আমি অসুস্থ")) }, leadingIcon = { Ic(R.drawable.ic_thermometer, size = 20.dp) })
                     DropdownMenuItem({ Tx(t("Today's plate", "আজকের প্লেট"), Theme.type.body) }, { menu = false; nav.navigate(Area("Food")) }, leadingIcon = { Ic(R.drawable.ic_utensils, size = 20.dp) })
-                    if (followsFaith(me)) DropdownMenuItem({ Tx(t("Faith", "ধর্ম পালন"), Theme.type.body) }, { menu = false; nav.navigate(FaithSpace) }, leadingIcon = { Ic(R.drawable.ic_moon, size = 20.dp) })
+                    if (followsFaith(me)) DropdownMenuItem({ Tx(t("Faith", "ধর্ম পালন"), Theme.type.body) }, { menu = false; nav.navigate(FaithSpace) }, leadingIcon = { Ic(app.dayscore.feature.faith.faithIcon(me), size = 20.dp) })
                 }
             }
         }

@@ -90,6 +90,17 @@ import java.time.LocalDate
 
 /** The colours of the person's own faith, for the tools inside the Faith space. */
 @Composable
+fun myFaith(): String = LocalGraph.current.session.current?.get("profile").str("religionCode")?.uppercase().orEmpty()
+
+/** What the prayer counter is called in each faith. */
+@Composable
+fun counterName(): String = when (myFaith()) {
+    "ISLAM" -> t("Tasbih", "তাসবিহ")
+    "CHRISTIANITY" -> t("Prayer count", "প্রার্থনা গণনা")
+    else -> t("Japa", "জপ")
+}
+
+@Composable
 fun myPal(): FaithPal = faithPal(LocalGraph.current.session.current?.get("profile").str("religionCode"))
 
 /** Every tool of the Faith space opens here by its key. */
@@ -397,8 +408,9 @@ private fun DaysAheadScreen() {
     val pal = myPal()
     val l = rememberGet("/festivals")
     val ram = rememberGet("/ramadan")
+    val islam = myFaith() == "ISLAM"
     Hub(t("Days ahead", "সামনের দিন"), emptyList()) {
-        ram.data?.takeIf { it.bool("active") == true || (it.int("startsIn") ?: 0) > 0 }?.let { r ->
+        ram.data?.takeIf { islam }?.takeIf { it.bool("active") == true || (it.int("startsIn") ?: 0) > 0 }?.let { r ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Ds.rLg)).background(pal.deep).padding(16.dp)) {
                 Tx(t("Ramadan", "রমজান"), Theme.type.caption, color = pal.accent)
                 Tx(if (r.bool("active") == true && (r.int("day") ?: 0) > 0) t("Day ${r.int("day")} of ${r.int("of")}", "${num(r.int("of") ?: 30)} দিনের ${num(r.int("day") ?: 1)}তম দিন")
@@ -476,7 +488,7 @@ private fun PrayerSettingsScreen() {
     val alerts = rememberGet("/me/prayer-alerts")
     var tick by remember { mutableIntStateOf(0) }
     val settings = remember(tick) { g.session.current?.get("profile")?.get("settings") }
-    fun save(vararg p: Pair<String, JsonElement>) = scope.launch { runCatching { g.session.saveSettings(*p) }; tick++ }
+    fun save(vararg p: Pair<String, JsonElement>) = g.appScope.launch { runCatching { g.session.saveSettings(*p) }; tick++ }
     var pickPlace by rememberSaveable { mutableStateOf(false) }
     Hub(t("Prayer settings", "নামাজের সেটিংস"), emptyList()) {
         val times = prayerTimesFor(faith.data, settings)
@@ -535,21 +547,25 @@ private fun TasbihScreen() {
     val c = Theme.c
     val pal = myPal()
     val view = LocalView.current
-    val key = "dhikr.${LocalDate.now()}"
+    val key = g.session.own("dhikr.${LocalDate.now()}")
     var today by remember { mutableIntStateOf(g.prefs.num(key)) }
     var count by rememberSaveable { mutableIntStateOf(0) }
-    var target by rememberSaveable { mutableIntStateOf(33) }
+    // Only Muslims see the Arabic phrases; other faiths get a plain counter with their own usual rounds.
+    val faith = myFaith()
+    val islam = faith == "ISLAM"
+    val rounds = when (faith) { "ISLAM" -> listOf(33, 99, 100); "CHRISTIANITY" -> listOf(10, 50, 100); else -> listOf(27, 54, 108) }
+    var target by rememberSaveable { mutableIntStateOf(if (islam) 33 else if (faith == "CHRISTIANITY") 10 else 108) }
     var unsent by remember { mutableIntStateOf(0) }
     val phrases = listOf("سُبْحَانَ ٱللَّٰهِ" to t("SubhanAllah", "সুবহানাল্লাহ"), "ٱلْحَمْدُ لِلَّٰهِ" to t("Alhamdulillah", "আলহামদুলিল্লাহ"), "ٱللَّٰهُ أَكْبَرُ" to t("Allahu Akbar", "আল্লাহু আকবার"))
     var phrase by rememberSaveable { mutableIntStateOf(0) }
     fun flush() { val n = unsent; if (n > 0) { unsent = 0; g.appScope.launch { runCatching { g.api.post("/dhikr", body("count" to n)) }.onFailure { } } } }
     DisposableEffect(Unit) { onDispose { flush() } }
-    Hub(t("Tasbih", "তাসবিহ"), emptyList()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Hub(counterName(), emptyList()) {
+        if (islam) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             phrases.forEachIndexed { i, p -> Chip(p.second, phrase == i, { phrase = i; count = 0 }) }
         }
-        Gap(Ds.s4)
-        Arabic(phrases[phrase].first, size = 30, align = TextAlign.Center)
+        if (islam) { Gap(Ds.s4); Arabic(phrases[phrase].first, size = 30, align = TextAlign.Center) }
+        else Tx(t("Tap the circle for each one.", "প্রতিবার গোল জায়গায় চাপুন।"), Theme.type.small, Modifier.fillMaxWidth(), color = c.text2, align = TextAlign.Center)
         Gap(Ds.s4)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.size(240.dp).clip(CircleShape).background(pal.deep).border(10.dp, pal.primary.copy(alpha = .5f), CircleShape)
@@ -569,7 +585,7 @@ private fun TasbihScreen() {
         Tx(t("Rounds: ${count / target} · Today: $today", "চক্র: ${num(count / target)} · আজ: ${num(today)}"), Theme.type.title, Modifier.fillMaxWidth(), align = TextAlign.Center)
         Gap(Ds.s3)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            listOf(33, 99, 100).forEach { n -> Chip(num(n), target == n, { target = n }) }
+            rounds.forEach { n -> Chip(num(n), target == n, { target = n }) }
         }
         Gap(Ds.s3)
         Btn(t("Start again", "আবার শুরু"), { count = 0 }, kind = BtnKind.Ghost, icon = R.drawable.ic_rotate_ccw)

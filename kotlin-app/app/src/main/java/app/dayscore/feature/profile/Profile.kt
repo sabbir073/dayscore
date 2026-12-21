@@ -139,7 +139,7 @@ fun ProfileTab() {
         Group {
             ListRow(t("Features I use", "যা ব্যবহার করি"), t("Turn life areas on or off", "জীবনের দিক চালু বা বন্ধ"), R.drawable.ic_layers, onClick = { nav.navigate(Settings("areas")) })
             ListRow(t("My goals", "আমার লক্ষ্য"), null, R.drawable.ic_target, onClick = { nav.navigate(Goals) })
-            ListRow(t("Faith", "ধর্ম পালন"), if (follows) t("You follow faith routines", "আপনি ধর্মীয় রুটিন মানছেন") else t("Off. Turn on if you want", "বন্ধ। চাইলে চালু করুন"), R.drawable.ic_moon,
+            ListRow(t("Faith", "ধর্ম পালন"), if (follows) t("You follow faith routines", "আপনি ধর্মীয় রুটিন মানছেন") else t("Off. Turn on if you want", "বন্ধ। চাইলে চালু করুন"), app.dayscore.feature.faith.faithIcon(g.session.current),
                 onClick = { nav.navigate(if (follows) FaithSpace else FaithOptIn) })
             ListRow(t("My companion", "আমার সঙ্গী"), me.settings().str("companionName") ?: t("Name, tone, memory", "নাম, ধরন, মনে রাখা"), R.drawable.ic_sparkles, onClick = { nav.navigate(Settings("companion")) })
         }
