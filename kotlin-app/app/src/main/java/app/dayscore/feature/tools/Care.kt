@@ -326,7 +326,7 @@ fun SickCareScreen() {
                 Tx(gd["title"].loc(lang), Theme.type.title)
                 Tx(if (watching) t("Watching for ${num(d.int("watchLeft") ?: 0)} more days", "আরও ${num(d.int("watchLeft") ?: 0)} দিন খেয়াল রাখছি") else t("Day ${num(ep.int("day") ?: 1)}", "দিন ${num(ep.int("day") ?: 1)}"), Theme.type.caption, color = c.text2)
                 Gap(Ds.s1)
-                Tx(d["paused"].loc(lang), Theme.type.body, color = c.text2)
+                Tx(if (watching) t("Exercise is back on. Start gently. Your streak is safe.", "ব্যায়াম আবার চালু। হালকাভাবে শুরু করুন। আপনার ধারাবাহিকতা ঠিক আছে।") else d["paused"].loc(lang), Theme.type.body, color = c.text2)
             }
             Gap(Ds.s3)
             d["safety"]?.let {
