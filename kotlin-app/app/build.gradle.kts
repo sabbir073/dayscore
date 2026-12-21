@@ -23,7 +23,8 @@ android {
         versionCode = 200
         versionName = "2.0.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
-        buildConfigField("String", "API_BASE", "\"https://dayscore-api.gamesyap.com/v1\"")
+        // -PdsApiBase=http://localhost:5199/v1 points a test build at a local server; the default is the live API.
+        buildConfigField("String", "API_BASE", "\"" + (project.findProperty("dsApiBase") ?: "https://dayscore-api.gamesyap.com/v1") + "\"")
     }
 
     androidResources {
@@ -56,6 +57,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             manifestPlaceholders["appLabel"] = "DayScore 2"
+            // -PdsFast skips code shrinking, for quick test rounds on a phone.
+            if (project.hasProperty("dsFast")) { isMinifyEnabled = false; isShrinkResources = false }
         }
     }
 
