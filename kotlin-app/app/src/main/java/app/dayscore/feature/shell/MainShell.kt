@@ -80,6 +80,8 @@ fun MainShell() {
     var adding by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val current = Tab.entries[tab]
+    // Back from another tab goes to Home first; only Home leaves the app.
+    androidx.activity.compose.BackHandler(enabled = current != Tab.Home) { tab = Tab.Home.ordinal }
     Column(Modifier.fillMaxSize().background(Theme.c.page)) {
         Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
             when (current) {

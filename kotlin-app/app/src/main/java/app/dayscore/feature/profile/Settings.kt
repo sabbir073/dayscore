@@ -228,7 +228,7 @@ private fun DayTimes() {
         Gap(Ds.s4)
         Group {
             rows.forEach { (k, label, icon) ->
-                ListRow(label, null, icon, onClick = { which = k }, trailing = { Tx(clock(p.str(k), lang).ifBlank { "–" }, Theme.type.title, color = Theme.c.brand) })
+                ListRow(label, null, icon, onClick = { which = k }, trailing = { Tx(clock(p.str(k), lang).takeUnless { it.isBlank() || it == "–" } ?: t("Set", "বেছে নিন"), Theme.type.title, color = Theme.c.brand) })
             }
         }
         save.error?.let { Gap(Ds.s3); Tx(it, Theme.type.small, color = Theme.c.danger) }

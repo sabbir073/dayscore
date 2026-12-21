@@ -319,7 +319,7 @@ export class CoreController {
     const glasses = water?.glasses ?? 0; const goal = water?.goal ?? 8;
     const byDate = new Map(week.map((r) => [r.date, r]));
     return {
-      date: today, name: user.nickname || user.name.split(' ')[0], partOfDay: hour < 12 ? 'MORNING' : hour < 17 ? 'AFTERNOON' : hour < 20 ? 'EVENING' : 'NIGHT',
+      date: today, name: user.nickname || user.name.split(' ')[0], partOfDay: hour < 4 ? 'NIGHT' : hour < 12 ? 'MORNING' : hour < 17 ? 'AFTERNOON' : hour < 20 ? 'EVENING' : 'NIGHT',
       ...score, closed: summary?.closed ?? false, ...stats, unread,
       weather: weather?.value ?? null, mood: mood?.mood ?? null,
       water: { glasses, goal }, faith: { done: faithDone, total: faith.length, follow: followsFaith(profile.religionCode, profile.settings) }, dhikrToday: dhikr?.day === today ? dhikr.today ?? 0 : 0,

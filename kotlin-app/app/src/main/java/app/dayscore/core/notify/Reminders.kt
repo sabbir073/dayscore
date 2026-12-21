@@ -125,9 +125,11 @@ object Reminders {
 
     /** Five prayers for today and tomorrow, for people who follow the faith and have a location saved. */
     private suspend fun prayerAlarms(graph: AppGraph): List<JsonObject> {
+        val me = (graph.session.state.value as? app.dayscore.core.session.AuthState.SignedIn)?.me
+        // "Not now" to faith means no prayer alerts either, whatever the religion on the profile.
+        if (!app.dayscore.feature.faith.followsFaith(me)) return emptyList()
         val f = runCatching { graph.api.get("/faith/today") }.getOrNull() ?: return emptyList()
         if (f.str("layout") != "PRAYER_TIMES") return emptyList()
-        val me = (graph.session.state.value as? app.dayscore.core.session.AuthState.SignedIn)?.me
         val settings = me?.get("profile")?.get("settings")
         val off = settings["prayerRemindersOff"].arr.mapNotNull { (it as? JsonPrimitive)?.content?.lowercase() }.toSet()
         val alerts = runCatching { graph.api.get("/me/prayer-alerts") }.getOrNull()

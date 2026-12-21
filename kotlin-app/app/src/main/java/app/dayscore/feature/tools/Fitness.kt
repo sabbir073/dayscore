@@ -83,16 +83,18 @@ fun ProgramsScreen() {
     val nav = LocalNav.current
     val lang = LocalLang.current
     val c = Theme.c
+    // The faith programs are Quran programs, so only Muslims who follow their faith see them.
+    val quran = app.dayscore.feature.faith.myFaith() == "ISLAM" && app.dayscore.feature.faith.followsFaith(LocalGraph.current.session.current)
     var cat by rememberSaveable { mutableStateOf<String?>(null) }
     val l = rememberGet("/programs" + (cat?.let { "?category=$it" } ?: ""))
     Hub(t("Programs", "প্রোগ্রাম"), emptyList()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(null to t("All", "সব"), "FITNESS" to t("Fitness", "ফিটনেস"), "MIND" to t("Mind", "মন"), "SLEEP" to t("Sleep", "ঘুম"), "FOOD" to t("Food", "খাবার"), "STUDY" to t("Study", "পড়া"), "FAITH" to t("Faith", "ধর্ম"))
+            listOfNotNull(null to t("All", "সব"), "FITNESS" to t("Fitness", "ফিটনেস"), "MIND" to t("Mind", "মন"), "SLEEP" to t("Sleep", "ঘুম"), "FOOD" to t("Food", "খাবার"), "STUDY" to t("Study", "পড়া"), ("FAITH" to t("Faith", "ধর্ম")).takeIf { quran })
                 .forEach { (k, v) -> Chip(v, cat == k, { cat = k }) }
         }
         Gap(Ds.s3)
         LoadView(l) { d ->
-            val all = d.arr.mapNotNull { it as? JsonObject }
+            val all = d.arr.mapNotNull { it as? JsonObject }.filter { quran || it.str("category") != "FAITH" }
             val mine = all.filter { it["enrollment"] is JsonObject }
             if (mine.isNotEmpty()) {
                 SectionTitle(t("Doing now", "চলছে"))
@@ -106,13 +108,18 @@ fun ProgramsScreen() {
     }
 }
 
+private fun programIcon(category: String?) = when (category) {
+    "FITNESS" -> R.drawable.ic_dumbbell; "FOOD" -> R.drawable.ic_utensils; "MIND" -> R.drawable.ic_smile; "SLEEP" -> R.drawable.ic_moon
+    "STUDY" -> R.drawable.ic_graduation_cap; "FAITH" -> R.drawable.ic_book_open; "FINANCE" -> R.drawable.ic_wallet; else -> R.drawable.ic_flame
+}
+
 @Composable
 private fun ProgramCard(p: JsonObject, lang: String, onClick: () -> Unit) {
     val c = Theme.c
     val e = p["enrollment"] as? JsonObject
     Card(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(Ds.rSm)).background(c.brandSoft), contentAlignment = Alignment.Center) { Ic(R.drawable.ic_flame, tint = c.brand) }
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(Ds.rSm)).background(c.brandSoft), contentAlignment = Alignment.Center) { Ic(programIcon(p.str("category")), tint = c.brand) }
             HGap(Ds.s3)
             Column(Modifier.weight(1f)) {
                 Tx(p["title"].loc(lang), Theme.type.title, maxLines = 2)
@@ -159,7 +166,7 @@ fun ProgramDetailScreen(id: String) {
                 Card(color = c.brandSoft) {
                     Tx(t("Day ${e.int("day")} of ${e.int("of")}", "${num(e.int("of") ?: 0)} দিনের ${num(e.int("day") ?: 0)} নম্বর দিন"), Theme.type.h2)
                     Gap(Ds.s2); Progress((e.int("percent") ?: 0) / 100f); Gap(Ds.s2)
-                    Tx(e["days"].arr.joinToString(", ") { (it as? JsonPrimitive)?.content ?: "" } + " · " + clock(e.str("time"), lang), Theme.type.small, color = c.text2)
+                    Tx(e["days"].arr.map { dayName((it as? JsonPrimitive)?.content ?: "") }.joinToString(", ") + " · " + clock(e.str("time"), lang), Theme.type.small, color = c.text2)
                 }
                 Gap(Ds.s3)
                 if (e.str("status") == "ACTIVE") Btn(t("Do today's session", "আজকের সেশন করুন"), {
@@ -173,7 +180,7 @@ fun ProgramDetailScreen(id: String) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val paused = e.str("status") == "PAUSED"
                     Btn(if (paused) t("Resume", "আবার শুরু") else t("Pause", "থামান"), { act { g.api.patch("/enrollments/${e.str("id")}", body("status" to if (paused) "ACTIVE" else "PAUSED")); l.reload() } }, Modifier.weight(1f), kind = BtnKind.Secondary)
-                    Btn(t("End", "শেষ করুন"), { act { g.api.patch("/enrollments/${e.str("id")}", body("status" to "ENDED")); l.reload() } }, Modifier.weight(1f), kind = BtnKind.Danger)
+                    Btn(t("Leave", "ছেড়ে দিন"), { act { g.api.patch("/enrollments/${e.str("id")}", body("status" to "ENDED")); l.reload() } }, Modifier.weight(1f), kind = BtnKind.Danger)
                 }
                 if (act.error != null) Tx(t("Today is a rest day, or the session could not open.", "আজ বিশ্রামের দিন, অথবা সেশন খোলা গেল না।"), Theme.type.small, Modifier.padding(top = Ds.s2), color = c.text2)
             } else if (!wizard) {

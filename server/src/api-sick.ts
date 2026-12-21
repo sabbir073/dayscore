@@ -51,7 +51,7 @@ export class SickService {
       doctorCard: s.doctorCard ? { reason: s.doctorReason, text: s.doctorReason === 'RISK' ? RISK_LINE[s.risk ?? ''] ?? RISK_LINE.DEFAULT : REASON_LINE[s.doctorReason ?? 'DAYS'], diabetic: person.conditions.has('DIABETES_T2') } : null,
       safety: s.safety ? { emergency: '999', sheet: safety } : null, ask: s.ask,
       plan: e.endedOn ? [] : sickPlan({ wake: profile.wakeTime ?? '06:30', sleep: profile.sleepTime ?? '22:30', breakfast: profile.breakfastTime ?? '08:00', lunch: profile.lunchTime ?? '13:30', dinner: profile.dinnerTime ?? '20:30' }, row.feel),
-      softMeals: soft, paused: { en: 'Exercise, fasting challenges and hard goals are paused. Your streak is safe.', bn: 'ব্যায়াম, রোজার চ্যালেঞ্জ ও কঠিন লক্ষ্য বিরতিতে। আপনার স্ট্রিক নিরাপদ।' },
+      softMeals: soft, paused: { en: 'Exercise, fasting challenges and hard goals are paused. Your streak is safe.', bn: 'ব্যায়াম, রোজার চ্যালেঞ্জ ও কঠিন লক্ষ্য বিরতিতে। আপনার ধারাবাহিকতা নিরাপদ।' },
       note: { en: 'This is general care advice, not a diagnosis. I never suggest a dose: follow the label, your pharmacist or your doctor.', bn: 'এটি সাধারণ যত্নের পরামর্শ, রোগ নির্ণয় নয়। আমি কখনো ওষুধের মাত্রা বলি না: প্যাকেটের নির্দেশ, ফার্মাসিস্ট বা ডাক্তারের কথা মানুন।' },
       lang: user.locale === 'en' ? 'en' : 'bn',
     };

@@ -15,6 +15,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
+private class Ask(val light: Boolean)
+private val asks = mutableListOf<Ask>()
+private var before = true
+
 /** Clock and battery icons that stay readable on [ground]; the earlier look comes back when this leaves the screen. */
 @Composable
 fun StatusBarFor(ground: Color) {
@@ -23,9 +27,12 @@ fun StatusBarFor(ground: Color) {
     DisposableEffect(dark) {
         val w = (view.context as? Activity)?.window ?: return@DisposableEffect onDispose { }
         val bars = WindowCompat.getInsetsController(w, view)
-        val was = bars.isAppearanceLightStatusBars
-        bars.isAppearanceLightStatusBars = !dark
-        onDispose { bars.isAppearanceLightStatusBars = was }
+        // Two pages overlap while one slides over the other, so the newest page still on screen decides; none left: the first look.
+        if (asks.isEmpty()) before = bars.isAppearanceLightStatusBars
+        val mine = Ask(!dark)
+        asks += mine
+        bars.isAppearanceLightStatusBars = mine.light
+        onDispose { asks -= mine; bars.isAppearanceLightStatusBars = asks.lastOrNull()?.light ?: before }
     }
 }
 

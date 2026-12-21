@@ -121,6 +121,8 @@ export class GymController {
     // A weight typed on the first set carries to the sets not done yet.
     if (b.kg != null && Number(b.index) === 0) for (const x of it.sets.slice(1)) if (!x.done) x.kg = row.kg;
     it.skipped = false;
+    // The clock runs from the first set, not from when the page was opened hours earlier.
+    if (b.done && items.reduce((n, i) => n + i.sets.filter((x) => x.done).length, 0) === 1) await this.db.gymSession.update({ where: { id }, data: { startedAt: new Date() } });
     return this.out(await this.put(id, items), await this.catalog());
   }
 

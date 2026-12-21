@@ -344,7 +344,16 @@ fun SickCareScreen() {
                     }
                 }
             }
-            val plan = d["plan"].objs
+            // Near the top: someone who feels better should not have to scroll past the whole plan.
+            if (active) {
+                Gap(Ds.s3)
+                Btn(t("I am well now", "আমি এখন সুস্থ"), { act { g.api.post("/health/sick-care/recover", body()); l.reload() } }, kind = BtnKind.Secondary, busy = act.busy, icon = R.drawable.ic_circle_check)
+            }
+            val whole = d["plan"].objs
+            var showAll by rememberSaveable { mutableStateOf(false) }
+            val clockNow = java.time.LocalTime.now().toString().take(5)
+            val plan = if (showAll) whole else whole.filter { (it.str("at") ?: "99") >= clockNow }.take(6)
+            if (whole.isNotEmpty() && plan.isEmpty()) { SectionTitle(t("Today's gentle plan", "আজকের হালকা পরিকল্পনা")); Tx(t("Today's plan is done. Rest well tonight.", "আজকের পরিকল্পনা শেষ। রাতে ভালো করে বিশ্রাম নিন।"), Theme.type.body, color = c.text2) }
             if (plan.isNotEmpty()) {
                 SectionTitle(t("Today's gentle plan", "আজকের হালকা পরিকল্পনা"))
                 plan.forEach { p ->
@@ -352,16 +361,13 @@ fun SickCareScreen() {
                     ListRow(p["title"].loc(lang), clock(p.str("at"), lang), ic, onClick = null)
                 }
             }
+            if (!showAll && plan.size < whole.size) Btn(t("See the whole day", "পুরো দিনেরটা দেখুন"), { showAll = true }, kind = BtnKind.Ghost)
             gd["homeCare"].arr.takeIf { it.isNotEmpty() }?.let { SectionTitle(t("Care at home", "বাড়িতে যত্ন")); Lines(it, lang) }
             gd["food"].arr.takeIf { it.isNotEmpty() }?.let { SectionTitle(t("What to eat", "কী খাবেন")); Lines(it, lang) }
             d["softMeals"].objs.takeIf { it.isNotEmpty() }?.let { m -> Tx(t("Soft dishes: ", "নরম খাবার: ") + m.joinToString(", ") { it["name"].loc(lang) }, Theme.type.body, color = c.text2) }
             gd["doctorWhen"].arr.takeIf { it.isNotEmpty() }?.let { SectionTitle(t("See a doctor if", "ডাক্তার দেখাবেন যদি")); Lines(it, lang) }
             Gap(Ds.s3)
             Tx(d["note"].loc(lang), Theme.type.caption, color = c.text3)
-            if (active) {
-                Gap(Ds.s4)
-                Btn(t("I am well now", "আমি এখন সুস্থ"), { act { g.api.post("/health/sick-care/recover", body()); l.reload() } }, busy = act.busy, icon = R.drawable.ic_circle_check)
-            }
             act.error?.let { Tx(it, Theme.type.caption, color = c.danger) }
         }
     }

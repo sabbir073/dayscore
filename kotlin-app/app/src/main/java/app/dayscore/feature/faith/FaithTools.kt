@@ -492,9 +492,13 @@ private fun PrayerSettingsScreen() {
     var pickPlace by rememberSaveable { mutableStateOf(false) }
     Hub(t("Prayer settings", "নামাজের সেটিংস"), emptyList()) {
         val times = prayerTimesFor(faith.data, settings)
+        // Until a place is chosen the times are for Dhaka; say so, in the language of the app.
+        val saved = settings.str("placeName")
+        val city = faith.data?.get("prayer").str("city")
+        val place = saved ?: places.data?.objs?.firstOrNull { it.str("en").equals(city, true) }?.str(lang) ?: if (city == null || city.equals("Dhaka", true)) t("Dhaka", "ঢাকা") else city
         if (times != null) {
             Card {
-                Tx(t("Today in ", "আজ ") + (settings.str("placeName") ?: faith.data?.get("prayer").str("city") ?: ""), Theme.type.caption, color = c.text2)
+                Tx(t("Today in ", "আজ ") + (place), Theme.type.caption, color = c.text2)
                 Gap(6.dp)
                 prayerNames().forEachIndexed { i, nm ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Tx(nm, Theme.type.body, Modifier.weight(1f)); Tx(clock("%02d:%02d".format(times[i].hour, times[i].minute), lang), Theme.type.title, color = pal.ink()) }
@@ -502,6 +506,7 @@ private fun PrayerSettingsScreen() {
             }
         }
         SectionTitle(t("Location", "স্থান"), if (pickPlace) t("Close", "বন্ধ") else t("Change", "বদলান")) { pickPlace = !pickPlace }
+        if (!pickPlace) Card { Tx(place, Theme.type.title) }
         if (pickPlace) LoadView(places) { d ->
             Card(padding = PaddingValues(vertical = 4.dp)) {
                 d.objs.forEach { p ->
