@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import app.dayscore.R
 import app.dayscore.ui.theme.Ds
 import app.dayscore.ui.theme.Theme
+import app.dayscore.ui.theme.t
 
 /** A Lucide icon from res/drawable, tinted. */
 @Composable
@@ -72,7 +74,7 @@ fun Btn(
     val on = enabled && !busy
     Row(
         modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(if (enabled) bg else bg.copy(alpha = .5f))
-            .clickable(enabled = on, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp),
+            .clickable(enabled = on, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = fg, strokeWidth = 2.dp)
@@ -97,8 +99,8 @@ fun Card(
 /** Figma AppBar: 56 high, back button, title, optional actions. */
 @Composable
 fun AppBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = Ds.s2), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconBtn(R.drawable.ic_arrow_left, onBack, label = "Back") else HGap(Ds.s2)
+    Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = Ds.s2), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconBtn(R.drawable.ic_arrow_left, onBack, label = t("Back", "পেছনে")) else HGap(Ds.s2)
         Tx(title, Theme.type.title.copy(fontSize = Theme.type.h2.fontSize, fontFamily = Theme.type.h2.fontFamily), Modifier.weight(1f).padding(horizontal = Ds.s2), maxLines = 1)
         actions()
     }

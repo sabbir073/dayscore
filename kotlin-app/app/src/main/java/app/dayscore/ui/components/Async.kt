@@ -23,6 +23,7 @@ fun rememberAction(): Action {
     val scope = rememberCoroutineScope()
     val offline = t("No internet. Check the connection and try again.", "ইন্টারনেট নেই। সংযোগ দেখে আবার চেষ্টা করুন।")
     val generic = t("Something went wrong. Please try again.", "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।")
+    val lang = androidx.compose.runtime.rememberUpdatedState(app.dayscore.ui.theme.LocalLang.current)
     lateinit var a: Action
     a = remember {
         Action { block ->
@@ -30,7 +31,7 @@ fun rememberAction(): Action {
                 a.busy = true; a.error = null
                 try { block() }
                 catch (e: CancellationException) { throw e }
-                catch (e: ApiError) { a.error = if (e.offline) offline else e.message ?: generic }
+                catch (e: ApiError) { a.error = if (e.offline) offline else app.dayscore.core.util.userMessage(e, lang.value) ?: generic }
                 catch (e: Exception) { a.error = generic }
                 finally { a.busy = false }
             }

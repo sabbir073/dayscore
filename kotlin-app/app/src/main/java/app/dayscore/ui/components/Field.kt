@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.dayscore.R
+import app.dayscore.core.util.latinDigits
 import app.dayscore.ui.theme.Ds
 import app.dayscore.ui.theme.Theme
 import app.dayscore.ui.theme.t
@@ -47,6 +48,7 @@ fun Field(
     val fg = if (onBrand) Color.White else c.text
     val hint = if (onBrand) Color.White.copy(alpha = .6f) else c.text3
     val shape = RoundedCornerShape(Ds.rLg)
+    val numeric = type == KeyboardType.Number || type == KeyboardType.Decimal || type == KeyboardType.Phone || type == KeyboardType.NumberPassword
     Column(modifier.fillMaxWidth()) {
         if (!onBrand) { Tx(label, Theme.type.caption, color = c.text2); Gap(6.dp) }
         Row(
@@ -59,7 +61,7 @@ fun Field(
             if (leading != null) { Ic(leading, tint = hint, size = 20.dp); HGap(Ds.s3) }
             if (prefix != null) { Tx(prefix, Theme.type.title, color = fg); HGap(Ds.s3) }
             BasicTextField(
-                value, onChange, Modifier.weight(1f).padding(vertical = 16.dp).semantics { contentDescription = label },
+                value, { v -> onChange(if (numeric) latinDigits(v) else v) }, Modifier.weight(1f).padding(vertical = 16.dp).semantics { contentDescription = label },
                 textStyle = Theme.type.body.copy(color = fg), singleLine = true, cursorBrush = SolidColor(if (onBrand) Color.White else c.brand),
                 keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else type, imeAction = ime),
                 keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }),

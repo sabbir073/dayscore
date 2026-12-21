@@ -22,10 +22,10 @@ fun JsonElement?.dbl(k: String): Double? = ((this as? JsonObject)?.get(k) as? Js
 fun JsonElement?.bool(k: String): Boolean? = ((this as? JsonObject)?.get(k) as? JsonPrimitive)?.booleanOrNull
 operator fun JsonElement?.get(k: String): JsonElement? = (this as? JsonObject)?.get(k)?.takeUnless { it is JsonNull }
 
-/** A bilingual value {en, bn} or a plain string, in the chosen language. */
+/** A bilingual value {en, bn}, the same wrapped as {text: {en, bn}}, or a plain string, in the chosen language. */
 fun JsonElement?.loc(lang: String): String = when (this) {
     is JsonPrimitive -> contentOrNull ?: ""
-    is JsonObject -> str(lang) ?: str("en") ?: str("bn") ?: ""
+    is JsonObject -> str(lang) ?: str("en") ?: str("bn") ?: this["text"].loc(lang)
     else -> ""
 }
 

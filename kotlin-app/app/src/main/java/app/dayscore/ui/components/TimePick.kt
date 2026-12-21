@@ -20,16 +20,17 @@ import app.dayscore.ui.theme.t
 @Composable
 fun TimePick(hm: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
     val c = Theme.c
-    val init = hm?.split(":")
-    val st = rememberTimePickerState(init?.getOrNull(0)?.toIntOrNull() ?: 7, init?.getOrNull(1)?.toIntOrNull() ?: 0, is24Hour = false)
+    // Nothing picked yet: start at the coming full hour, the nearest useful time.
+    val init = (hm ?: "%02d:00".format((java.time.LocalTime.now().hour + 1) % 24)).split(":")
+    val st = rememberTimePickerState(init.getOrNull(0)?.toIntOrNull() ?: 7, init.getOrNull(1)?.toIntOrNull() ?: 0, is24Hour = false)
     Dialog(onDismissRequest = onClose) {
         Card(radius = Ds.rXl, padding = PaddingValues(Ds.s5)) {
             Tx(t("Pick a time", "সময় বেছে নিন"), Theme.type.h2); Gap(Ds.s4)
-            TimePicker(st, colors = TimePickerDefaults.colors(
+            AppLocale { TimePicker(st, colors = TimePickerDefaults.colors(
                 selectorColor = c.brand, clockDialSelectedContentColor = c.onBrand, clockDialColor = c.surface2,
                 timeSelectorSelectedContainerColor = c.brandSoft, timeSelectorSelectedContentColor = c.brand,
                 periodSelectorSelectedContainerColor = c.brandSoft, periodSelectorSelectedContentColor = c.brand,
-            ))
+            )) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn(t("Cancel", "বাদ"), onClose, Modifier.weight(1f), kind = BtnKind.Secondary)
                 Btn(t("OK", "ঠিক আছে"), { onPick("%02d:%02d".format(st.hour, st.minute)); onClose() }, Modifier.weight(1f))

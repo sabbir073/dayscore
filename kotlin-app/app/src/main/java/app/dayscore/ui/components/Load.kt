@@ -62,9 +62,9 @@ fun LoadView(l: Loaded, content: @Composable (JsonElement) -> Unit) {
                     title = when { off -> t("Turned off for now", "এখন বন্ধ আছে"); e.offline -> t("No internet", "ইন্টারনেট নেই"); else -> t("Couldn't load", "লোড হয়নি") },
                     body = when { off -> t("This part is switched off for now. It will be back soon.", "এই অংশটি এখন বন্ধ আছে। শিগগিরই ফিরবে।")
                         e.offline -> t("Check the connection and try again.", "সংযোগ দেখে আবার চেষ্টা করুন।")
-                        else -> e.message ?: "" },
+                        else -> app.dayscore.core.util.userMessage(e, app.dayscore.ui.theme.LocalLang.current) ?: "" },
                     icon = if (e.offline) R.drawable.ic_wifi_off else R.drawable.ic_circle_alert,
-                    action = if (off) null else t("Try again", "আবার চেষ্টা করুন"), onAction = l::reload,
+                    action = t("Try again", "আবার চেষ্টা করুন"), onAction = l::reload,
                 )
             }
         }
