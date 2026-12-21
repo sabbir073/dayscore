@@ -86,6 +86,20 @@ fun WelcomeScreen(expired: Boolean, onStart: () -> Unit, onSignIn: () -> Unit) {
     }
 }
 
+/** What is wrong with a typed email, or null. Bangla phonetic keyboards turn an address into Bangla letters, so that gets its own words. */
+@Composable
+internal fun emailCheck(): (String) -> String? {
+    val letters = t("Type your email in English letters.", "ইমেইলটি ইংরেজি অক্ষরে লিখুন। কিবোর্ড ইংরেজিতে বদলে নিন।")
+    val shape = t("Enter a full email, like name@gmail.com.", "পুরো ইমেইল লিখুন, যেমন name@gmail.com।")
+    return { e -> when { e.any { it.code > 127 } -> letters; !EMAIL.matches(e.trim()) -> shape; else -> null } }
+}
+
+/** A hidden password in Bangla letters could not be typed again on another keyboard. */
+@Composable
+private fun banglaPassword() = t("Your password has Bangla letters in it. Switch the keyboard to English and type it again.", "পাসওয়ার্ডে বাংলা অক্ষর ঢুকে গেছে। কিবোর্ড ইংরেজিতে বদলে আবার লিখুন।")
+
+private val EMAIL = Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}")
+
 /** Email + password sign-in, with the phone code as the other way in. */
 @Composable
 fun SignInScreen(onBack: () -> Unit, onSignUp: () -> Unit, onForgot: () -> Unit, onPhone: (() -> Unit)?) {
@@ -94,7 +108,11 @@ fun SignInScreen(onBack: () -> Unit, onSignUp: () -> Unit, onForgot: () -> Unit,
     var pass by rememberSaveable { mutableStateOf("") }
     val act = rememberAction()
     val missing = t("Enter your email and password.", "ইমেইল আর পাসওয়ার্ড লিখুন।")
-    val go = { if (email.isBlank() || pass.isBlank()) act.error = missing else act { session.signIn(email, pass) } }
+    val check = emailCheck()
+    val go = {
+        val bad = check(email)
+        when { email.isBlank() || pass.isBlank() -> act.error = missing; bad != null -> act.error = bad; else -> act { session.signIn(email, pass) } }
+    }
     BrandPage(onBack = onBack, dots = 3, dot = 1) {
         Character(R.drawable.char_general_f_wave, 150.dp, Modifier.align(Alignment.CenterHorizontally))
         Gap(12.dp)
@@ -122,11 +140,16 @@ fun SignUpScreen(onBack: () -> Unit, onSignIn: () -> Unit, onPhone: (() -> Unit)
     var pass by rememberSaveable { mutableStateOf("") }
     val act = rememberAction()
     val tooShort = t("Use at least 8 characters for the password.", "পাসওয়ার্ডে কমপক্ষে ৮টি অক্ষর দিন।")
+    val bangla = banglaPassword()
     val missing = t("Fill in your name, email and password.", "নাম, ইমেইল আর পাসওয়ার্ড লিখুন।")
+    val check = emailCheck()
     val go = {
+        val bad = check(email)
         when {
             name.isBlank() || email.isBlank() || pass.isBlank() -> act.error = missing
+            bad != null -> act.error = bad
             pass.length < 8 -> act.error = tooShort
+            pass.any { it.code > 127 } -> act.error = bangla
             else -> act { session.signUp(name, email, pass) }
         }
     }
@@ -191,7 +214,7 @@ fun CodeScreen(
         BrandTitle(t("Enter the code", "কোডটি লিখুন"), t("We sent it to $target.", "$target-এ কোড পাঠানো হয়েছে।"))
         if (shownCode != null) { Gap(8.dp); Tx(t("Test code: $shownCode", "পরীক্ষার কোড: $shownCode"), Theme.type.caption, Modifier.fillMaxWidth(), color = White, align = TextAlign.Center) }
         Gap(24.dp)
-        Field(code, { v -> code = v.filter { it.isDigit() }.take(6) }, t("6-digit code", "৬ সংখ্যার কোড"), type = KeyboardType.NumberPassword, ime = ImeAction.Go, onDone = go, onBrand = true)
+        Field(code, { v -> code = app.dayscore.core.util.latinDigits(v).filter { it.isDigit() }.take(6) }, t("6-digit code", "৬ সংখ্যার কোড"), type = KeyboardType.NumberPassword, ime = ImeAction.Go, onDone = go, onBrand = true)
         ErrorBox(act.error)
         Gap(16.dp)
         Btn(t("Confirm", "নিশ্চিত করুন"), go, kind = BtnKind.OnBrand, busy = act.busy, enabled = code.length >= 4)
@@ -210,6 +233,9 @@ fun ForgotScreen(onBack: () -> Unit, onDone: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
     var pass by rememberSaveable { mutableStateOf("") }
     var done by rememberSaveable { mutableStateOf(false) }
+    val bangla = banglaPassword()
+    var again by rememberSaveable { mutableStateOf(false) }
+    val check = emailCheck()
     val act = rememberAction()
     val short = t("Use at least 8 characters for the password.", "পাসওয়ার্ডে কমপক্ষে ৮টি অক্ষর দিন।")
     BrandPage(onBack = onBack) {
@@ -221,21 +247,23 @@ fun ForgotScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 Gap(24.dp); Btn(t("Go to sign in", "সাইন ইনে যান"), onDone, kind = BtnKind.OnBrand)
             }
             !sent -> {
-                BrandTitle(t("Reset your password", "পাসওয়ার্ড রিসেট"), t("Enter the email or phone of your account. We'll send a code.", "অ্যাকাউন্টের ইমেইল বা ফোন নম্বর লিখুন। আমরা একটি কোড পাঠাব।"))
+                BrandTitle(t("Reset your password", "পাসওয়ার্ড রিসেট"), t("Enter the email of your account. We'll send a code.", "অ্যাকাউন্টের ইমেইল লিখুন। আমরা একটি কোড পাঠাব।"))
                 Gap(24.dp)
-                Field(to, { to = it }, t("Email or phone", "ইমেইল বা ফোন"), type = KeyboardType.Email, onBrand = true, leading = R.drawable.ic_mail)
+                Field(to, { to = it }, t("Email", "ইমেইল"), type = KeyboardType.Email, onBrand = true, leading = R.drawable.ic_mail)
                 ErrorBox(act.error); Gap(16.dp)
-                Btn(t("Send code", "কোড পাঠান"), { if (to.isNotBlank()) act { dev = session.forgot(to); sent = true } }, kind = BtnKind.OnBrand, busy = act.busy)
+                Btn(t("Send code", "কোড পাঠান"), { val bad = check(to); if (bad != null) act.error = bad else act { dev = session.forgot(to); sent = true } }, kind = BtnKind.OnBrand, busy = act.busy)
             }
             else -> {
-                BrandTitle(t("Set a new password", "নতুন পাসওয়ার্ড দিন"), t("Enter the code we sent to $to.", "$to-এ পাঠানো কোডটি লিখুন।"))
+                BrandTitle(t("Set a new password", "নতুন পাসওয়ার্ড দিন"), t("Enter the code we sent to $to. Check the spam folder too.", "$to-এ পাঠানো কোডটি লিখুন। স্প্যাম ফোল্ডারও দেখুন।"))
                 if (dev != null) { Gap(8.dp); Tx(t("Test code: $dev", "পরীক্ষার কোড: $dev"), Theme.type.caption, Modifier.fillMaxWidth(), color = White, align = TextAlign.Center) }
                 Gap(24.dp)
-                Field(code, { v -> code = v.filter { it.isDigit() }.take(6) }, t("Code", "কোড"), type = KeyboardType.NumberPassword, onBrand = true)
+                Field(code, { v -> code = app.dayscore.core.util.latinDigits(v).filter { it.isDigit() }.take(6) }, t("Code", "কোড"), type = KeyboardType.NumberPassword, onBrand = true)
                 Gap(12.dp)
                 Field(pass, { pass = it }, t("New password", "নতুন পাসওয়ার্ড"), password = true, ime = ImeAction.Done, onBrand = true, leading = R.drawable.ic_lock)
                 ErrorBox(act.error); Gap(16.dp)
-                Btn(t("Save password", "পাসওয়ার্ড সেভ করুন"), { if (pass.length < 8) act.error = short else act { session.reset(to, code, pass); done = true } }, kind = BtnKind.OnBrand, busy = act.busy)
+                Btn(t("Save password", "পাসওয়ার্ড সেভ করুন"), { if (pass.length < 8) act.error = short else if (pass.any { it.code > 127 }) act.error = bangla else act { session.reset(to, code, pass); done = true } }, kind = BtnKind.OnBrand, busy = act.busy)
+                LinkText(if (again) t("Code sent again", "আবার কোড পাঠানো হয়েছে") else t("Send the code again", "আবার কোড পাঠান"), { act { dev = session.forgot(to); again = true } })
+                LinkText(t("Use another email", "অন্য ইমেইল দিন"), { sent = false; again = false; code = ""; act.error = null })
             }
         }
     }
