@@ -357,7 +357,7 @@ private fun Visits() {
         val list = d.objs
         if (list.isEmpty()) Card { Tx(t("Keep each visit: why you went, questions to ask, what the doctor said.", "প্রতিটি ভিজিট রাখুন: কেন গেলেন, কী জিজ্ঞেস করবেন, ডাক্তার কী বললেন।"), Theme.type.body, color = c.text2) }
         else Card(padding = PaddingValues(vertical = 4.dp)) {
-            list.forEach { v -> ListRow(v.str("doctor") ?: v.str("reason") ?: t("Visit", "ভিজিট"), listOfNotNull(longDate(v.str("date"), lang), v.str("place")).joinToString(" · "), R.drawable.ic_calendar, { nav.navigate(VisitEdit(v.str("id"))) }) }
+            list.forEach { v -> ListRow(v.str("doctor")?.ifBlank { null } ?: v.str("reason")?.ifBlank { null } ?: t("Visit", "ভিজিট"), listOfNotNull(longDate(v.str("date"), lang), v.str("place")?.ifBlank { null }).joinToString(" · "), R.drawable.ic_calendar, { nav.navigate(VisitEdit(v.str("id"))) }) }
         }
         Gap(Ds.s3)
         Btn(t("Add visit", "ভিজিট যোগ করুন"), { nav.navigate(VisitEdit()) }, kind = BtnKind.Secondary, icon = R.drawable.ic_plus)
@@ -387,12 +387,12 @@ fun VisitEditScreen(id: String?) {
             Gap(Ds.s4); Field(doctor, { doctor = it }, t("Doctor", "ডাক্তার"))
             Gap(Ds.s4); Field(place, { place = it }, t("Hospital or chamber", "হাসপাতাল বা চেম্বার"))
             Gap(Ds.s4); Field(reason, { reason = it }, t("Why you're going", "কেন যাচ্ছেন"))
-            Gap(Ds.s4); Field(qs, { qs = it }, t("Questions to ask (one per line)", "যা জিজ্ঞেস করবেন (প্রতি লাইনে একটি)"))
-            Gap(Ds.s4); Field(notes, { notes = it }, t("What the doctor said", "ডাক্তার কী বললেন"))
-            act.error?.let { Gap(Ds.s3); Tx(it, Theme.type.small, color = c.danger) }
+            Gap(Ds.s4); Field(qs, { qs = it }, t("Questions to ask (one per line)", "যা জিজ্ঞেস করবেন (প্রতি লাইনে একটি)"), lines = 3)
+            Gap(Ds.s4); Field(notes, { notes = it }, t("What the doctor said", "ডাক্তার কী বললেন"), lines = 3)
             if (id != null) { Gap(Ds.s4); Btn(t("Delete", "মুছে ফেলুন"), { del { g.api.delete("/health/visits/$id"); nav.popBackStack() } }, kind = BtnKind.Danger, busy = del.busy) }
             Gap(Ds.s6)
         }
+        act.error?.let { Tx(it, Theme.type.small, Modifier.padding(start = Ds.s4, end = Ds.s4, top = Ds.s3), color = c.danger) }
         Box(Modifier.padding(Ds.s4)) {
             Btn(t("Save", "সেভ করুন"), {
                 act {
@@ -401,7 +401,7 @@ fun VisitEditScreen(id: String?) {
                     if (id == null) g.api.post("/health/visits", b) else g.api.patch("/health/visits/$id", b)
                     nav.popBackStack()
                 }
-            }, busy = act.busy)
+            }, busy = act.busy, enabled = listOf(doctor, place, reason, qs, notes).any { it.isNotBlank() })
         }
     }
 }

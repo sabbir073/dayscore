@@ -464,7 +464,7 @@ private fun MessageScreen() {
             else Btn(t("I read it", "পড়েছি"), { act { g.api.post("/faith/read"); l.reload() } }, busy = act.busy)
             SectionTitle(t("My note", "আমার নোট"))
             val text = note ?: read.str("note") ?: ""
-            Field(text, { note = it }, t("What it means to me today", "আজ আমার কাছে এর মানে"), ime = androidx.compose.ui.text.input.ImeAction.Done)
+            Field(text, { note = it }, t("What it means to me today", "আজ আমার কাছে এর মানে"), lines = 3)
             Gap(10.dp)
             Btn(t("Save note", "নোট সেভ"), { act { g.api.post("/faith/read", body("note" to text, "onlyNote" to true)); note = null; l.reload() } }, kind = BtnKind.Secondary, enabled = note != null)
         }

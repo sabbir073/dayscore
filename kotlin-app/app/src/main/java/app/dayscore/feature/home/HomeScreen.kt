@@ -163,8 +163,9 @@ private fun HomeBody(d: JsonElement, reload: () -> Unit) {
 private fun ScoreCard(d: JsonElement, score: Int, female: Boolean) {
     val c = Theme.c
     val lang = LocalLang.current
-    val week = d["week"].objs.mapNotNull { it.int("score") }
-    val weekAvg = if (week.isEmpty()) null else week.average().toInt()
+    // An untouched today must not pull the average down every morning.
+    val week = d["week"].objs.filterNot { it.bool("today") == true && it.int("score") == 0 }.mapNotNull { it.int("score") }
+    val weekAvg = d.int("avg7") ?: if (week.isEmpty()) null else kotlin.math.round(week.average()).toInt()
     Card(radius = Ds.rXl) {
         Row {
             Column(Modifier.weight(1f)) {

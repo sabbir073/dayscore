@@ -142,9 +142,9 @@ private fun NoteQuick(onDone: () -> Unit) {
     val g = LocalGraph.current
     var text by rememberSaveable { mutableStateOf("") }
     val act = rememberAction()
-    val save = { if (text.isNotBlank()) act { g.api.sendOrQueue("POST", "/r/notes", body("title" to text.trim().take(80), "body" to text.trim())); onDone() } }
+    val save = { if (text.isNotBlank()) act { g.api.sendOrQueue("POST", "/r/notes", body("title" to text.trim().lineSequence().first().take(80), "body" to text.trim())); onDone() } }
     Tx(t("New note", "নতুন নোট"), Theme.type.h2); Gap(Ds.s4)
-    Field(text, { text = it }, t("Write something", "কিছু লিখুন"), ime = ImeAction.Done, onDone = save)
+    Field(text, { text = it }, t("Write something", "কিছু লিখুন"), lines = 4)
     act.error?.let { Gap(8.dp); Tx(it, Theme.type.small, color = Theme.c.danger) }
     Gap(Ds.s4); Btn(t("Save note", "নোট সেভ করুন"), save, busy = act.busy, enabled = text.isNotBlank())
 }

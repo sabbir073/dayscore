@@ -294,7 +294,7 @@ export class CoreController {
     const nowHm = new Intl.DateTimeFormat('en-GB', { timeZone: profile.timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
     const weekStart = addDays(today, -((dow(today) + 1) % 7)); // weeks start on Saturday
     const [tasks, stats, week, water, study, spent, mood, enrollment, unread, summary, weather, survey] = await Promise.all([
-      this.days.tasks(uid, today), this.days.stats(uid, today), this.days.range(uid, weekStart, addDays(weekStart, 6)),
+      this.days.tasks(uid, today), this.days.stats(uid, today), this.days.range(uid, addDays(today, -6), addDays(weekStart, 6)),
       this.db.waterLog.findUnique({ where: { userId_date: { userId: uid, date: toDate(today) } } }),
       this.db.studySession.aggregate({ where: { userId: uid, date: toDate(today) }, _sum: { minutes: true } }),
       this.db.transaction.aggregate({ where: { userId: uid, date: toDate(today), type: 'EXPENSE' }, _sum: { amount: true } }),
@@ -318,11 +318,14 @@ export class CoreController {
     const mins = study._sum.minutes ?? 0;
     const glasses = water?.glasses ?? 0; const goal = water?.goal ?? 8;
     const byDate = new Map(week.map((r) => [r.date, r]));
+    const past7 = week.filter((r) => r.date <= today);
     return {
       date: today, name: user.nickname || user.name.split(' ')[0], partOfDay: hour < 4 ? 'NIGHT' : hour < 12 ? 'MORNING' : hour < 17 ? 'AFTERNOON' : hour < 20 ? 'EVENING' : 'NIGHT',
       ...score, closed: summary?.closed ?? false, ...stats, unread,
       weather: weather?.value ?? null, mood: mood?.mood ?? null,
       water: { glasses, goal }, faith: { done: faithDone, total: faith.length, follow: followsFaith(profile.religionCode, profile.settings) }, dhikrToday: dhikr?.day === today ? dhikr.today ?? 0 : 0,
+      // The last 7 days that have a score, the same figure the Report tab shows.
+      avg7: past7.length ? Math.round(past7.reduce((s, r) => s + r.score, 0) / past7.length) : null,
       week: Array.from({ length: 7 }, (_, i) => { const d = addDays(weekStart, i); return { date: d, score: d <= today ? byDate.get(d)?.score ?? (d === today ? score.score : null) : null, today: d === today }; }),
       nextUp, companion: await this.pickMessage(uid, hour < 17 ? 'MORNING' : 'NIGHT', user.name, score.score, stats.streak, nextUp, profile.religionCode),
       groups,

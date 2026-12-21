@@ -6,8 +6,8 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 
 ## Result
 
-- 87 findings: 19 blockers, 45 should fix, 23 polish. All 87 are fixed in the code.
-- About 100 of the app's screens, tabs and forms were opened on the phone and looked at in screenshots.
+- 91 findings: 19 blockers, 47 should fix, 25 polish. All 91 are fixed in the code.
+- Every page the app can reach was opened on the phone and looked at in screenshots: about 100 screens, tabs and forms. Phone-number sign-in was not, because it is switched off.
 - App unit tests pass. All 38 server test files pass.
 - The live server still runs the first deploy. Findings marked "server" below work there only after a second deploy.
 
@@ -36,12 +36,11 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 
 ## Not done, and why
 
-- **Second live deploy.** Not approved yet. Without it, on live: period tracking says "not available" to women (71), child vaccines and growth stay closed (47), a task close after an earlier one may not ring (49), follow-ups can be lost (48), older app copies can overwrite settings (39), diet chart ignores the chosen gender (72), gym time is too long (78), and the night greeting is wrong (86).
+- **Second live deploy.** Not approved yet. Without it, on live: period tracking says "not available" to women (71), child vaccines and growth stay closed (47), a task close after an earlier one may not ring (49), follow-ups can be lost (48), older app copies can overwrite settings (39), diet chart ignores the chosen gender (72), gym time is too long (78), the night greeting is wrong (86), and the 7-day figure on Home can differ slightly from Report (91).
 - **Real push from the live server.** Needs the owner's own sign-in.
 - **Privacy download.** The server returns the data; saving the file on the phone was not driven.
 - **Content for Hindu, Christian and Buddhist users is thin** (two learn items each). This is a content decision.
 - **"যাচাই চলছে" under hadith** stays until someone checks the texts.
-- **Not opened on the phone:** the doctor visit form and the score help page. The last wording fix on the sick page (87) was also not looked at there.
 
 ## All findings
 
@@ -134,3 +133,7 @@ The test accounts lived on a local copy of the server on the PC, reached over th
 | 85 | Prayer settings, day times | No place shown, "Dhaka" in English; empty meal times showed only a dash | polish | fixed |
 | 86 | Home | After midnight the greeting said "Good morning" | polish | fixed (server) |
 | 87 | Sick care | After "I am well now" the page still said exercise is paused | polish | fixed |
+| 88 | Doctor visit, notes, quick note, today's thought | Text boxes allowed one line only, though the page asks for "one per line"; long notes could not be written properly | should fix | fixed |
+| 89 | Doctor visit | An empty visit could be saved | polish | fixed |
+| 90 | Doctor visit | A visit without a doctor showed an empty title; a failed save hid its message below the screen | polish | fixed |
+| 91 | Home and Report | "7 days" showed 15% on Home and 31% on Report: Home counted the new, still empty day | should fix | fixed; exact match needs the server deploy |

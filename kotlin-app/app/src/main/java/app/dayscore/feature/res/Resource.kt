@@ -176,7 +176,7 @@ fun ResEditScreen(name: String, id: String?) {
             res.fields.forEach { f ->
                 val label = t(f.en, f.bn)
                 when (f) {
-                    is F.Text -> Field(vals[f.key].orEmpty(), { vals[f.key] = it }, label)
+                    is F.Text -> Field(vals[f.key].orEmpty(), { vals[f.key] = it }, label, lines = if (f.long) 4 else 1)
                     is F.Num -> Field(vals[f.key].orEmpty(), { vals[f.key] = it }, label, type = KeyboardType.Decimal, prefix = if (f.money) "৳" else null)
                     is F.Date, is F.Time -> {
                         Tx(label, Theme.type.caption, color = c.text2); Gap(6.dp)

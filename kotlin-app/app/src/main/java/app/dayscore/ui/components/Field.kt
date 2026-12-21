@@ -35,13 +35,13 @@ import app.dayscore.ui.theme.Ds
 import app.dayscore.ui.theme.Theme
 import app.dayscore.ui.theme.t
 
-/** A labelled text box. [onBrand] gives the white-on-purple look of the sign-in pages. */
+/** A labelled text box. [onBrand] gives the white-on-purple look of the sign-in pages. More than one of [lines] makes room for longer text, where Enter starts a new line. */
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier,
     placeholder: String = "", type: KeyboardType = KeyboardType.Text, password: Boolean = false,
     ime: ImeAction = ImeAction.Next, onDone: () -> Unit = {}, onBrand: Boolean = false, error: String? = null,
-    @DrawableRes leading: Int? = null, prefix: String? = null,
+    @DrawableRes leading: Int? = null, prefix: String? = null, lines: Int = 1,
 ) {
     val c = Theme.c
     var show by rememberSaveable { mutableStateOf(false) }
@@ -62,8 +62,8 @@ fun Field(
             if (prefix != null) { Tx(prefix, Theme.type.title, color = fg); HGap(Ds.s3) }
             BasicTextField(
                 value, { v -> onChange(if (numeric) latinDigits(v) else v) }, Modifier.weight(1f).padding(vertical = 16.dp).semantics { contentDescription = label },
-                textStyle = Theme.type.body.copy(color = fg), singleLine = true, cursorBrush = SolidColor(if (onBrand) Color.White else c.brand),
-                keyboardOptions = KeyboardOptions(hintLocales = if (password || type == KeyboardType.Email) androidx.compose.ui.text.intl.LocaleList("en") else null, keyboardType = if (password) KeyboardType.Password else type, imeAction = ime),
+                textStyle = Theme.type.body.copy(color = fg), singleLine = lines == 1, minLines = lines, cursorBrush = SolidColor(if (onBrand) Color.White else c.brand),
+                keyboardOptions = KeyboardOptions(hintLocales = if (password || type == KeyboardType.Email) androidx.compose.ui.text.intl.LocaleList("en") else null, keyboardType = if (password) KeyboardType.Password else type, imeAction = if (lines > 1) ImeAction.Default else ime),
                 keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }),
                 visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
                 decorationBox = { inner -> if (value.isEmpty()) Tx(placeholder.ifEmpty { if (onBrand) label else "" }, Theme.type.body, color = hint); inner() },
