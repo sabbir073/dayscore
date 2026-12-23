@@ -26,7 +26,12 @@ export class CycleController {
   /** Offered to women aged 13+ only (health profile), never to child profiles. */
   private async eligible(uid: string) {
     const hp = await this.db.healthProfile.findUnique({ where: { userId: uid }, select: { sex: true, ageBand: true, pregnancy: true, conditions: true } });
-    return { ok: hp?.sex === 'FEMALE', hp };
+    // The health profile is optional, so fall back to what she chose when she signed up (as pregnancy does).
+    const p = await this.db.profile.findUnique({ where: { userId: uid }, select: { settings: true } });
+    const g = (p?.settings ?? {}) as { gender?: string; dob?: string };
+    const born = g.dob ? new Date(g.dob) : null, old = new Date();
+    old.setFullYear(old.getFullYear() - 13);
+    return { ok: (hp?.sex ?? g.gender) === 'FEMALE' && !(born && born > old), hp };
   }
 
   @Feature('health.cycle') @Get() async overview(@Uid() uid: string) {

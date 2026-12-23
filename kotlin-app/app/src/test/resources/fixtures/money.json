@@ -1,0 +1,6 @@
+{"month":"2026-12","income":"45000.00","expense":"18240.00","balance":"26760.00","savedThisMonth":"5000.00",
+ "byCategory":[{"categoryId":"food","amount":"8200.00","percent":45},{"categoryId":"transport","amount":"3100.00","percent":17},{"categoryId":"bills","amount":"4500.00","percent":25}],
+ "categories":[{"id":"food","name":{"en":"Food","bn":"খাবার"}},{"id":"transport","name":{"en":"Transport","bn":"যাতায়াত"}},{"id":"bills","name":{"en":"Bills","bn":"বিল"}}],
+ "bills":[{"id":"b1","title":"বিদ্যুৎ বিল","amount":"1450.00","paid":false,"dueInDays":3},{"id":"b2","title":"ইন্টারনেট","amount":"1000.00","paid":false,"dueInDays":0}],
+ "goals":[{"id":"g1","title":"ঈদের কেনাকাটা","target":"20000","saved":"12000","percent":60}],
+ "recent":[{"id":"x1","type":"EXPENSE","amount":"350.00","note":"রিকশা ভাড়া","date":"2026-12-21"},{"id":"x2","type":"INCOME","amount":"45000.00","note":"বেতন","date":"2026-12-01"}]}

@@ -76,9 +76,11 @@ export class HealthController2 {
   @Public() @Feature('core.safety') @Get('safety') async safety() { return (await this.db.appConfig.findUnique({ where: { key: 'safety' } }))?.value ?? {}; }
 
   @Feature('kids.profiles') @Get('health/children') children(@Uid() uid: string) { return this.db.childProfile.findMany({ where: { parentUserId: uid }, orderBy: { createdAt: 'asc' } }); }
-  @Feature('kids.profiles') @Post('health/children') addChild(@Uid() uid: string, @Body() b: Record<string, any>) {
+  @Feature('kids.profiles') @Post('health/children') async addChild(@Uid() uid: string, @Body() b: Record<string, any>) {
     need(b, 'name', 'birthYear');
-    return this.db.childProfile.create({ data: { parentUserId: uid, name: String(b.name).slice(0, 40), birthYear: Number(b.birthYear), conditions: b.conditions ?? [] } });
+    const c = await this.db.childProfile.create({ data: { parentUserId: uid, name: String(b.name).slice(0, 40), birthYear: Number(b.birthYear), conditions: b.conditions ?? [] } });
+    this.features.forget(uid);
+    return c;
   }
   @Feature('kids.profiles') @Patch('health/children/:id') async editChild(@Uid() uid: string, @Param('id') id: string, @Body() b: Record<string, any>) {
     const c = await this.db.childProfile.findFirst({ where: { id, parentUserId: uid } });
@@ -88,7 +90,7 @@ export class HealthController2 {
     if (b.weightKg) d.weights = [...(c.weights as any[]), { date: new Date().toISOString().slice(0, 10), kg: Number(b.weightKg) }];
     return this.db.childProfile.update({ where: { id }, data: d });
   }
-  @Feature('kids.profiles') @Delete('health/children/:id') async delChild(@Uid() uid: string, @Param('id') id: string) { await this.db.childProfile.deleteMany({ where: { id, parentUserId: uid } }); return { ok: true }; }
+  @Feature('kids.profiles') @Delete('health/children/:id') async delChild(@Uid() uid: string, @Param('id') id: string) { await this.db.childProfile.deleteMany({ where: { id, parentUserId: uid } }); this.features.forget(uid); return { ok: true }; }
 
   // ---- Nutrition (Part 9, 10) ------------------------------------------------------------------------------------------------
   /** Daily energy target. Hidden for under-18s, pregnancy and anyone who flagged an eating-disorder history. */

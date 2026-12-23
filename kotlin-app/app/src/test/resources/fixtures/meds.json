@@ -1,0 +1,3 @@
+{"today":"2026-12-21","adherence":{"percent":86},"items":[
+ {"id":"m1","name":"Napa","strength":"500 mg","generic":"Paracetamol","active":true,"daysLeft":6,"low":false,"doses":[{"slot":"MORNING","food":"AFTER","status":"TAKEN"},{"slot":"NIGHT","food":"AFTER","status":"PENDING"}]},
+ {"id":"m2","name":"Seclo","strength":"20 mg","generic":"Omeprazole","active":true,"daysLeft":2,"low":true,"doses":[{"slot":"MORNING","food":"BEFORE","status":"PENDING"}]}]}

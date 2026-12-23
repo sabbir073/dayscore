@@ -1,0 +1,5 @@
+{"entitlement":{"premium":false},"country":"BD","promoCodes":true,
+ "methods":[{"id":"bkash","platforms":["web","android","ios"]},{"id":"nagad","platforms":["web","android","ios"]}],
+ "plans":[{"code":"PREMIUM_MONTHLY","title":{"en":"Premium, monthly","bn":"প্রিমিয়াম, মাসিক"},"period":"MONTH","trialDays":7,"trial":true,"price":{"amount":299,"currency":"BDT"},"features":[{"en":"100 companion messages a day","bn":"দিনে ১০০টি সঙ্গী বার্তা"},{"en":"Deeper weekly review","bn":"বিস্তারিত সাপ্তাহিক রিভিউ"},{"en":"Unlimited budgets and goals","bn":"যত খুশি বাজেট ও লক্ষ্য"}]},
+  {"code":"PREMIUM_YEARLY","title":{"en":"Premium, yearly","bn":"প্রিমিয়াম, বার্ষিক"},"period":"YEAR","trialDays":0,"trial":false,"price":{"amount":2999,"currency":"BDT"},"features":[{"en":"Everything in Premium","bn":"প্রিমিয়ামের সবকিছু"}]}],
+ "subs":[],"payments":[]}
